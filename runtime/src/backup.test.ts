@@ -26,6 +26,7 @@ test("offline backup incorporates WAL via SQLite, preserves receipts/config, exc
     await mkdir(join(source, "worker", "operations"), { recursive: true, mode: 0o700 });
     const receipt = '{"hash":"stable","result":null}'; await writeFile(join(source, "worker", "operations", "42.json"), receipt, { mode: 0o600 });
     await writeFile(join(source, "worker", "operations", "43.json.tmp"), "unpublished receipt", { mode: 0o600 });
+    await writeFile(join(source, "worker", "operations", `.${"b".repeat(32)}.tmp`), "unpublished receipt", { mode: 0o600 });
     await writeFile(join(source, "auth.json"), "PRIVATE_FAKE_CREDENTIAL", { mode: 0o600 });
     await writeFile(join(source, "serve-test.log"), "PRIVATE_LOG", { mode: 0o600 });
     const registration = JSON.stringify({ version: 1, hubId: "00000000-0000-4000-8000-000000000001", hosts: [] });

@@ -477,7 +477,7 @@ pub fn run(init: std.process.Init, args: []const []const u8) !void {
             const discarded = try control(native, a, cwd, kind, endpoint, root, "discard-startup", pending.id, &cancelled);
             if (!discarded.result.ok) return error.AgentActionUnconfirmed;
             try starts.deleteFile(native.io, pending_name);
-            try (std.Io.File{ .handle = starts.handle, .flags = .{ .nonblocking = false } }).sync(native.io);
+            try Native.syncDirectory(native.io, starts);
             return std.Io.File.stdout().writeStreamingAll(native.io, "Unconfirmed startup intent discarded explicitly. Its possible Rex session was not stopped/deleted; inspect it separately.\n");
         }
     }
@@ -523,7 +523,7 @@ pub fn run(init: std.process.Init, args: []const []const u8) !void {
                 error.FileNotFound => {},
                 else => return err,
             };
-            try (std.Io.File{ .handle = starts.handle, .flags = .{ .nonblocking = false } }).sync(native.io);
+            try Native.syncDirectory(native.io, starts);
         }
         return;
     }
@@ -541,7 +541,7 @@ pub fn run(init: std.process.Init, args: []const []const u8) !void {
     try storage.save(native, a, starts, pending_name, index);
     const launched = try @import("rex_bootstrap.zig").launch(native, a, record, &cancelled);
     try starts.deleteFile(native.io, pending_name);
-    try (std.Io.File{ .handle = starts.handle, .flags = .{ .nonblocking = false } }).sync(native.io);
+    try Native.syncDirectory(native.io, starts);
     try std.Io.File.stdout().writeStreamingAll(native.io, try std.fmt.allocPrint(a, "Task creation Rex session: {s}\nReview Problem, optional Description and workspace; choose Create & open.\n", .{launched.sessionId}));
 }
 

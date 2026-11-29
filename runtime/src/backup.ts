@@ -69,12 +69,12 @@ async function contents(root: string, state: boolean): Promise<string[]> {
       const operations = join(root, name, "operations");
       try { await directory(operations); } catch (error) { if (missing(error)) continue; throw error; }
       for (const operation of await names(operations)) {
-        if (state && /^(?:\d{1,20}\.json\.tmp|\d{1,20}\.json\.[0-9a-f]{32}\.mcp-tmp)$/.test(operation)) continue; // Unpublished temporary name; any linked acceptance remains at the numeric receipt path.
+        if (state && /^(?:\.[0-9a-f]{32}\.tmp|\d{1,20}\.json\.tmp|\d{1,20}\.json\.[0-9a-f]{32}\.mcp-tmp)$/.test(operation)) continue; // Unpublished temporary name, including earlier builds' spellings; any linked acceptance remains at the numeric receipt path.
         check(/^(?:\d{1,20}\.json|mcp-[0-9a-f]{64}\.stale)$/.test(operation)); paths.push(`worker/operations/${operation}`);
         check(paths.length <= MAX_FILES);
       }
     } else {
-      check(state && (["writer.lock", "session.sqlite-wal", "session.sqlite-shm", "config.json.tmp", ".DS_Store"].includes(name) || /^serve-[\w-]+\.log$/.test(name) || /^auth\.json\.[\da-f-]+\.tmp$/.test(name) || /^\.[0-9a-f]{32}\.tmp$/.test(name)));
+      check(state && (["writer.lock", "session.sqlite-wal", "session.sqlite-shm", ".DS_Store"].includes(name) || /^serve-[\w-]+\.log$/.test(name) || /^auth\.json\.[\da-f-]+\.tmp$/.test(name) || /^\.[0-9a-f]{32}\.tmp$/.test(name)));
       const info = await lstat(join(root, name)); check(info.isFile() && !info.isSymbolicLink()); owner(info);
     }
   }

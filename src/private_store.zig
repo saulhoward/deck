@@ -87,15 +87,5 @@ pub fn save(native: Native, allocator: std.mem.Allocator, dir: std.Io.Dir, name:
     const bytes = try std.json.Stringify.valueAlloc(allocator, value, .{});
     defer allocator.free(bytes);
     if (bytes.len > 64 * 1024) return error.InvalidClientMetadata;
-    var random: [16]u8 = undefined;
-    native.io.random(&random);
-    const temporary = try std.fmt.allocPrint(allocator, ".{s}.tmp", .{std.fmt.bytesToHex(random, .lower)});
-    defer allocator.free(temporary);
-    defer dir.deleteFile(native.io, temporary) catch {};
-    const file = try dir.createFile(native.io, temporary, .{ .exclusive = true, .permissions = .fromMode(0o600) });
-    defer file.close(native.io);
-    try file.writeStreamingAll(native.io, bytes);
-    try file.sync(native.io);
-    try dir.rename(temporary, dir, name, native.io);
-    try (std.Io.File{ .handle = dir.handle, .flags = .{ .nonblocking = false } }).sync(native.io);
+    try Native.atomicWrite(native.io, dir, name, bytes, .replace);
 }

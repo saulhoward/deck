@@ -89,6 +89,36 @@ pub fn syncDirectory(io: std.Io, dir: std.Io.Dir) !void {
     try file.sync(io);
 }
 
+pub const Publish = enum { replace, create };
+
+/// Publish `bytes` at `name` whole or not at all: a private exclusive temporary
+/// is written, fsynced, renamed (or linked, which refuses an existing name),
+/// then the directory entry is fsynced. A crash leaves only a temporary name.
+pub fn atomicWrite(io: std.Io, dir: std.Io.Dir, name: []const u8, bytes: []const u8, publish: Publish) !void {
+    var random: [16]u8 = undefined;
+    io.random(&random);
+    const temporary = "." ++ std.fmt.bytesToHex(random, .lower) ++ ".tmp";
+    const file = try dir.createFile(io, temporary, .{ .exclusive = true, .permissions = .fromMode(0o600) });
+    defer dir.deleteFile(io, temporary) catch {};
+    {
+        defer file.close(io);
+        try file.writeStreamingAll(io, bytes);
+        try file.sync(io);
+    }
+    switch (publish) {
+        .replace => try dir.rename(temporary, dir, name, io),
+        .create => try dir.hardLink(temporary, dir, name, io, .{}),
+    }
+    try syncDirectory(io, dir);
+}
+
+/// An unpublished atomicWrite temporary: never authoritative content.
+pub fn isTemporary(name: []const u8) bool {
+    if (name.len != 37 or name[0] != '.' or !std.mem.endsWith(u8, name, ".tmp")) return false;
+    for (name[1..33]) |byte| if (!std.ascii.isDigit(byte) and !(byte >= 'a' and byte <= 'f')) return false;
+    return true;
+}
+
 /// Create one journal path component. Also sync existing names: a previous
 /// startup may have failed between mkdir and fsync.
 pub fn ensureJournalDir(io: std.Io, parent: std.Io.Dir, name: []const u8) !void {
@@ -115,6 +145,23 @@ test "supervisor pipes start close-on-exec and preserve bounded raw transfer" {
     var bytes: [5]u8 = undefined;
     try std.testing.expectEqual(5, try std.posix.read(fds[0], &bytes));
     try std.testing.expectEqualStrings("frame", &bytes);
+}
+
+test "atomic writes replace or create once and leave no temporary names" {
+    const io = std.testing.io;
+    var tmp = std.testing.tmpDir(.{ .iterate = true });
+    defer tmp.cleanup();
+    try atomicWrite(io, tmp.dir, "record.json", "first", .create);
+    try std.testing.expectError(error.PathAlreadyExists, atomicWrite(io, tmp.dir, "record.json", "second", .create));
+    var buffer: [16]u8 = undefined;
+    try std.testing.expectEqualStrings("first", try tmp.dir.readFile(io, "record.json", &buffer));
+    try atomicWrite(io, tmp.dir, "record.json", "third", .replace);
+    try std.testing.expectEqualStrings("third", try tmp.dir.readFile(io, "record.json", &buffer));
+    try std.testing.expectEqual(0o600, (try tmp.dir.statFile(io, "record.json", .{})).permissions.toMode() & 0o777);
+    var entries = tmp.dir.iterate();
+    while (try entries.next(io)) |entry| try std.testing.expectEqualStrings("record.json", entry.name);
+    try std.testing.expect(isTemporary(".0123456789abcdef0123456789abcdef.tmp"));
+    try std.testing.expect(!isTemporary("config.json.tmp"));
 }
 
 test "worker drain joins completed and pending OS thread jobs" {

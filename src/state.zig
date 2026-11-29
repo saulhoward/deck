@@ -84,7 +84,7 @@ pub fn initializeLocked(io: Io, allocator: std.mem.Allocator, dir: Io.Dir) !void
         if (std.mem.eql(u8, entry.name, "writer.lock")) continue;
         // Client-only installs may already hold drafts scoped to other hubs.
         if (std.mem.eql(u8, entry.name, "client") and entry.kind == .directory) continue;
-        if (std.mem.eql(u8, entry.name, "config.json.tmp") and entry.kind == .file) continue;
+        if (Native.isTemporary(entry.name) and entry.kind == .file) continue;
         return error.MissingStateIdentity;
     }
     // Only set permissions on a directory we are initializing, not on arbitrary ancestors.
@@ -94,13 +94,8 @@ pub fn initializeLocked(io: Io, allocator: std.mem.Allocator, dir: Io.Dir) !void
     const id = std.fmt.bytesToHex(bytes, .lower);
     const data = try std.json.Stringify.valueAlloc(allocator, Config{ .machine_id = &id }, .{});
     defer allocator.free(data);
-    // Rename is atomic; a crash leaves either no config or a complete config. Lock serializes init.
-    const file = try dir.createFile(io, "config.json.tmp", .{ .permissions = .fromMode(0o600) });
-    defer file.close(io);
-    try file.writeStreamingAll(io, data);
-    try file.sync(io);
-    try dir.rename("config.json.tmp", dir, "config.json", io);
-    try Native.syncDirectory(io, dir);
+    // A crash leaves either no config or a complete config. Lock serializes init.
+    try Native.atomicWrite(io, dir, "config.json", data, .replace);
 }
 
 pub fn load(io: Io, allocator: std.mem.Allocator, dir: Io.Dir) !std.json.Parsed(Config) {

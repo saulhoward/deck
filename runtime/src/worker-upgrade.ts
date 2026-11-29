@@ -73,7 +73,7 @@ async function connection(state: string): Promise<RexWorkerConnection> {
 async function receipts(state: string) {
   const root = join(state, "operations"); await directory(root);
   const names: string[] = [];
-  for await (const entry of await opendir(root)) { check(entry.isFile() && /^(?:[0-9]{1,20}\.json(?:\.tmp|\.[a-f0-9]{32}\.mcp-tmp)?|mcp-[a-f0-9]{64}\.stale)$/.test(entry.name)); names.push(entry.name); check(names.length <= 10_000); }
+  for await (const entry of await opendir(root)) { check(entry.isFile() && /^(?:[0-9]{1,20}\.json(?:\.tmp|\.[a-f0-9]{32}\.mcp-tmp)?|\.[a-f0-9]{32}\.tmp|mcp-[a-f0-9]{64}\.stale)$/.test(entry.name)); names.push(entry.name); check(names.length <= 10_000); }
   let total = 0; const manifest: [string, number, string][] = [];
   for (const name of names.sort()) {
     const bytes = await read(join(root, name), 256 * 1024); total += bytes.length; check(total <= MAX_BYTES);

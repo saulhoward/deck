@@ -27,17 +27,7 @@ fn retained(native: Native, a: std.mem.Allocator, dir: std.Io.Dir, name: []const
 }
 fn save(native: Native, a: std.mem.Allocator, dir: std.Io.Dir, name: []const u8, hash: []const u8, result: ?Result) !void {
     const bytes = try std.json.Stringify.valueAlloc(a, .{ .version = 2, .kind = "mcp", .hash = hash, .result = result }, .{});
-    var nonce: [16]u8 = undefined;
-    native.io.random(&nonce);
-    const hex = std.fmt.bytesToHex(nonce, .lower);
-    const temp = try std.fmt.allocPrint(a, "{s}.{s}.mcp-tmp", .{ name, hex });
-    const f = try dir.createFile(native.io, temp, .{ .exclusive = true, .permissions = .fromMode(0o600) });
-    defer f.close(native.io);
-    defer dir.deleteFile(native.io, temp) catch {};
-    try f.writeStreamingAll(native.io, bytes);
-    try f.sync(native.io);
-    if (result == null) try dir.hardLink(temp, dir, name, native.io, .{}) else try dir.rename(temp, dir, name, native.io);
-    try Native.syncDirectory(native.io, dir);
+    try Native.atomicWrite(native.io, dir, name, bytes, if (result == null) .create else .replace);
 }
 pub fn operation(native: Native, a: std.mem.Allocator, dir: std.Io.Dir, machine: []const u8, body: []const u8, request: wire.NativeRequest, cancelled: *std.atomic.Value(bool), configured: ?*const profiles.Profiles, hub_service: bool) !Result {
     if (!std.mem.eql(u8, machine, request.machineId)) return .{ .ok = false, .code = "offline", .output = "Assigned MCP host unavailable; no fallback" };

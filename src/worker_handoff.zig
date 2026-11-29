@@ -220,7 +220,7 @@ pub const Manager = struct {
         if (!self.drain.ready.load(.acquire)) return;
         if (try rpc(self.native, a, c, .finish, pending.plan, &self.done) == .finished) {
             try self.directory.deleteFile(self.native.io, filename);
-            try (std.Io.File{ .handle = self.directory.handle, .flags = .{ .nonblocking = false } }).sync(self.native.io);
+            try Native.syncDirectory(self.native.io, self.directory);
             self.intent = null;
         }
     }
