@@ -33,14 +33,14 @@ const help =
     \\The old terminal is left alone; its unsaved input is not transferred.
     \\Outside Rex it stays allocation-free. Partial/invalid Rex context is refused.
     \\It preserves the saved task workspace and requires attachment support on the hub.
-    \\Advanced direct/legacy clients retain --tui and --launch-from.
+    \\Advanced direct clients retain --tui.
     \\
 ;
 pub fn managed(args: []const []const u8) bool {
     if (args.len > 0 and std.mem.eql(u8, args[0], "--wizard")) return true;
     var i: usize = 0;
     while (i < args.len) : (i += 1) {
-        for ([_][]const u8{ "--tui", "--task", "--hub-id", "--rex-allocation", "--worker-socket", "--attach-machine", "--here-startup", "--agent-bootstrap", "--client-state", "--launch-from" }) |flag| if (std.mem.eql(u8, args[i], flag)) return false;
+        for ([_][]const u8{ "--tui", "--task", "--hub-id", "--rex-allocation", "--worker-socket", "--attach-machine", "--here-startup", "--agent-bootstrap", "--client-state" }) |flag| if (std.mem.eql(u8, args[i], flag)) return false;
         if (std.mem.eql(u8, args[i], "--here") or std.mem.eql(u8, args[i], "--local") or std.mem.eql(u8, args[i], "--list") or std.mem.eql(u8, args[i], "--drafts") or std.mem.eql(u8, args[i], "--force") or std.mem.eql(u8, args[i], "--confirm") or std.mem.eql(u8, args[i], "--help")) continue;
         i += 1;
     }

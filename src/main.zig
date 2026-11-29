@@ -22,7 +22,7 @@ const help =
     \\    [--mcp /private/host-profiles.json] [--mcp-catalog /private/catalog.json]
     \\  deck mcp export --config /private/host-profiles.json
     \\  deck mcp probe --config /private/host-profiles.json --profile ID [--workspace ABS]
-    \\  deck worker peer|init|identity|run ... (deck worker --help for registration)
+    \\  deck worker rex ... (deck worker --help)
     \\  deck worker upgrade prepare|approve|apply ... (deck worker upgrade --help)
     \\  deck login openai [--directory PATH] [--port 52800]
     \\  deck serve --stdio --mock [--directory PATH] [--runtime PATH]
@@ -85,7 +85,6 @@ const help =
     \\Rex task clients are allocation-verified and locked to one task.
     \\Direct --task launches are read-only.
     \\Remote task clients reuse the verified worker link; no extra login or exposed HTTP.
-    \\Approved remote launcher: deck agent --launch-from ABS_WORKER_DIRECTORY [--help].
     \\Launcher authority is separate from Rex task allocation and general hub authority.
     \\Explicit --resume NAME --here attaches to an independent task on this worker.
     \\Add --force to attach without changing the existing Rex allocation.
@@ -436,19 +435,6 @@ fn login(native: Native, allocator: std.mem.Allocator, args: []const []const u8)
     });
 }
 
-fn launchClient(native: Native, allocator: std.mem.Allocator, args: []const []const u8) !std.process.Child.Term {
-    const node_path = try runtime_paths.node(native, allocator);
-    defer allocator.free(node_path);
-    const path = try runtime_paths.entry(native, allocator, null, "launcher-main.js");
-    defer allocator.free(path);
-    var argv: std.ArrayList([]const u8) = .empty;
-    defer argv.deinit(allocator);
-    try argv.appendSlice(allocator, &.{ node_path, path });
-    try argv.appendSlice(allocator, args[2..]);
-    var client = try std.process.spawn(native.io, .{ .argv = argv.items });
-    return client.wait(native.io);
-}
-
 pub fn main(init: std.process.Init) void {
     const allocator = init.gpa;
     const native: Native = .{ .io = init.io, .environ = init.minimal.environ };
@@ -573,23 +559,12 @@ pub fn main(init: std.process.Init) void {
             if (!std.mem.eql(u8, arg, "--tui")) i += 1;
         }
     }
-    const launcher = args.len > 2 and std.mem.eql(u8, args[1], "agent") and std.mem.eql(u8, args[2], "--launch-from");
-    if (!launcher and args.len > 1 and (std.mem.eql(u8, args[1], "agent") or std.mem.eql(u8, args[1], "hub"))) {
+    if (args.len > 1 and (std.mem.eql(u8, args[1], "agent") or std.mem.eql(u8, args[1], "hub"))) {
         tui.run(init, args[2..]) catch |err| {
             std.debug.print("Deck TUI: {s}\n", .{@errorName(err)});
             std.process.exit(1);
         };
         return;
-    }
-    if (launcher) {
-        const term = launchClient(native, allocator, args) catch {
-            std.Io.File.stderr().writeStreamingAll(init.io, "deck: client runtime unavailable; rebuild or check the installation\n") catch {};
-            std.process.exit(1);
-        };
-        switch (term) {
-            .exited => |code| std.process.exit(code),
-            else => std.process.exit(1),
-        }
     }
     const options = parse(args[1..]) catch {
         std.Io.File.stderr().writeStreamingAll(init.io, "deck: invalid arguments; use --help\n") catch {};

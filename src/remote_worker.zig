@@ -3,9 +3,7 @@ const std = @import("std");
 const Native = @import("native.zig");
 const wire = @import("generated/contracts.zig");
 const trust = @import("remote_contracts.zig");
-const tailscale = @import("tailscale.zig");
 const tcp = @import("remote_io.zig");
-const state = @import("state.zig");
 const a = tcp.a;
 pub const capabilities = [_]wire.WorkerCapability{ .files, .bash };
 const rex_capabilities = [_]wire.WorkerCapability{ .files, .bash, .rex };
@@ -23,10 +21,6 @@ pub fn capabilitiesWithMcp(client: ?wire.WorkerRexClient, mcp: bool) []const wir
 pub fn capabilitiesFor(client: ?wire.WorkerRexClient) []const wire.WorkerCapability {
     return if (client != null) &rex_capabilities else &capabilities;
 }
-var stopping = std.atomic.Value(bool).init(false);
-fn stop(_: std.posix.SIG) callconv(.c) void {
-    stopping.store(true, .release);
-}
 pub fn digest(native: Native) ![64]u8 {
     const path = try std.process.executablePathAlloc(native.io, a);
     defer a.free(path);
@@ -40,30 +34,6 @@ pub fn digest(native: Native) ![64]u8 {
         hash.update(buf[0..n]);
     }
     return std.fmt.bytesToHex(hash.finalResult(), .lower);
-}
-pub fn load(native: Native, path: []const u8) !std.json.Parsed(wire.RemoteWorkerConfig) {
-    const fd = try std.posix.openat(std.posix.AT.FDCWD, path, .{ .ACCMODE = .RDONLY, .CLOEXEC = true, .NOFOLLOW = true, .NONBLOCK = true }, 0);
-    const file: std.Io.File = .{ .handle = fd, .flags = .{ .nonblocking = true } };
-    defer file.close(native.io);
-    const stat = try file.stat(native.io);
-    if (stat.kind != .file or stat.size > 4096 or stat.permissions.toMode() & 0o077 != 0) return error.UnsafeWorkerConfig;
-    const bytes = try Native.readAll(native.io, file, a, 4096);
-    defer a.free(bytes);
-    const raw = try wire.parseRemoteWorkerConfig(a, bytes);
-    defer raw.deinit();
-    const peer_value = try std.json.parseFromSlice(std.json.Value, a, bytes, .{});
-    defer peer_value.deinit();
-    if (!trust.validPeer(peer_value.value.object.get("hubPeer").?)) return error.InvalidWorkerConfig;
-    if (peer_value.value.object.get("rexClient")) |client| if (!trust.validRexClient(client)) return error.InvalidWorkerConfig;
-    if (raw.value.mcp) |path_mcp| if (!@import("mcp_profiles.zig").absolute(path_mcp)) return error.InvalidWorkerConfig;
-    if (raw.value.launcher) |enabled| if (!enabled or raw.value.rexClient == null) return error.InvalidWorkerConfig;
-    _ = try tailscale.endpoint(raw.value.hubAddress);
-    return std.json.parseFromSlice(wire.RemoteWorkerConfig, a, bytes, .{ .allocate = .alloc_always });
-}
-fn verified(native: Native, executable: []const u8, fd: tcp.fd_t, expected: wire.TailPeer, verify: @import("remote_link.zig").Verify, stop_flag: *std.atomic.Value(bool)) !void {
-    const observed = try verify(native, a, executable, try tcp.peer(fd), stop_flag);
-    defer observed.deinit();
-    if (!trust.samePeer(observed.value, expected)) return error.PeerIdentityMismatch;
 }
 fn ack(io: std.Io, fd: tcp.fd_t, expected: wire.RemoteLinkHeader) !void {
     const bytes = try tcp.receive(io, fd);
@@ -112,44 +82,20 @@ const Controller = struct {
         }
     }
 };
-// Address/verifier injection is for isolated native tests; the CLI always uses
-// strict direct Tailscale addresses and local-daemon verification on both sockets.
-pub fn session(native: Native, config: wire.RemoteWorkerConfig, implementation: []const u8, executable: []const u8, journal: []const u8, address: std.Io.net.IpAddress, verify: @import("remote_link.zig").Verify, stop_flag: *std.atomic.Value(bool)) !void {
-    var mcp = if (config.mcp) |path| try @import("mcp_profiles.zig").Profiles.load(native, path) else null;
-    defer if (mcp) |*p| p.deinit();
-    return sessionConfigured(native, config, implementation, executable, journal, address, verify, stop_flag, if (mcp) |*p| p else null);
-}
-fn sessionConfigured(native: Native, config: wire.RemoteWorkerConfig, implementation: []const u8, executable: []const u8, journal: []const u8, address: std.Io.net.IpAddress, verify: @import("remote_link.zig").Verify, stop_flag: *std.atomic.Value(bool), mcp: ?*const @import("mcp_profiles.zig").Profiles) !void {
-    return sessionWithTrust(native, .{ .hubId = config.hubId, .machineId = config.machineId, .rexClient = config.rexClient, .launcher = config.launcher }, implementation, journal, address, .{ .tailscale = .{ .executable = executable, .expected = config.hubPeer, .verify = verify } }, stop_flag, mcp);
-}
 pub const SessionConfig = struct { hubId: []const u8, machineId: []const u8, rexClient: ?wire.WorkerRexClient = null, launcher: ?bool = null, drain: ?*@import("worker.zig").Drain = null };
-const TransportTrust = union(enum) {
-    tailscale: struct { executable: []const u8, expected: wire.TailPeer, verify: @import("remote_link.zig").Verify },
-    rex,
-    fn check(self: @This(), native: Native, fd: tcp.fd_t, stop_flag: *std.atomic.Value(bool)) !void {
-        switch (self) {
-            .tailscale => |t| try verified(native, t.executable, fd, t.expected, t.verify, stop_flag),
-            .rex => try tcp.requireLoopback(fd),
-        }
-    }
-};
 // Only the native Rex owner calls this after authenticated enrollment and an
-// identity-pinned owned tunnel. A raw address/CLI flag cannot opt out of legacy
-// peer verification. Broken streams retain the same uncertainty/receipt rules.
+// identity-pinned owned tunnel. Broken streams retain the same uncertainty/receipt rules.
 pub fn sessionRex(native: Native, config: SessionConfig, implementation: []const u8, journal: []const u8, tunnel: *@import("rex_forward.zig").Tunnel, stop_flag: *std.atomic.Value(bool), mcp: ?*const @import("mcp_profiles.zig").Profiles) !void {
     if (!try tunnel.alive()) return error.RexForwardUnavailable;
     return sessionLoopback(native, config, implementation, journal, try std.Io.net.IpAddress.parse("127.0.0.1", tunnel.port), stop_flag, mcp);
 }
 // The forwarded tunnel's local end. Tests reach the hub link directly here.
 pub fn sessionLoopback(native: Native, config: SessionConfig, implementation: []const u8, journal: []const u8, address: std.Io.net.IpAddress, stop_flag: *std.atomic.Value(bool), mcp: ?*const @import("mcp_profiles.zig").Profiles) !void {
-    return sessionWithTrust(native, config, implementation, journal, address, .rex, stop_flag, mcp);
-}
-fn sessionWithTrust(native: Native, config: SessionConfig, implementation: []const u8, journal: []const u8, address: std.Io.net.IpAddress, transport_trust: TransportTrust, stop_flag: *std.atomic.Value(bool), mcp: ?*const @import("mcp_profiles.zig").Profiles) !void {
     if (config.launcher) |enabled| if (!enabled or config.rexClient == null) return error.InvalidWorkerConfig;
     if (mcp) |p| if (!std.mem.eql(u8, p.config.machineId, config.machineId)) return error.McpHostMismatch;
     const data = try tcp.connect(address);
     defer Native.close(data);
-    try transport_trust.check(native, data, stop_flag);
+    try tcp.requireLoopback(data);
     try tcp.send(native.io, data, wire.RemoteLinkHeader{ .version = 1, .channel = .data, .hubId = config.hubId, .machineId = config.machineId });
     const bytes = try tcp.receive(native.io, data);
     defer a.free(bytes);
@@ -162,14 +108,14 @@ fn sessionWithTrust(native: Native, config: SessionConfig, implementation: []con
     try ack(native.io, data, header);
     const control = try tcp.connect(address);
     defer Native.close(control);
-    try transport_trust.check(native, control, stop_flag);
+    try tcp.requireLoopback(control);
     header.channel = .control;
     try tcp.send(native.io, control, header);
     try ack(native.io, control, header);
     const clients = if (config.rexClient != null) try tcp.connect(address) else null;
     defer if (clients) |fd| Native.close(fd);
     if (clients) |fd| {
-        try transport_trust.check(native, fd, stop_flag);
+        try tcp.requireLoopback(fd);
         header.channel = .clients;
         try tcp.send(native.io, fd, header);
         try ack(native.io, fd, header);
@@ -244,150 +190,14 @@ pub fn clientListener(native: Native, path: []const u8) !LocalListener {
 }
 pub fn run(native: Native, args: []const []const u8) !void {
     if (args.len > 0 and std.mem.eql(u8, args[0], "rex")) return @import("rex_worker.zig").run(native, args[1..]);
-    if (args.len == 1 and std.mem.eql(u8, args[0], "--help")) {
-        try std.Io.File.stdout().writeStreamingAll(native.io,
-            \\deck-worker (also available as deck worker):
-            \\  rex --directory ABSOLUTE_DIRECTORY --hub REX_HOST --client ABSOLUTE_DECK [--rex ABSOLUTE_REX] [--port 52800]
-            \\    Rex API 14+ transport and automatic registration; foreground native worker.
-            \\  peer --tailscale ABSOLUTE_EXECUTABLE
-            \\  init --directory NEW_ABSOLUTE_DIRECTORY --hub-id HUB_ID --hub-address TAILSCALE_IP:PORT --hub-node STABLE_NODE_ID --hub-user DECIMAL_USER_ID [--client /absolute/deck] [--mcp /private/profiles.json] [--launcher]
-            \\  identity|run --directory ABSOLUTE_DIRECTORY --tailscale ABSOLUTE_EXECUTABLE
-            \\Explicit peer/implementation approval is required. Default: files/bash only.
-            \\--client opts into Rex (local Unix, API 8+) and a private task relay socket.
-            \\Approve its exact client path/socket and files,bash,rex capabilities on the hub.
-            \\--mcp opts into native stdio MCP; approve files,bash,mcp (or files,bash,rex,mcp).
-            \\--launcher requires --client; explicitly approve launcher as the final capability.
-            \\Full-client entry: deck agent --launch-from ABS_WORKER_DIRECTORY (not a hub login).
-            \\deck-worker mcp export --config /private/profiles.json
-            \\deck-worker mcp probe --config /private/profiles.json --profile ID [--workspace ABS]
-            \\No Pi store, inference, provider login, inbound TCP listener, or effect replay.
-            \\
-        );
-        return;
-    }
-    if (args.len == 0) return error.InvalidArguments;
-    var directory: ?[]const u8 = null;
-    var executable: ?[]const u8 = null;
-    var hub_id: ?[]const u8 = null;
-    var hub_address: ?[]const u8 = null;
-    var node: ?[]const u8 = null;
-    var user: ?[]const u8 = null;
-    var client: ?[]const u8 = null;
-    var mcp_path: ?[]const u8 = null;
-    var launcher = false;
-    var i: usize = 1;
-    while (i < args.len) : (i += 1) {
-        if (std.mem.eql(u8, args[i], "--launcher")) {
-            if (launcher) return error.InvalidArguments;
-            launcher = true;
-            continue;
-        }
-        if (i + 1 == args.len or args[i + 1].len == 0) return error.InvalidArguments;
-        const slot = if (std.mem.eql(u8, args[i], "--directory")) &directory else if (std.mem.eql(u8, args[i], "--tailscale")) &executable else if (std.mem.eql(u8, args[i], "--hub-id")) &hub_id else if (std.mem.eql(u8, args[i], "--hub-address")) &hub_address else if (std.mem.eql(u8, args[i], "--hub-node")) &node else if (std.mem.eql(u8, args[i], "--hub-user")) &user else if (std.mem.eql(u8, args[i], "--client")) &client else if (std.mem.eql(u8, args[i], "--mcp")) &mcp_path else return error.InvalidArguments;
-        if (slot.* != null) return error.InvalidArguments;
-        slot.* = args[i + 1];
-        i += 1;
-    }
-    if (launcher and (!std.mem.eql(u8, args[0], "init") or client == null)) return error.InvalidArguments;
-    if (std.mem.eql(u8, args[0], "peer")) {
-        if (directory != null or hub_id != null or hub_address != null or node != null or user != null or client != null or mcp_path != null) return error.InvalidArguments;
-        const identity = try tailscale.localPeer(native, a, executable orelse return error.InvalidArguments);
-        defer identity.deinit();
-        const bytes = try std.json.Stringify.valueAlloc(a, identity.value, .{});
-        defer a.free(bytes);
-        try std.Io.File.stdout().writeStreamingAll(native.io, bytes);
-        try std.Io.File.stdout().writeStreamingAll(native.io, "\n");
-        return;
-    }
-    const path = directory orelse return error.InvalidArguments;
-    if (!std.fs.path.isAbsolute(path)) return error.InvalidArguments;
-    const initializing = std.mem.eql(u8, args[0], "init");
-    if (!initializing and !std.mem.eql(u8, args[0], "identity") and !std.mem.eql(u8, args[0], "run")) return error.InvalidArguments;
-    const client_socket = try std.fs.path.join(a, &.{ path, "client.sock" });
-    defer a.free(client_socket);
-    var initial: ?[]u8 = null;
-    defer if (initial) |bytes| a.free(bytes);
-    if (initializing) {
-        if (executable != null or hub_id == null or hub_address == null or node == null or user == null) return error.InvalidArguments;
-        var random: [16]u8 = undefined;
-        native.io.random(&random);
-        const machine = std.fmt.bytesToHex(random, .lower);
-        const config: wire.RemoteWorkerConfig = .{ .version = 1, .machineId = &machine, .hubId = hub_id.?, .hubAddress = hub_address.?, .hubPeer = .{ .nodeId = node.?, .userId = user.? }, .rexClient = if (client) |c| .{ .executable = c, .socket = client_socket } else null, .mcp = mcp_path, .launcher = if (launcher) true else null };
-        if (mcp_path) |p| if (!@import("mcp_profiles.zig").absolute(p)) return error.InvalidArguments;
-        if (client) |c| {
-            try tailscale.validateExecutable(native, c);
-            if (client_socket.len > 100 or std.mem.indexOfAny(u8, c, "\x00\r\n") != null) return error.InvalidArguments;
-        }
-        const bytes = try std.json.Stringify.valueAlloc(a, config, .{});
-        initial = bytes;
-        if (bytes.len > 4096) return error.InvalidWorkerConfig;
-        const parsed = try wire.parseRemoteWorkerConfig(a, bytes);
-        defer parsed.deinit();
-        const peer_json = try std.json.Stringify.valueAlloc(a, config.hubPeer, .{});
-        defer a.free(peer_json);
-        const checked = try std.json.parseFromSlice(std.json.Value, a, peer_json, .{});
-        defer checked.deinit();
-        if (!trust.validPeer(checked.value)) return error.InvalidPeer;
-        _ = try tailscale.endpoint(config.hubAddress);
-        try std.Io.Dir.cwd().createDir(native.io, path, .fromMode(0o700));
-    } else if (executable == null or hub_id != null or hub_address != null or node != null or user != null or client != null or mcp_path != null) return error.InvalidArguments;
-    const stat = try std.Io.Dir.cwd().statFile(native.io, path, .{ .follow_symlinks = false });
-    if (stat.kind != .directory or stat.permissions.toMode() & 0o077 != 0) return error.UnsafeWorkerDirectory;
-    var dir = try std.Io.Dir.cwd().openDir(native.io, path, .{});
-    defer dir.close(native.io);
-    const held = try state.lock(native.io, dir);
-    defer held.close(native.io);
-    if (initial) |bytes| {
-        const file = try dir.createFile(native.io, "worker.json.tmp", .{ .exclusive = true, .permissions = .fromMode(0o600) });
-        defer file.close(native.io);
-        try file.writeStreamingAll(native.io, bytes);
-        try file.sync(native.io);
-        try dir.rename("worker.json.tmp", dir, "worker.json", native.io);
-        try std.Io.File.stdout().writeStreamingAll(native.io, "Worker initialized; not enrolled or connected. Review and approve its identity on the hub.\n");
-        return;
-    }
-    const config_path = try std.fs.path.join(a, &.{ path, "worker.json" });
-    defer a.free(config_path);
-    const config = try load(native, config_path);
-    defer config.deinit();
-    if (config.value.rexClient) |c| {
-        if (!std.mem.eql(u8, c.socket, client_socket)) return error.UnsafeClientSocket;
-        try tailscale.validateExecutable(native, c.executable);
-    }
-    var mcp = if (config.value.mcp) |p| try @import("mcp_profiles.zig").Profiles.load(native, p) else null;
-    defer if (mcp) |*p| p.deinit();
-    if (mcp) |p| if (!std.mem.eql(u8, p.config.machineId, config.value.machineId)) return error.McpHostMismatch;
-    const cli = executable orelse return error.InvalidArguments;
-    try tailscale.validateExecutable(native, cli);
-    const implementation = try digest(native);
-    if (std.mem.eql(u8, args[0], "identity")) {
-        const peer = try tailscale.localPeer(native, a, cli);
-        defer peer.deinit();
-        const output = try std.json.Stringify.valueAlloc(a, wire.RemoteHost{ .machineId = config.value.machineId, .peer = peer.value, .client = false, .implementation = &implementation, .capabilities = configuredCapabilities(config.value.rexClient, mcp != null, config.value.launcher orelse false), .rexClient = config.value.rexClient }, .{});
-        defer a.free(output);
-        try std.Io.File.stdout().writeStreamingAll(native.io, output);
-        try std.Io.File.stdout().writeStreamingAll(native.io, "\n");
-        return;
-    }
-    tcp.ignorePipe();
-    stopping.store(false, .release);
-    const signals = [_]std.posix.SIG{ .TERM, .INT, .HUP };
-    var previous: [signals.len]std.posix.Sigaction = undefined;
-    const action: std.posix.Sigaction = .{ .handler = .{ .handler = stop }, .mask = std.posix.sigemptyset(), .flags = 0 };
-    for (signals, 0..) |sig, n| std.posix.sigaction(sig, &action, &previous[n]);
-    defer for (signals, 0..) |sig, n| std.posix.sigaction(sig, &previous[n], null);
-    const journal = try std.fs.path.join(a, &.{ path, "operations" });
-    defer a.free(journal);
-    try Native.ensureJournalDir(native.io, dir, "operations");
-    var delay: usize = 10;
-    while (!stopping.load(.acquire)) {
-        sessionConfigured(native, config.value, &implementation, cli, journal, try tailscale.endpoint(config.value.hubAddress), tailscale.verify, &stopping, if (mcp) |*p| p else null) catch {};
-        if (stopping.load(.acquire)) break;
-        try std.Io.File.stderr().writeStreamingAll(native.io, "deck: worker disconnected/unconfirmed; effects are not replayed; reconnecting with backoff\n");
-        for (0..delay) |_| {
-            if (stopping.load(.acquire)) break;
-            try native.io.sleep(.fromMilliseconds(100), .awake);
-        }
-        delay = @min(delay * 2, 300);
-    }
+    if (args.len != 1 or !std.mem.eql(u8, args[0], "--help")) return error.InvalidArguments;
+    try std.Io.File.stdout().writeStreamingAll(native.io,
+        \\deck-worker (also available as deck worker):
+        \\  rex --directory ABSOLUTE_DIRECTORY --hub REX_HOST --client ABSOLUTE_DECK [--rex ABSOLUTE_REX] [--port 52800]
+        \\    Rex API 14+ transport and automatic registration; foreground native worker.
+        \\deck-worker mcp export --config /private/profiles.json
+        \\deck-worker mcp probe --config /private/profiles.json --profile ID [--workspace ABS]
+        \\No Pi store, inference, provider login, inbound TCP listener, or effect replay.
+        \\
+    );
 }

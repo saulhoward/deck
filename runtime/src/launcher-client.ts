@@ -3,7 +3,7 @@ import { constants } from "node:fs";
 import { lstat, open } from "node:fs/promises";
 import { dirname, isAbsolute, join } from "node:path";
 import { createConnection } from "node:net";
-import { validRemoteWorkerConfig, validRexWorkerConnection, validMachineIdentity, validLauncherScope, type LauncherRequest } from "./generated/contracts.js";
+import { validRexWorkerConnection, validMachineIdentity, validLauncherScope, type LauncherRequest } from "./generated/contracts.js";
 import { validRexClient } from "./remote-contracts.js";
 import { validLaunchRequest, validLaunchResponse } from "./launcher-contracts.js";
 import { FrameDecoder, encodeFrame } from "./protocol.js";
@@ -21,15 +21,6 @@ export async function privateJson(path:string,limit:number):Promise<unknown> {
     if(count>limit)throw new Error("Launcher file exceeds limit");
     try{return JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(bytes.subarray(0,count)));}catch{throw new Error("Invalid launcher JSON");}
   }finally{await file.close();}
-}
-export async function launcherTarget(directory:string):Promise<LauncherTarget> {
-  try{
-    if(!isAbsolute(directory) || /[\0\r\n]/.test(directory))throw new Error();
-    const info=await lstat(directory);privateOwner(info);if(!info.isDirectory())throw new Error();
-    const c=await privateJson(join(directory,"worker.json"),4096);
-    if(!validRemoteWorkerConfig(c) || c.launcher!==true || !c.rexClient || !validRexClient(c.rexClient) || c.rexClient.socket!==join(directory,"client.sock") || !validLauncherScope({hubId:c.hubId}))throw new Error();
-    return {hubId:c.hubId,machineId:c.machineId,socket:c.rexClient.socket};
-  }catch{throw new Error("Invalid or unapproved worker launcher configuration; no connection attempted");}
 }
 export async function rexLauncherTarget(directory: string): Promise<LauncherTarget & { hubPort: number }> {
   try {

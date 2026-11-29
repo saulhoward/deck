@@ -1,10 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { spawn, spawnSync } from "node:child_process";
-import { createHash } from "node:crypto";
-import { chmod, mkdtemp, readFile, readdir, rm, stat, symlink, unlink, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { spawn } from "node:child_process";
 import { RoutedFiles } from "./remote-files.js";
 import { PipeFiles } from "./host-files.js";
 import { FrameDecoder, encodeFrame } from "./protocol.js";
@@ -49,67 +45,4 @@ test("evented remote pipes do not starve filesystem work and fence only their ow
     for (let i = 1; i < 5; i++) assert.equal(first[i].output, `host-${i}`);
     assert.equal(second.output, "host-4");
   } finally { child.kill("SIGKILL"); }
-});
-const binary = process.env.DECK_TEST_BINARY;
-for (const standalone of [false, true]) test(`${standalone ? "standalone" : "deck worker"} init creates private identity without a Pi store and never silently reenrolls`, { skip: !binary, timeout: 10_000 }, async () => {
-  const executable = standalone ? resolve(process.env.DECK_TEST_WORKER_BINARY ?? join(dirname(resolve(binary!)), "deck-worker")) : resolve(binary!);
-  const prefix = standalone ? [] : ["worker"];
-  const parent = await mkdtemp(join(tmpdir(), "deck-worker-cli-")), directory = join(parent, "worker");
-  try {
-    const args = [...prefix, "init", "--directory", directory, "--hub-id", "hub", "--hub-address", "100.64.0.1:52901", "--hub-node", "nHub", "--hub-user", "18446744073709551615"];
-    const result = spawnSync(executable, args, { encoding: "utf8" }); assert.equal(result.status, 0, result.stderr);
-    const saved = await readFile(join(directory, "worker.json"), "utf8"), config = JSON.parse(saved);
-    assert.match(config.machineId, /^[a-f0-9]{32}$/); assert.equal(config.hubPeer.userId, "18446744073709551615");
-    assert.equal((await stat(directory)).mode & 0o077, 0); assert.equal((await stat(join(directory, "worker.json"))).mode & 0o077, 0);
-    assert.deepEqual((await readdir(directory)).sort(), ["worker.json", "writer.lock"]);
-    assert.notEqual(spawnSync(executable, args).status, 0);
-    assert.equal(await readFile(join(directory, "worker.json"), "utf8"), saved);
-    const fake = join(parent, "tailscale");
-    await writeFile(fake, `#!/bin/sh\nprintf '%s\\n' '{"BackendState":"Running","Self":{"ID":"nWorker","UserID":18446744073709551615,"TailscaleIPs":["100.64.0.2"]}}'\n`, {mode: 0o700});
-    const identity = spawnSync(executable, [...prefix, "identity", "--directory", directory, "--tailscale", fake], { encoding: "utf8" });
-    assert.equal(identity.status, 0, identity.stderr); const projected = JSON.parse(identity.stdout);
-    assert.equal(projected.machineId, config.machineId); assert.equal(projected.peer.userId, config.hubPeer.userId);
-    assert.match(projected.implementation, /^[a-f0-9]{64}$/); assert.deepEqual(projected.capabilities, ["files", "bash"]); assert.equal(projected.client, false);
-    const raw = await readFile(join(dirname(executable), standalone ? ".deck-worker-wrapped" : ".deck-wrapped")).catch((error: NodeJS.ErrnoException) => { if (error.code === "ENOENT") return readFile(executable); throw error; });
-    assert.equal(projected.implementation, createHash("sha256").update(raw).digest("hex"));
-    const peer = spawnSync(executable, [...prefix, "peer", "--tailscale", fake], { encoding: "utf8" });
-    assert.equal(peer.status, 0, peer.stderr); assert.deepEqual(JSON.parse(peer.stdout), projected.peer);
-    const clientRoot = await mkdtemp(join(tmpdir(), "drc-"));
-    try {
-      const clientDirectory = join(clientRoot, "worker"); const clientArgs = [...args]; clientArgs[clientArgs.indexOf(directory)] = clientDirectory;
-      clientArgs.push("--client", resolve(binary!));
-      const created = spawnSync(executable, clientArgs, { encoding: "utf8" }); assert.equal(created.status, 0, created.stderr);
-      const identityArgs = [...prefix, "identity", "--directory", clientDirectory, "--tailscale", fake];
-      const identity = spawnSync(executable, identityArgs, { encoding: "utf8" }); assert.equal(identity.status, 0, identity.stderr);
-      const interactive = JSON.parse(identity.stdout); assert.deepEqual(interactive.capabilities, ["files", "bash", "rex"]);
-      assert.deepEqual(interactive.rexClient, { executable: resolve(binary!), socket: join(clientDirectory, "client.sock") });
-      assert.equal(interactive.implementation, projected.implementation);
-      const savedClient = JSON.parse(await readFile(join(clientDirectory, "worker.json"), "utf8"));
-      savedClient.rexClient.socket = join(clientRoot, "different.sock"); await writeFile(join(clientDirectory, "worker.json"), JSON.stringify(savedClient));
-      assert.notEqual(spawnSync(executable, identityArgs).status, 0, "a worker cannot publish a socket outside its pinned directory");
-      assert.deepEqual((await readdir(clientDirectory)).sort(), ["worker.json", "writer.lock"]);
-    } finally { await rm(clientRoot, { recursive: true, force: true }); }
-    assert.notEqual(spawnSync(executable, [...prefix, "serve", "--directory", directory]).status, 0);
-    const invalid = [...args]; invalid[invalid.indexOf(directory)] = join(parent, "invalid"); invalid[invalid.length - 1] = "18446744073709551616";
-    assert.notEqual(spawnSync(executable, invalid).status, 0); await assert.rejects(stat(join(parent, "invalid")), {code:"ENOENT"});
-    const identityArgs = [...prefix, "identity", "--directory", directory, "--tailscale", fake];
-    for (const bad of [
-      { ...config, hubAddress: "127.0.0.1:52901" }, { ...config, hubAddress: "example.test:52901" },
-      { ...config, hubPeer: { ...config.hubPeer, userId: "01" } }, { ...config, hubPeer: { ...config.hubPeer, userId: 1 } },
-      { ...config, machineId: "UPPERCASE" }, { ...config, verified: true },
-    ]) {
-      const bytes = JSON.stringify(bad); await writeFile(join(directory, "worker.json"), bytes);
-      const refused = spawnSync(executable, identityArgs, { encoding: "utf8" }); assert.notEqual(refused.status, 0); assert.equal(refused.stdout, "");
-      assert.equal(await readFile(join(directory, "worker.json"), "utf8"), bytes);
-    }
-    await writeFile(join(directory, "worker.json"), saved); await chmod(join(directory, "worker.json"), 0o644);
-    assert.notEqual(spawnSync(executable, identityArgs).status, 0); await chmod(join(directory, "worker.json"), 0o600);
-    const outside = join(parent, "outside.json"); await writeFile(outside, saved, { mode: 0o600 });
-    await unlink(join(directory, "worker.json")); await symlink(outside, join(directory, "worker.json"));
-    assert.notEqual(spawnSync(executable, identityArgs).status, 0); await unlink(join(directory, "worker.json"));
-    await writeFile(join(directory, "worker.json"), saved, {mode:0o600});
-    const badVerifier = spawnSync(executable, [...prefix, "run", "--directory", directory, "--tailscale", "relative-cli"], {timeout:1000});
-    assert.equal(badVerifier.error, undefined); assert.notEqual(badVerifier.status, 0);
-    assert.deepEqual((await readdir(directory)).sort(), ["worker.json", "writer.lock"]);
-  } finally { await rm(parent, {recursive:true,force:true}); }
 });

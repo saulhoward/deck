@@ -1,23 +1,20 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { randomUUID } from "node:crypto";
-import { chmod,mkdtemp,writeFile,rm,mkdir } from "node:fs/promises";
+import { mkdtemp,rm,mkdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createServer,type Socket } from "node:net";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
 import { AgentDoc,defineTask,type TaskId } from "@earendil-works/pi-durable";
 import { ChatDoc,DeckRuntime } from "./deck.js";
 import { RexDoc,type RexPlan } from "./rex-allocation.js";
 import { provider,model,IMPLEMENTATION,gate,within } from "./instructions.test.support.js";
 import { launcherResponse } from "./launcher-hub.js";
-import { launcherCommand,launcherTarget } from "./launcher-client.js";
+import { launcherCommand } from "./launcher-client.js";
 import { LauncherDrafts } from "./launcher-drafts.js";
-import { runLauncher,launchOptions } from "./launcher-main.js";
 import { validLaunchRequest,validLaunchResponse } from "./launcher-contracts.js";
 import { validWorkerFrame,validRegistry,validHello } from "./remote-contracts.js";
 import { taskClientResponse } from "./remote-clients.js";
-import { FrameDecoder,encodeFrame } from "./protocol.js";
 import { counterTool } from "./mcp.test.support.js";
 import { profileGrant } from "./mcp-tools.js";
 import type { LauncherRequest,LauncherCreated,TaskRelayFrame } from "./generated/contracts.js";
@@ -38,7 +35,6 @@ async function fixture(){
  const target={hubId:runtime.hubId,machineId:machine,socket:client.socket};
  const envelope=(request:LauncherRequest,hubId=runtime.hubId):TaskRelayFrame=>({connectionId:"a".repeat(64),id:"b".repeat(64),launcher:{hubId},body:JSON.stringify(request)});
  const send=async(request:LauncherRequest,approved=true,assigned=machine,hubId=runtime.hubId)=>JSON.parse(await launcherResponse(runtime,assigned,approved,envelope(request,hubId)));
- await writeFile(join(root,"worker.json"),JSON.stringify({version:1,machineId:machine,hubId:runtime.hubId,hubAddress:"100.64.0.1:1234",hubPeer:{nodeId:"nHub",userId:"42"},rexClient:client,launcher:true}),{mode:0o600});
  return {root,client,target,get runtime(){return runtime;},restart:async()=>{await runtime.close();runtime=await DeckRuntime.open(join(root,"pi.sqlite"),options);},send,envelope,plans,calls:()=>calls,close:async()=>{await runtime.close();await rm(root,{recursive:true,force:true});}};
 }
 test("launcher authority is explicit, ordered and exclusive from task scope",()=>{
@@ -94,42 +90,9 @@ test("launcher open rechecks task binding at serialized allocation, not just soc
   const chat=await f.runtime.chat(created.chatId);await chat.commit(async tx=>{(await tx.doc(ChatDoc,chat.id)).machineId="c".repeat(32);},context);release.release();assert.equal((await pending).ok,false);assert.equal(f.plans.length,0);
  }finally{release.release();await f.close();}
 });
-async function socketFixture(){
- const f=await fixture(),peers=new Set<Socket>(),requests:LauncherRequest[]=[];let drop:"launch_create"|"launch_open"|undefined,bad=false;
- const server=createServer(socket=>{peers.add(socket);socket.on("error",()=>{});socket.on("close",()=>peers.delete(socket));socket.pipe(new FrameDecoder()).on("data",(frame:TaskRelayFrame)=>{
-  const request=JSON.parse(frame.body) as LauncherRequest;requests.push(request);
-  void launcherResponse(f.runtime,machine,true,{...frame,connectionId:"a".repeat(64),id:"b".repeat(64)}).then(body=>{if(request.command===drop){drop=undefined;socket.destroy();return;}const reply=JSON.parse(body);if(bad && request.command==="launch_create" && reply.ok)reply.result.brief={};socket.end(encodeFrame(reply));}).catch(()=>socket.destroy());
- }).on("error",()=>socket.destroy());});await new Promise<void>(r=>server.listen(f.client.socket,r));await chmod(f.client.socket,0o600);
- const old=process.env.DECK_CLIENT_STATE_DIRECTORY;process.env.DECK_CLIENT_STATE_DIRECTORY=join(f.root,"drafts");
- return {...f,get runtime(){return f.runtime;},requests,drop:(c:"launch_create"|"launch_open")=>{drop=c;},bad:()=>{bad=true;},close:async()=>{if(old===undefined)delete process.env.DECK_CLIENT_STATE_DIRECTORY;else process.env.DECK_CLIENT_STATE_DIRECTORY=old;for(const p of peers)p.destroy();await new Promise<void>(r=>server.close(()=>r()));await f.close();}};
-}
-test("launcher lost create ACK retains exact draft; observations never replay; explicit recovery never opens",async()=>{
- const f=await socketFixture(),out:string[]=[];try{
-  const args=["--launch-from",f.root],form={title:" literal 🧪 ",cwd:"/remote",problem:"",description:"  exact\nbrief  "};f.drop("launch_create");
-  await assert.rejects(runLauncher([...args,"--new",JSON.stringify(form),"--confirm"],s=>out.push(s)),/outcome unconfirmed/);
-  const store=new LauncherDrafts(f.target),drafts=await store.list();assert.equal(drafts.length,1);const draft=drafts[0]!;assert.equal(draft.command,"launch_create");assert.deepEqual(draft.args,{...form,requestId:draft.args.requestId});
-  await runLauncher([...args,"--drafts"],()=>{});await runLauncher(args,()=>{});assert.equal(f.requests.filter(r=>r.command==="launch_create").length,1);
-  await f.restart();
-  await runLauncher([...args,"--retry",draft.args.requestId,"--confirm"],s=>out.push(s));assert.deepEqual(await store.list(),[]);assert.deepEqual(f.requests.filter(r=>r.command==="launch_create"),[draft,draft]);assert.equal(f.plans.length,0);assert.equal((await f.runtime.listChats()).items.filter(c=>c.kind==="task").length,1);
- }finally{await f.close();}
-});
-test("launcher saves/validates/clears creation before separate open; lost open ACK never recreates or retries",async()=>{
- const f=await socketFixture();try{
-  f.drop("launch_open");const args=["--launch-from",f.root];await assert.rejects(runLauncher([...args,"--new",JSON.stringify({title:"task",cwd:"/remote"}),"--confirm"],()=>{}),/outcome unconfirmed/);
-  const store=new LauncherDrafts(f.target),draft=(await store.list())[0]!;assert.equal(draft.command,"launch_open");
-  await assert.rejects(runLauncher([...args,"--retry",draft.args.requestId,"--confirm"],()=>{}),/not replayed/);
-  assert.equal(f.requests.filter(r=>r.command==="launch_create").length,1);assert.equal(f.requests.filter(r=>r.command==="launch_open").length,1);
-  assert.equal((await store.list()).length,1);await runLauncher([...args,"--discard",draft.args.requestId,"--confirm"],()=>{});assert.deepEqual(await store.list(),[]);
- }finally{await f.close();}
-});
-test("malformed creation ACK cannot clear an exact brief draft or request Rex",async()=>{
- const f=await socketFixture();try{f.bad();await assert.rejects(runLauncher(["--launch-from",f.root,"--new",JSON.stringify({title:"task",cwd:"/remote",problem:""}),"--confirm"],()=>{}),/acknowledgement/);assert.equal((await new LauncherDrafts(f.target).list()).length,1);assert.equal(f.requests.some(r=>r.command==="launch_open"),false);}finally{await f.close();}
-});
-test("launcher local refusal/confirmation and private config/draft checks precede mutation",async()=>{
+test("launcher refuses a missing endpoint and keeps private drafts exact",async()=>{
  const f=await fixture();try{
-  for(const args of [["--launch-from",f.root,"--new","{}"],["--launch-from",f.root,"--open","2"],["--launch-from",f.root,"--list","--confirm"],["--launch-from",f.root,"--login"],["--launch-from",f.root,"--task","2"],["--launch-from",f.root,"--rex-allocation",uuid]])assert.throws(()=>launchOptions(args));
-  const target=await launcherTarget(f.root);assert.deepEqual(target,f.target);await assert.rejects(launcherCommand(target,req("launch_list")),/not sent/);
-  await chmod(join(f.root,"worker.json"),0o644);await assert.rejects(launcherTarget(f.root),/configuration/);await chmod(join(f.root,"worker.json"),0o600);
+  const target=f.target;await assert.rejects(launcherCommand(target,req("launch_list")),/not sent/);
   const store=new LauncherDrafts(target,join(f.root,"private")),request=req("launch_create",{requestId:randomUUID(),title:"task",cwd:"/remote"}) as Extract<LauncherRequest,{command:"launch_create"}>;
   await store.save(request);await store.save(request);await assert.rejects(store.save({...request,args:{...request.args,title:"changed"}}),/conflict/);await assert.rejects(store.remove({...request,args:{...request.args,title:"changed"}}),/changed/);assert.deepEqual(await store.load(request.args.requestId),request);
   const badRoot=join(f.root,"public");await mkdir(badRoot,{mode:0o755});await assert.rejects(new LauncherDrafts(target,badRoot).save(request),/private/);
