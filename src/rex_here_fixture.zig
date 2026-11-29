@@ -48,7 +48,7 @@ fn run(init: std.process.Init) !void {
     } else if (std.mem.eql(u8, args[1], "adopt")) blk: {
         const plan = (try wire.parseRexAllocationPlan(a, bytes)).value;
         const record = try @import("rex_bootstrap.zig").load(native, a, plan.bootstrap.?.root, plan.bootstrap.?.id);
-        const result = try @import("rex_bootstrap.zig").adopt(native, a, record.cwd, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", plan, &cancelled);
+        const result = try @import("rex_allocate.zig").adopt(native, a, record.cwd, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", plan, &cancelled);
         if (!result.ok) return error.AdoptionFailed;
         break :blk result.output;
     } else return error.InvalidArguments;

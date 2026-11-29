@@ -21,10 +21,10 @@ fn call(native: Native, a: std.mem.Allocator, target: Target, args: []const []co
 }
 fn identity(native: Native, a: std.mem.Allocator, target: Target, cancelled: *Cancelled) !void {
     const bytes = try call(native, a, target, &.{ "server", "status", "--json" }, cancelled);
-    const Status = struct { endpoint: []const u8, host_id: []const u8, instance_id: []const u8, api_revision: @import("rex.zig").ApiRevision, you: struct { transport: []const u8 } };
+    const Status = struct { endpoint: []const u8, host_id: []const u8, instance_id: []const u8, api_revision: @import("rex_endpoint.zig").ApiRevision, you: struct { transport: []const u8 } };
     const status = (try std.json.parseFromSlice(Status, a, bytes, .{ .ignore_unknown_fields = true })).value;
     if (!endpoint.same(status.endpoint, target.server) or !std.mem.eql(u8, status.you.transport, "unix") or !std.mem.eql(u8, status.host_id, target.hostId) or !std.mem.eql(u8, status.instance_id, target.instanceId)) return error.RexIdentityChanged;
-    if (!@import("rex.zig").supportedAutomaticApi(status.api_revision.value)) return error.InvalidRexIdentity;
+    if (!@import("rex_endpoint.zig").supportedAutomaticApi(status.api_revision.value)) return error.InvalidRexIdentity;
 }
 fn describe(native: Native, a: std.mem.Allocator, target: Target, sid: []const u8, bid: []const u8, cancelled: *Cancelled) ![]const u8 {
     if (!wire.validRexSessionId(.{ .string = sid }) or !wire.validRexBlockId(.{ .string = bid })) return error.InvalidBootstrap;
