@@ -914,7 +914,7 @@ test("real PTY: automatic scrollback deduplicates slow wheel bursts, anchors cac
   let held = f.holdNext("older"), live: ReturnType<typeof f.holdNext>;
   try {
     await pty(f.port, f.local.env, [
-      { wait: "line 120" }, { keys: "keep exact scrollback prompt" }, { capture: "latest" },
+      { wait: "line 120" }, { keys: "keep exact scrollback prompt" }, { wait: "keep exact scrollback prompt" }, { capture: "latest" },
       { keys: scrollbackUp.repeat(60) }, { wait: "line 101" }, { capture: "early" },
       { checkpoint: "entered" }, { wait: loadingOlder }, { capture: "loading" },
       { keys: scrollbackUp.repeat(60) }, { capture: "burst" }, { checkpoint: "release" },
@@ -989,7 +989,7 @@ test("real PTY: automatic scrollback failure preserves the viewport and retries 
 test("real PTY: automatic scrollback keyboard gestures traverse finite short pages and stop at the start of history", { skip: !testBinary, timeout: 20_000 }, async () => {
   const f = await fixture(false, false, false, false, { newest: 14, pageSize: 2 }), screens: Record<string, string> = {}; f.plainHistory();
   let held = f.holdNext("older");
-  const steps: object[] = [{ wait: "line 14" }, { keys: "short page prompt" }, { capture: "initial" }, { keys: "\x1b" }];
+  const steps: object[] = [{ wait: "line 14" }, { keys: "short page prompt" }, { wait: "short page prompt" }, { capture: "initial" }, { keys: "\x1b" }];
   const checkpoints: PtyCheckpoints = {};
   // Each different upward gesture reaches the current loaded top. Hold every
   // reply so even a burst of arrow events cannot accidentally fetch two pages.
