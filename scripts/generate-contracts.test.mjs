@@ -6,6 +6,7 @@ import { join } from "node:path";
 import ts from "typescript";
 import test from "node:test";
 import { compileSchema, patternTokens } from "./generate-contracts.mjs";
+import { churn, edits } from "./contract-churn.mjs";
 
 const schema = JSON.parse(readFileSync(new URL("../contracts/wire.schema.json", import.meta.url), "utf8"));
 test("contract generation is deterministic and independent of object identity", () => {
@@ -13,6 +14,33 @@ test("contract generation is deterministic and independent of object identity", 
   assert.deepEqual(second, first);
   assert.match(first.ts, /export type RequestEnvelope/);
   assert.match(first.zig, /pub fn parseRexAllocationPlan/);
+});
+
+const helpers = (output) => ({
+  ts: new Map([...output.ts.matchAll(/^function (v_\w+)\(x: unknown\): boolean \{ return (.*); \}$/gm)].map(([, name, body]) => [name, body])),
+  zig: new Map([...output.zig.matchAll(/^fn (v_\w+)\(x: std\.json\.Value\) bool \{\n([\s\S]*?)\n\}$/gm)].map(([, name, body]) => [name, body.trim()])),
+});
+
+test("schema edits rename no existing validator and leave unrelated lines untouched", () => {
+  const before = helpers(compileSchema(schema));
+  for (const [name, edit] of Object.entries(edits)) {
+    const copy = structuredClone(schema); edit(copy); const after = helpers(compileSchema(copy));
+    for (const language of ["ts", "zig"]) for (const [helper, body] of before[language]) assert.equal(after[language].get(helper), body, `${name}: ${language} ${helper}`);
+  }
+  const added = churn(schema)["new definition"];
+  assert.deepEqual([added.zig.removed, added.ts.removed], [0, 0]);
+});
+
+test("each distinct validator body is emitted once and references call the definition validator", () => {
+  const output = compileSchema(schema); const found = helpers(output);
+  assert.equal(found.ts.size, found.zig.size);
+  for (const [language, forward] of [["ts", /^(valid|v_)\w+\(x\)$/], ["zig", /^return (valid|v_)\w+\(x\);$/]]) {
+    const bodies = [...found[language].values()];
+    assert.equal(new Set(bodies).size, bodies.length, language);
+    assert.equal(bodies.filter((body) => forward.test(body)).length, 0, language);
+  }
+  assert.match(output.ts, /export const validStatusArgs = .*validPiId\(x\.chatId\)/);
+  assert.match(output.zig, /pub fn validStatusArgs\(x: std\.json\.Value\) bool \{\n[^}]*validPiId\(value\)/);
 });
 
 test("unsupported schemas fail generation instead of dropping constraints", () => {

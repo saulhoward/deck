@@ -48,7 +48,23 @@ pub const RequestEnvelope = struct {
     }
 };
 pub fn validRequestEnvelope(x: std.json.Value) bool {
-    return v0(x);
+    if (x != .object) return false;
+    if (x.object.get("version")) |value| {
+        if (!v_bad1f32a(value)) return false;
+    } else return false;
+    if (x.object.get("id")) |value| {
+        if (!validTransportId(value)) return false;
+    } else return false;
+    if (x.object.get("command")) |value| {
+        if (!v_2bee117b(value)) return false;
+    } else return false;
+    if (x.object.get("args")) |value| {
+        if (!v_279924df(value)) return false;
+    }
+    if (x.object.get("hubId")) |value| {
+        if (!v_279924df(value)) return false;
+    }
+    return true;
 }
 pub fn parseRequestEnvelope(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(RequestEnvelope) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -58,7 +74,10 @@ pub fn parseRequestEnvelope(allocator: std.mem.Allocator, encoded: []const u8) !
 }
 pub const TransportId = []const u8;
 pub fn validTransportId(x: std.json.Value) bool {
-    return v3(x);
+    if (x != .string) return false;
+    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
+    if (length < 1 or length > 200) return false;
+    return true;
 }
 pub fn parseTransportId(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(TransportId) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -68,7 +87,7 @@ pub fn parseTransportId(allocator: std.mem.Allocator, encoded: []const u8) !std.
 }
 pub const HubCommand = enum { status, login_start, login_status, login_reply, login_cancel, rex_open, rex_adopt, rex_status, rex_inspect, rex_startup, activity, progress, list_chats, list_hosts, create_task, create_managed_child, open_managed_child, mcp_catalog, tool_profiles, set_tool_profiles, import_instructions, instruction_status, admit, history, stop, model_settings, set_model_settings, subagent_view, message_content };
 pub fn validHubCommand(x: std.json.Value) bool {
-    return v7(x);
+    return x == .string and (std.mem.eql(u8, x.string, "status") or std.mem.eql(u8, x.string, "login_start") or std.mem.eql(u8, x.string, "login_status") or std.mem.eql(u8, x.string, "login_reply") or std.mem.eql(u8, x.string, "login_cancel") or std.mem.eql(u8, x.string, "rex_open") or std.mem.eql(u8, x.string, "rex_adopt") or std.mem.eql(u8, x.string, "rex_status") or std.mem.eql(u8, x.string, "rex_inspect") or std.mem.eql(u8, x.string, "rex_startup") or std.mem.eql(u8, x.string, "activity") or std.mem.eql(u8, x.string, "progress") or std.mem.eql(u8, x.string, "list_chats") or std.mem.eql(u8, x.string, "list_hosts") or std.mem.eql(u8, x.string, "create_task") or std.mem.eql(u8, x.string, "create_managed_child") or std.mem.eql(u8, x.string, "open_managed_child") or std.mem.eql(u8, x.string, "mcp_catalog") or std.mem.eql(u8, x.string, "tool_profiles") or std.mem.eql(u8, x.string, "set_tool_profiles") or std.mem.eql(u8, x.string, "import_instructions") or std.mem.eql(u8, x.string, "instruction_status") or std.mem.eql(u8, x.string, "admit") or std.mem.eql(u8, x.string, "history") or std.mem.eql(u8, x.string, "stop") or std.mem.eql(u8, x.string, "model_settings") or std.mem.eql(u8, x.string, "set_model_settings") or std.mem.eql(u8, x.string, "subagent_view") or std.mem.eql(u8, x.string, "message_content"));
 }
 pub fn parseHubCommand(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(HubCommand) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -78,7 +97,7 @@ pub fn parseHubCommand(allocator: std.mem.Allocator, encoded: []const u8) !std.j
 }
 pub const KnownCommandErrorCode = enum { conflict, offline, not_found, invalid, auth_required, busy, settings_changed, invalid_response, too_large, runtime_failed };
 pub fn validKnownCommandErrorCode(x: std.json.Value) bool {
-    return v8(x);
+    return x == .string and (std.mem.eql(u8, x.string, "conflict") or std.mem.eql(u8, x.string, "offline") or std.mem.eql(u8, x.string, "not_found") or std.mem.eql(u8, x.string, "invalid") or std.mem.eql(u8, x.string, "auth_required") or std.mem.eql(u8, x.string, "busy") or std.mem.eql(u8, x.string, "settings_changed") or std.mem.eql(u8, x.string, "invalid_response") or std.mem.eql(u8, x.string, "too_large") or std.mem.eql(u8, x.string, "runtime_failed"));
 }
 pub fn parseKnownCommandErrorCode(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(KnownCommandErrorCode) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -88,7 +107,7 @@ pub fn parseKnownCommandErrorCode(allocator: std.mem.Allocator, encoded: []const
 }
 pub const FailureSource = enum { local, transport, remote };
 pub fn validFailureSource(x: std.json.Value) bool {
-    return v9(x);
+    return x == .string and (std.mem.eql(u8, x.string, "local") or std.mem.eql(u8, x.string, "transport") or std.mem.eql(u8, x.string, "remote"));
 }
 pub fn parseFailureSource(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(FailureSource) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -103,7 +122,23 @@ pub const FailurePolicy = struct {
     automaticMutationRetry: bool,
 };
 pub fn validFailurePolicy(x: std.json.Value) bool {
-    return v10(x);
+    if (x != .object) return false;
+    if (x.object.get("outcome")) |value| {
+        if (!v_d86f3d64(value)) return false;
+    } else return false;
+    if (x.object.get("action")) |value| {
+        if (!v_c04609c4(value)) return false;
+    } else return false;
+    if (x.object.get("preserveDrafts")) |value| {
+        if (!v_f61614a5(value)) return false;
+    } else return false;
+    if (x.object.get("automaticMutationRetry")) |value| {
+        if (!v_271d3345(value)) return false;
+    } else return false;
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "outcome") or std.mem.eql(u8, key, "action") or std.mem.eql(u8, key, "preserveDrafts") or std.mem.eql(u8, key, "automaticMutationRetry"))) return false;
+    }
+    return true;
 }
 pub fn parseFailurePolicy(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(FailurePolicy) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -113,7 +148,10 @@ pub fn parseFailurePolicy(allocator: std.mem.Allocator, encoded: []const u8) !st
 }
 pub const MachineIdentity = []const u8;
 pub fn validMachineIdentity(x: std.json.Value) bool {
-    return v15(x);
+    if (x != .string) return false;
+    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
+    _ = length;
+    return pattern(x.string, &.{.{ .chars = "abcdef0123456789", .min = 32, .max = 32 }});
 }
 pub fn parseMachineIdentity(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(MachineIdentity) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -123,7 +161,7 @@ pub fn parseMachineIdentity(allocator: std.mem.Allocator, encoded: []const u8) !
 }
 pub const WorkerCapability = enum { files, bash, rex, launcher };
 pub fn validWorkerCapability(x: std.json.Value) bool {
-    return v16(x);
+    return x == .string and (std.mem.eql(u8, x.string, "files") or std.mem.eql(u8, x.string, "bash") or std.mem.eql(u8, x.string, "rex") or std.mem.eql(u8, x.string, "launcher"));
 }
 pub fn parseWorkerCapability(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(WorkerCapability) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -133,7 +171,11 @@ pub fn parseWorkerCapability(allocator: std.mem.Allocator, encoded: []const u8) 
 }
 pub const WorkerCapabilities = []const WorkerCapability;
 pub fn validWorkerCapabilities(x: std.json.Value) bool {
-    return v17(x);
+    if (x != .array or x.array.items.len < 1 or x.array.items.len > 5) return false;
+    for (x.array.items) |value| {
+        if (!validWorkerCapability(value)) return false;
+    }
+    return true;
 }
 pub fn parseWorkerCapabilities(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(WorkerCapabilities) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -146,7 +188,17 @@ pub const WorkerRexClient = struct {
     socket: []const u8,
 };
 pub fn validWorkerRexClient(x: std.json.Value) bool {
-    return v19(x);
+    if (x != .object) return false;
+    if (x.object.get("executable")) |value| {
+        if (!v_e747a57a(value)) return false;
+    } else return false;
+    if (x.object.get("socket")) |value| {
+        if (!v_7bf3ccd2(value)) return false;
+    } else return false;
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "executable") or std.mem.eql(u8, key, "socket"))) return false;
+    }
+    return true;
 }
 pub fn parseWorkerRexClient(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(WorkerRexClient) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -161,7 +213,23 @@ pub const TaskClientScope = struct {
     blockId: RexBlockId,
 };
 pub fn validTaskClientScope(x: std.json.Value) bool {
-    return v22(x);
+    if (x != .object) return false;
+    if (x.object.get("hubId")) |value| {
+        if (!validRexUuid(value)) return false;
+    } else return false;
+    if (x.object.get("chatId")) |value| {
+        if (!validPiId(value)) return false;
+    } else return false;
+    if (x.object.get("allocationId")) |value| {
+        if (!validRexUuid(value)) return false;
+    } else return false;
+    if (x.object.get("blockId")) |value| {
+        if (!validRexBlockId(value)) return false;
+    } else return false;
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "hubId") or std.mem.eql(u8, key, "chatId") or std.mem.eql(u8, key, "allocationId") or std.mem.eql(u8, key, "blockId"))) return false;
+    }
+    return true;
 }
 pub fn parseTaskClientScope(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(TaskClientScope) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -173,7 +241,14 @@ pub const LauncherScope = struct {
     hubId: RexUuid,
 };
 pub fn validLauncherScope(x: std.json.Value) bool {
-    return v31(x);
+    if (x != .object) return false;
+    if (x.object.get("hubId")) |value| {
+        if (!validRexUuid(value)) return false;
+    } else return false;
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "hubId"))) return false;
+    }
+    return true;
 }
 pub fn parseLauncherScope(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(LauncherScope) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -203,7 +278,20 @@ pub const TaskClientRequest = struct {
     }
 };
 pub fn validTaskClientRequest(x: std.json.Value) bool {
-    return v33(x);
+    if (x != .object) return false;
+    if (x.object.get("scope")) |value| {
+        if (!validTaskClientScope(value)) return false;
+    }
+    if (x.object.get("launcher")) |value| {
+        if (!validLauncherScope(value)) return false;
+    }
+    if (x.object.get("body")) |value| {
+        if (!v_c8748f94(value)) return false;
+    } else return false;
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "scope") or std.mem.eql(u8, key, "launcher") or std.mem.eql(u8, key, "body"))) return false;
+    }
+    return true;
 }
 pub fn parseTaskClientRequest(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(TaskClientRequest) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -239,7 +327,26 @@ pub const TaskRelayFrame = struct {
     }
 };
 pub fn validTaskRelayFrame(x: std.json.Value) bool {
-    return v37(x);
+    if (x != .object) return false;
+    if (x.object.get("connectionId")) |value| {
+        if (!validSha256(value)) return false;
+    } else return false;
+    if (x.object.get("id")) |value| {
+        if (!validSha256(value)) return false;
+    } else return false;
+    if (x.object.get("scope")) |value| {
+        if (!validTaskClientScope(value)) return false;
+    }
+    if (x.object.get("launcher")) |value| {
+        if (!validLauncherScope(value)) return false;
+    }
+    if (x.object.get("body")) |value| {
+        if (!v_c8748f94(value)) return false;
+    } else return false;
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "connectionId") or std.mem.eql(u8, key, "id") or std.mem.eql(u8, key, "scope") or std.mem.eql(u8, key, "launcher") or std.mem.eql(u8, key, "body"))) return false;
+    }
+    return true;
 }
 pub fn parseTaskRelayFrame(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(TaskRelayFrame) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -275,7 +382,26 @@ pub const LauncherCreateArgs = struct {
     }
 };
 pub fn validLauncherCreateArgs(x: std.json.Value) bool {
-    return v44(x);
+    if (x != .object) return false;
+    if (x.object.get("requestId")) |value| {
+        if (!validRexUuid(value)) return false;
+    } else return false;
+    if (x.object.get("title")) |value| {
+        if (!v_494b4f6a(value)) return false;
+    } else return false;
+    if (x.object.get("cwd")) |value| {
+        if (!validNativePath(value)) return false;
+    } else return false;
+    if (x.object.get("problem")) |value| {
+        if (!v_8f227b43(value)) return false;
+    }
+    if (x.object.get("description")) |value| {
+        if (!v_535064f7(value)) return false;
+    }
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "requestId") or std.mem.eql(u8, key, "title") or std.mem.eql(u8, key, "cwd") or std.mem.eql(u8, key, "problem") or std.mem.eql(u8, key, "description"))) return false;
+    }
+    return true;
 }
 pub fn parseLauncherCreateArgs(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(LauncherCreateArgs) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -289,7 +415,20 @@ pub const AgentAttachment = struct {
     chatId: PiId,
 };
 pub fn validAgentAttachment(x: std.json.Value) bool {
-    return v51(x);
+    if (x != .object) return false;
+    if (x.object.get("hubId")) |value| {
+        if (!validRexUuid(value)) return false;
+    } else return false;
+    if (x.object.get("machineId")) |value| {
+        if (!validMachineIdentity(value)) return false;
+    } else return false;
+    if (x.object.get("chatId")) |value| {
+        if (!validPiId(value)) return false;
+    } else return false;
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "hubId") or std.mem.eql(u8, key, "machineId") or std.mem.eql(u8, key, "chatId"))) return false;
+    }
+    return true;
 }
 pub fn parseAgentAttachment(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(AgentAttachment) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -302,7 +441,17 @@ pub const LauncherTaskCommand = struct {
     body: []const u8,
 };
 pub fn validLauncherTaskCommand(x: std.json.Value) bool {
-    return v55(x);
+    if (x != .object) return false;
+    if (x.object.get("chatId")) |value| {
+        if (!validPiId(value)) return false;
+    } else return false;
+    if (x.object.get("body")) |value| {
+        if (!v_94564af7(value)) return false;
+    } else return false;
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "chatId") or std.mem.eql(u8, key, "body"))) return false;
+    }
+    return true;
 }
 pub fn parseLauncherTaskCommand(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(LauncherTaskCommand) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -317,7 +466,23 @@ pub const LauncherTaskReply = struct {
     body: []const u8,
 };
 pub fn validLauncherTaskReply(x: std.json.Value) bool {
-    return v58(x);
+    if (x != .object) return false;
+    if (x.object.get("hubId")) |value| {
+        if (!validRexUuid(value)) return false;
+    } else return false;
+    if (x.object.get("machineId")) |value| {
+        if (!validMachineIdentity(value)) return false;
+    } else return false;
+    if (x.object.get("chatId")) |value| {
+        if (!validPiId(value)) return false;
+    } else return false;
+    if (x.object.get("body")) |value| {
+        if (!v_c8748f94(value)) return false;
+    } else return false;
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "hubId") or std.mem.eql(u8, key, "machineId") or std.mem.eql(u8, key, "chatId") or std.mem.eql(u8, key, "body"))) return false;
+    }
+    return true;
 }
 pub fn parseLauncherTaskReply(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(LauncherTaskReply) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -400,12 +565,12 @@ pub const LauncherRequest = union(enum) {
     pub fn jsonParseFromValue(allocator: std.mem.Allocator, value: std.json.Value, options: std.json.ParseOptions) !@This() {
         var decode = options;
         decode.ignore_unknown_fields = true;
-        if (v64(value)) return .{ .case0 = try std.json.innerParseFromValue(@FieldType(@This(), "case0"), allocator, value, decode) };
-        if (v69(value)) return .{ .case1 = try std.json.innerParseFromValue(@FieldType(@This(), "case1"), allocator, value, decode) };
-        if (v75(value)) return .{ .case2 = try std.json.innerParseFromValue(@FieldType(@This(), "case2"), allocator, value, decode) };
-        if (v80(value)) return .{ .case3 = try std.json.innerParseFromValue(@FieldType(@This(), "case3"), allocator, value, decode) };
-        if (v88(value)) return .{ .case4 = try std.json.innerParseFromValue(@FieldType(@This(), "case4"), allocator, value, decode) };
-        if (v110(value)) return .{ .case5 = try std.json.innerParseFromValue(@FieldType(@This(), "case5"), allocator, value, decode) };
+        if (v_a2a706ad(value)) return .{ .case0 = try std.json.innerParseFromValue(@FieldType(@This(), "case0"), allocator, value, decode) };
+        if (v_ec0dd792(value)) return .{ .case1 = try std.json.innerParseFromValue(@FieldType(@This(), "case1"), allocator, value, decode) };
+        if (v_b7287435(value)) return .{ .case2 = try std.json.innerParseFromValue(@FieldType(@This(), "case2"), allocator, value, decode) };
+        if (v_d201ed28(value)) return .{ .case3 = try std.json.innerParseFromValue(@FieldType(@This(), "case3"), allocator, value, decode) };
+        if (v_e9b49829(value)) return .{ .case4 = try std.json.innerParseFromValue(@FieldType(@This(), "case4"), allocator, value, decode) };
+        if (v_2967569a(value)) return .{ .case5 = try std.json.innerParseFromValue(@FieldType(@This(), "case5"), allocator, value, decode) };
         return error.UnexpectedToken;
     }
     pub fn jsonStringify(self: @This(), writer: anytype) !void {
@@ -420,7 +585,7 @@ pub const LauncherRequest = union(enum) {
     }
 };
 pub fn validLauncherRequest(x: std.json.Value) bool {
-    return v63(x);
+    return v_a2a706ad(x) or v_ec0dd792(x) or v_b7287435(x) or v_d201ed28(x) or v_e9b49829(x) or v_2967569a(x);
 }
 pub fn parseLauncherRequest(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(LauncherRequest) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -466,7 +631,32 @@ pub const LauncherTask = struct {
     }
 };
 pub fn validLauncherTask(x: std.json.Value) bool {
-    return v116(x);
+    if (x != .object) return false;
+    if (x.object.get("managedParentChatId")) |value| {
+        if (!validPiId(value)) return false;
+    }
+    if (x.object.get("agentRune")) |value| {
+        if (!validAgentRune(value)) return false;
+    }
+    if (x.object.get("agentName")) |value| {
+        if (!validAgentName(value)) return false;
+    }
+    if (x.object.get("agentNameAlgorithm")) |value| {
+        if (!validAgentName(value)) return false;
+    }
+    if (x.object.get("chatId")) |value| {
+        if (!validPiId(value)) return false;
+    } else return false;
+    if (x.object.get("title")) |value| {
+        if (!v_06a4756e(value)) return false;
+    } else return false;
+    if (x.object.get("cwd")) |value| {
+        if (!validNativePath(value)) return false;
+    } else return false;
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "managedParentChatId") or std.mem.eql(u8, key, "agentRune") or std.mem.eql(u8, key, "agentName") or std.mem.eql(u8, key, "agentNameAlgorithm") or std.mem.eql(u8, key, "chatId") or std.mem.eql(u8, key, "title") or std.mem.eql(u8, key, "cwd"))) return false;
+    }
+    return true;
 }
 pub fn parseLauncherTask(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(LauncherTask) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -497,7 +687,23 @@ pub const LauncherList = struct {
     }
 };
 pub fn validLauncherList(x: std.json.Value) bool {
-    return v130(x);
+    if (x != .object) return false;
+    if (x.object.get("hubId")) |value| {
+        if (!validRexUuid(value)) return false;
+    } else return false;
+    if (x.object.get("machineId")) |value| {
+        if (!validMachineIdentity(value)) return false;
+    } else return false;
+    if (x.object.get("items")) |value| {
+        if (!v_8a6c255b(value)) return false;
+    } else return false;
+    if (x.object.get("next")) |value| {
+        if (!validPiId(value)) return false;
+    }
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "hubId") or std.mem.eql(u8, key, "machineId") or std.mem.eql(u8, key, "items") or std.mem.eql(u8, key, "next"))) return false;
+    }
+    return true;
 }
 pub fn parseLauncherList(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(LauncherList) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -550,7 +756,41 @@ pub const LauncherCreated = struct {
     }
 };
 pub fn validLauncherCreated(x: std.json.Value) bool {
-    return v136(x);
+    if (x != .object) return false;
+    if (x.object.get("agentRune")) |value| {
+        if (!validAgentRune(value)) return false;
+    }
+    if (x.object.get("agentName")) |value| {
+        if (!validAgentName(value)) return false;
+    }
+    if (x.object.get("agentNameAlgorithm")) |value| {
+        if (!validAgentName(value)) return false;
+    }
+    if (x.object.get("hubId")) |value| {
+        if (!validRexUuid(value)) return false;
+    } else return false;
+    if (x.object.get("machineId")) |value| {
+        if (!validMachineIdentity(value)) return false;
+    } else return false;
+    if (x.object.get("requestId")) |value| {
+        if (!validRexUuid(value)) return false;
+    } else return false;
+    if (x.object.get("chatId")) |value| {
+        if (!validPiId(value)) return false;
+    } else return false;
+    if (x.object.get("title")) |value| {
+        if (!v_494b4f6a(value)) return false;
+    } else return false;
+    if (x.object.get("cwd")) |value| {
+        if (!validNativePath(value)) return false;
+    } else return false;
+    if (x.object.get("brief")) |value| {
+        if (!validTaskBrief(value)) return false;
+    } else return false;
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "agentRune") or std.mem.eql(u8, key, "agentName") or std.mem.eql(u8, key, "agentNameAlgorithm") or std.mem.eql(u8, key, "hubId") or std.mem.eql(u8, key, "machineId") or std.mem.eql(u8, key, "requestId") or std.mem.eql(u8, key, "chatId") or std.mem.eql(u8, key, "title") or std.mem.eql(u8, key, "cwd") or std.mem.eql(u8, key, "brief"))) return false;
+    }
+    return true;
 }
 pub fn parseLauncherCreated(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(LauncherCreated) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -564,7 +804,20 @@ pub const LauncherOpened = struct {
     ack: RexOpenAck,
 };
 pub fn validLauncherOpened(x: std.json.Value) bool {
-    return v150(x);
+    if (x != .object) return false;
+    if (x.object.get("hubId")) |value| {
+        if (!validRexUuid(value)) return false;
+    } else return false;
+    if (x.object.get("machineId")) |value| {
+        if (!validMachineIdentity(value)) return false;
+    } else return false;
+    if (x.object.get("ack")) |value| {
+        if (!validRexOpenAck(value)) return false;
+    } else return false;
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "hubId") or std.mem.eql(u8, key, "machineId") or std.mem.eql(u8, key, "ack"))) return false;
+    }
+    return true;
 }
 pub fn parseLauncherOpened(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(LauncherOpened) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -578,7 +831,20 @@ pub const LauncherAdopted = struct {
     ack: RexAdoptAck,
 };
 pub fn validLauncherAdopted(x: std.json.Value) bool {
-    return v163(x);
+    if (x != .object) return false;
+    if (x.object.get("hubId")) |value| {
+        if (!validRexUuid(value)) return false;
+    } else return false;
+    if (x.object.get("machineId")) |value| {
+        if (!validMachineIdentity(value)) return false;
+    } else return false;
+    if (x.object.get("ack")) |value| {
+        if (!validRexAdoptAck(value)) return false;
+    } else return false;
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "hubId") or std.mem.eql(u8, key, "machineId") or std.mem.eql(u8, key, "ack"))) return false;
+    }
+    return true;
 }
 pub fn parseLauncherAdopted(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(LauncherAdopted) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -593,7 +859,23 @@ pub const LauncherInspection = struct {
     inspection: RexInspectionSnapshot,
 };
 pub fn validLauncherInspection(x: std.json.Value) bool {
-    return v174(x);
+    if (x != .object) return false;
+    if (x.object.get("hubId")) |value| {
+        if (!validRexUuid(value)) return false;
+    } else return false;
+    if (x.object.get("machineId")) |value| {
+        if (!validMachineIdentity(value)) return false;
+    } else return false;
+    if (x.object.get("status")) |value| {
+        if (!validRexStatusSnapshot(value)) return false;
+    } else return false;
+    if (x.object.get("inspection")) |value| {
+        if (!validRexInspectionSnapshot(value)) return false;
+    } else return false;
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "hubId") or std.mem.eql(u8, key, "machineId") or std.mem.eql(u8, key, "status") or std.mem.eql(u8, key, "inspection"))) return false;
+    }
+    return true;
 }
 pub fn parseLauncherInspection(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(LauncherInspection) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -633,7 +915,32 @@ pub const RemoteWorkerHello = struct {
     }
 };
 pub fn validRemoteWorkerHello(x: std.json.Value) bool {
-    return v243(x);
+    if (x != .object) return false;
+    if (x.object.get("version")) |value| {
+        if (!v_bad1f32a(value)) return false;
+    } else return false;
+    if (x.object.get("hubId")) |value| {
+        if (!validTransportId(value)) return false;
+    } else return false;
+    if (x.object.get("machineId")) |value| {
+        if (!validMachineIdentity(value)) return false;
+    } else return false;
+    if (x.object.get("connectionId")) |value| {
+        if (!validSha256(value)) return false;
+    } else return false;
+    if (x.object.get("implementation")) |value| {
+        if (!validSha256(value)) return false;
+    } else return false;
+    if (x.object.get("capabilities")) |value| {
+        if (!validWorkerCapabilities(value)) return false;
+    } else return false;
+    if (x.object.get("rexClient")) |value| {
+        if (!validWorkerRexClient(value)) return false;
+    }
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "version") or std.mem.eql(u8, key, "hubId") or std.mem.eql(u8, key, "machineId") or std.mem.eql(u8, key, "connectionId") or std.mem.eql(u8, key, "implementation") or std.mem.eql(u8, key, "capabilities") or std.mem.eql(u8, key, "rexClient"))) return false;
+    }
+    return true;
 }
 pub fn parseRemoteWorkerHello(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(RemoteWorkerHello) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -685,7 +992,38 @@ pub const RexWorkerRegistration = struct {
     }
 };
 pub fn validRexWorkerRegistration(x: std.json.Value) bool {
-    return v251(x);
+    if (x != .object) return false;
+    if (x.object.get("version")) |value| {
+        if (!v_bad1f32a(value)) return false;
+    } else return false;
+    if (x.object.get("machineId")) |value| {
+        if (!validMachineIdentity(value)) return false;
+    } else return false;
+    if (x.object.get("implementation")) |value| {
+        if (!validSha256(value)) return false;
+    } else return false;
+    if (x.object.get("capabilities")) |value| {
+        if (!validWorkerCapabilities(value)) return false;
+    } else return false;
+    if (x.object.get("rexClient")) |value| {
+        if (!validWorkerRexClient(value)) return false;
+    } else return false;
+    if (x.object.get("hubId")) |value| {
+        if (!validRexUuid(value)) return false;
+    }
+    if (x.object.get("previousClients")) |value| {
+        if (!v_a3592b19(value)) return false;
+    }
+    if (x.object.get("upgradeId")) |value| {
+        if (!validRexUuid(value)) return false;
+    }
+    if (x.object.get("upgradeHash")) |value| {
+        if (!validSha256(value)) return false;
+    }
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "version") or std.mem.eql(u8, key, "machineId") or std.mem.eql(u8, key, "implementation") or std.mem.eql(u8, key, "capabilities") or std.mem.eql(u8, key, "rexClient") or std.mem.eql(u8, key, "hubId") or std.mem.eql(u8, key, "previousClients") or std.mem.eql(u8, key, "upgradeId") or std.mem.eql(u8, key, "upgradeHash"))) return false;
+    }
+    return true;
 }
 pub fn parseRexWorkerRegistration(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(RexWorkerRegistration) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -718,7 +1056,23 @@ pub const RexWorkerRegistry = struct {
     }
 };
 pub fn validRexWorkerRegistry(x: std.json.Value) bool {
-    return v262(x);
+    if (x != .object) return false;
+    if (x.object.get("version")) |value| {
+        if (!v_bad1f32a(value)) return false;
+    } else return false;
+    if (x.object.get("hubId")) |value| {
+        if (!validRexUuid(value)) return false;
+    }
+    if (x.object.get("hosts")) |value| {
+        if (!v_a4b35662(value)) return false;
+    } else return false;
+    if (x.object.get("handoffs")) |value| {
+        if (!v_7e90f923(value)) return false;
+    }
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "version") or std.mem.eql(u8, key, "hubId") or std.mem.eql(u8, key, "hosts") or std.mem.eql(u8, key, "handoffs"))) return false;
+    }
+    return true;
 }
 pub fn parseRexWorkerRegistry(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(RexWorkerRegistry) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -780,7 +1134,50 @@ pub const RexWorkerConnection = struct {
     }
 };
 pub fn validRexWorkerConnection(x: std.json.Value) bool {
-    return v281(x);
+    if (x != .object) return false;
+    if (x.object.get("version")) |value| {
+        if (!v_bad1f32a(value)) return false;
+    } else return false;
+    if (x.object.get("server")) |value| {
+        if (!v_e747a57a(value)) return false;
+    } else return false;
+    if (x.object.get("hostId")) |value| {
+        if (!validRexUuid(value)) return false;
+    } else return false;
+    if (x.object.get("account")) |value| {
+        if (!v_494b4f6a(value)) return false;
+    } else return false;
+    if (x.object.get("executable")) |value| {
+        if (!v_e747a57a(value)) return false;
+    } else return false;
+    if (x.object.get("hubId")) |value| {
+        if (!validRexUuid(value)) return false;
+    }
+    if (x.object.get("hubPort")) |value| {
+        if (!v_75849ccd(value)) return false;
+    } else return false;
+    if (x.object.get("sessionId")) |value| {
+        if (!validRexSessionId(value)) return false;
+    }
+    if (x.object.get("pid")) |value| {
+        if (!v_e9620ceb(value)) return false;
+    } else return false;
+    if (x.object.get("handoffVersion")) |value| {
+        if (!v_bad1f32a(value)) return false;
+    }
+    if (x.object.get("pendingSession")) |value| {
+        if (!v_70d665be(value)) return false;
+    } else return false;
+    if (x.object.get("rexClient")) |value| {
+        if (!validWorkerRexClient(value)) return false;
+    } else return false;
+    if (x.object.get("implementation")) |value| {
+        if (!validSha256(value)) return false;
+    } else return false;
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "version") or std.mem.eql(u8, key, "server") or std.mem.eql(u8, key, "hostId") or std.mem.eql(u8, key, "account") or std.mem.eql(u8, key, "executable") or std.mem.eql(u8, key, "hubId") or std.mem.eql(u8, key, "hubPort") or std.mem.eql(u8, key, "sessionId") or std.mem.eql(u8, key, "pid") or std.mem.eql(u8, key, "handoffVersion") or std.mem.eql(u8, key, "pendingSession") or std.mem.eql(u8, key, "rexClient") or std.mem.eql(u8, key, "implementation"))) return false;
+    }
+    return true;
 }
 pub fn parseRexWorkerConnection(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(RexWorkerConnection) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -799,7 +1196,35 @@ pub const WorkerHandoffPlan = struct {
     client: WorkerRexClient,
 };
 pub fn validWorkerHandoffPlan(x: std.json.Value) bool {
-    return v271(x);
+    if (x != .object) return false;
+    if (x.object.get("version")) |value| {
+        if (!v_bad1f32a(value)) return false;
+    } else return false;
+    if (x.object.get("id")) |value| {
+        if (!validRexUuid(value)) return false;
+    } else return false;
+    if (x.object.get("hubId")) |value| {
+        if (!validRexUuid(value)) return false;
+    } else return false;
+    if (x.object.get("machineId")) |value| {
+        if (!validMachineIdentity(value)) return false;
+    } else return false;
+    if (x.object.get("beforeImplementation")) |value| {
+        if (!validSha256(value)) return false;
+    } else return false;
+    if (x.object.get("beforeClient")) |value| {
+        if (!validWorkerRexClient(value)) return false;
+    } else return false;
+    if (x.object.get("implementation")) |value| {
+        if (!validSha256(value)) return false;
+    } else return false;
+    if (x.object.get("client")) |value| {
+        if (!validWorkerRexClient(value)) return false;
+    } else return false;
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "version") or std.mem.eql(u8, key, "id") or std.mem.eql(u8, key, "hubId") or std.mem.eql(u8, key, "machineId") or std.mem.eql(u8, key, "beforeImplementation") or std.mem.eql(u8, key, "beforeClient") or std.mem.eql(u8, key, "implementation") or std.mem.eql(u8, key, "client"))) return false;
+    }
+    return true;
 }
 pub fn parseWorkerHandoffPlan(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(WorkerHandoffPlan) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -813,7 +1238,20 @@ pub const WorkerHandoffRequest = struct {
     plan: WorkerHandoffPlan,
 };
 pub fn validWorkerHandoffRequest(x: std.json.Value) bool {
-    return v295(x);
+    if (x != .object) return false;
+    if (x.object.get("kind")) |value| {
+        if (!v_66276555(value)) return false;
+    } else return false;
+    if (x.object.get("action")) |value| {
+        if (!v_8064d0ee(value)) return false;
+    } else return false;
+    if (x.object.get("plan")) |value| {
+        if (!validWorkerHandoffPlan(value)) return false;
+    } else return false;
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "kind") or std.mem.eql(u8, key, "action") or std.mem.eql(u8, key, "plan"))) return false;
+    }
+    return true;
 }
 pub fn parseWorkerHandoffRequest(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(WorkerHandoffRequest) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -828,7 +1266,23 @@ pub const WorkerHandoffReply = struct {
     status: enum { supported, pending, deferred, prepared, committed, finished },
 };
 pub fn validWorkerHandoffReply(x: std.json.Value) bool {
-    return v299(x);
+    if (x != .object) return false;
+    if (x.object.get("kind")) |value| {
+        if (!v_66276555(value)) return false;
+    } else return false;
+    if (x.object.get("id")) |value| {
+        if (!validRexUuid(value)) return false;
+    } else return false;
+    if (x.object.get("hubId")) |value| {
+        if (!validRexUuid(value)) return false;
+    } else return false;
+    if (x.object.get("status")) |value| {
+        if (!v_fc049895(value)) return false;
+    } else return false;
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "kind") or std.mem.eql(u8, key, "id") or std.mem.eql(u8, key, "hubId") or std.mem.eql(u8, key, "status"))) return false;
+    }
+    return true;
 }
 pub fn parseWorkerHandoffReply(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(WorkerHandoffReply) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -841,7 +1295,17 @@ pub const WorkerHandoffState = struct {
     phase: enum { prepared, committed, free_old, free_new },
 };
 pub fn validWorkerHandoffState(x: std.json.Value) bool {
-    return v269(x);
+    if (x != .object) return false;
+    if (x.object.get("plan")) |value| {
+        if (!validWorkerHandoffPlan(value)) return false;
+    } else return false;
+    if (x.object.get("phase")) |value| {
+        if (!v_1a49942c(value)) return false;
+    } else return false;
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "plan") or std.mem.eql(u8, key, "phase"))) return false;
+    }
+    return true;
 }
 pub fn parseWorkerHandoffState(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(WorkerHandoffState) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -855,7 +1319,20 @@ pub const WorkerHandoffLocal = struct {
     phase: enum { requested, prepared, committed, deferred },
 };
 pub fn validWorkerHandoffLocal(x: std.json.Value) bool {
-    return v304(x);
+    if (x != .object) return false;
+    if (x.object.get("plan")) |value| {
+        if (!validWorkerHandoffPlan(value)) return false;
+    } else return false;
+    if (x.object.get("before")) |value| {
+        if (!validRexWorkerConnection(value)) return false;
+    } else return false;
+    if (x.object.get("phase")) |value| {
+        if (!v_33555068(value)) return false;
+    } else return false;
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "plan") or std.mem.eql(u8, key, "before") or std.mem.eql(u8, key, "phase"))) return false;
+    }
+    return true;
 }
 pub fn parseWorkerHandoffLocal(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(WorkerHandoffLocal) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -886,7 +1363,23 @@ pub const WorkerHandoffAdmin = struct {
     }
 };
 pub fn validWorkerHandoffAdmin(x: std.json.Value) bool {
-    return v308(x);
+    if (x != .object) return false;
+    if (x.object.get("kind")) |value| {
+        if (!v_66276555(value)) return false;
+    } else return false;
+    if (x.object.get("action")) |value| {
+        if (!v_22c4fa55(value)) return false;
+    } else return false;
+    if (x.object.get("plan")) |value| {
+        if (!validWorkerHandoffPlan(value)) return false;
+    } else return false;
+    if (x.object.get("registration")) |value| {
+        if (!validRexWorkerRegistration(value)) return false;
+    }
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "kind") or std.mem.eql(u8, key, "action") or std.mem.eql(u8, key, "plan") or std.mem.eql(u8, key, "registration"))) return false;
+    }
+    return true;
 }
 pub fn parseWorkerHandoffAdmin(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(WorkerHandoffAdmin) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -906,7 +1399,38 @@ pub const RexWorkerUpgrade = struct {
     client: WorkerRexClient,
 };
 pub fn validRexWorkerUpgrade(x: std.json.Value) bool {
-    return v313(x);
+    if (x != .object) return false;
+    if (x.object.get("version")) |value| {
+        if (!v_bad1f32a(value)) return false;
+    } else return false;
+    if (x.object.get("kind")) |value| {
+        if (!v_938e78db(value)) return false;
+    } else return false;
+    if (x.object.get("id")) |value| {
+        if (!validRexUuid(value)) return false;
+    } else return false;
+    if (x.object.get("machineId")) |value| {
+        if (!validMachineIdentity(value)) return false;
+    } else return false;
+    if (x.object.get("configHash")) |value| {
+        if (!validSha256(value)) return false;
+    } else return false;
+    if (x.object.get("receiptsHash")) |value| {
+        if (!validSha256(value)) return false;
+    } else return false;
+    if (x.object.get("before")) |value| {
+        if (!validRexWorkerConnection(value)) return false;
+    } else return false;
+    if (x.object.get("implementation")) |value| {
+        if (!validSha256(value)) return false;
+    } else return false;
+    if (x.object.get("client")) |value| {
+        if (!validWorkerRexClient(value)) return false;
+    } else return false;
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "version") or std.mem.eql(u8, key, "kind") or std.mem.eql(u8, key, "id") or std.mem.eql(u8, key, "machineId") or std.mem.eql(u8, key, "configHash") or std.mem.eql(u8, key, "receiptsHash") or std.mem.eql(u8, key, "before") or std.mem.eql(u8, key, "implementation") or std.mem.eql(u8, key, "client"))) return false;
+    }
+    return true;
 }
 pub fn parseRexWorkerUpgrade(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(RexWorkerUpgrade) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -921,7 +1445,23 @@ pub const RexEnrollmentAck = struct {
     port: i64,
 };
 pub fn validRexEnrollmentAck(x: std.json.Value) bool {
-    return v323(x);
+    if (x != .object) return false;
+    if (x.object.get("version")) |value| {
+        if (!v_bad1f32a(value)) return false;
+    } else return false;
+    if (x.object.get("hubId")) |value| {
+        if (!validRexUuid(value)) return false;
+    } else return false;
+    if (x.object.get("machineId")) |value| {
+        if (!validMachineIdentity(value)) return false;
+    } else return false;
+    if (x.object.get("port")) |value| {
+        if (!v_75849ccd(value)) return false;
+    } else return false;
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "version") or std.mem.eql(u8, key, "hubId") or std.mem.eql(u8, key, "machineId") or std.mem.eql(u8, key, "port"))) return false;
+    }
+    return true;
 }
 pub fn parseRexEnrollmentAck(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(RexEnrollmentAck) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -934,7 +1474,17 @@ pub const RexRegistrationFrame = struct {
     registration: RexWorkerRegistration,
 };
 pub fn validRexRegistrationFrame(x: std.json.Value) bool {
-    return v328(x);
+    if (x != .object) return false;
+    if (x.object.get("kind")) |value| {
+        if (!v_48c12768(value)) return false;
+    } else return false;
+    if (x.object.get("registration")) |value| {
+        if (!validRexWorkerRegistration(value)) return false;
+    } else return false;
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "kind") or std.mem.eql(u8, key, "registration"))) return false;
+    }
+    return true;
 }
 pub fn parseRexRegistrationFrame(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(RexRegistrationFrame) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -947,7 +1497,17 @@ pub const RexRegistrationAck = struct {
     hubId: RexUuid,
 };
 pub fn validRexRegistrationAck(x: std.json.Value) bool {
-    return v331(x);
+    if (x != .object) return false;
+    if (x.object.get("kind")) |value| {
+        if (!v_54ed3876(value)) return false;
+    } else return false;
+    if (x.object.get("hubId")) |value| {
+        if (!validRexUuid(value)) return false;
+    } else return false;
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "kind") or std.mem.eql(u8, key, "hubId"))) return false;
+    }
+    return true;
 }
 pub fn parseRexRegistrationAck(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(RexRegistrationAck) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -984,7 +1544,29 @@ pub const RexRuntimeSlot = struct {
     }
 };
 pub fn validRexRuntimeSlot(x: std.json.Value) bool {
-    return v334(x);
+    if (x != .object) return false;
+    if (x.object.get("registration")) |value| {
+        if (!validRexWorkerRegistration(value)) return false;
+    }
+    if (x.object.get("readFd")) |value| {
+        if (!v_768d64b9(value)) return false;
+    } else return false;
+    if (x.object.get("writeFd")) |value| {
+        if (!v_768d64b9(value)) return false;
+    } else return false;
+    if (x.object.get("controlFd")) |value| {
+        if (!v_768d64b9(value)) return false;
+    } else return false;
+    if (x.object.get("clientReadFd")) |value| {
+        if (!v_768d64b9(value)) return false;
+    } else return false;
+    if (x.object.get("clientWriteFd")) |value| {
+        if (!v_768d64b9(value)) return false;
+    } else return false;
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "registration") or std.mem.eql(u8, key, "readFd") or std.mem.eql(u8, key, "writeFd") or std.mem.eql(u8, key, "controlFd") or std.mem.eql(u8, key, "clientReadFd") or std.mem.eql(u8, key, "clientWriteFd"))) return false;
+    }
+    return true;
 }
 pub fn parseRexRuntimeSlot(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(RexRuntimeSlot) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -1024,7 +1606,26 @@ pub const RexRuntimeRoutes = struct {
     }
 };
 pub fn validRexRuntimeRoutes(x: std.json.Value) bool {
-    return v341(x);
+    if (x != .object) return false;
+    if (x.object.get("hubId")) |value| {
+        if (!validRexUuid(value)) return false;
+    }
+    if (x.object.get("slots")) |value| {
+        if (!v_b1e0575e(value)) return false;
+    } else return false;
+    if (x.object.get("handoffReadFd")) |value| {
+        if (!v_768d64b9(value)) return false;
+    }
+    if (x.object.get("handoffWriteFd")) |value| {
+        if (!v_768d64b9(value)) return false;
+    }
+    if (x.object.get("handoffs")) |value| {
+        if (!v_7e90f923(value)) return false;
+    }
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "hubId") or std.mem.eql(u8, key, "slots") or std.mem.eql(u8, key, "handoffReadFd") or std.mem.eql(u8, key, "handoffWriteFd") or std.mem.eql(u8, key, "handoffs"))) return false;
+    }
+    return true;
 }
 pub fn parseRexRuntimeRoutes(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(RexRuntimeRoutes) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -1058,7 +1659,26 @@ pub const RemoteLinkHeader = struct {
     }
 };
 pub fn validRemoteLinkHeader(x: std.json.Value) bool {
-    return v349(x);
+    if (x != .object) return false;
+    if (x.object.get("version")) |value| {
+        if (!v_bad1f32a(value)) return false;
+    } else return false;
+    if (x.object.get("channel")) |value| {
+        if (!v_0b9d9fa6(value)) return false;
+    } else return false;
+    if (x.object.get("hubId")) |value| {
+        if (!validTransportId(value)) return false;
+    } else return false;
+    if (x.object.get("machineId")) |value| {
+        if (!validMachineIdentity(value)) return false;
+    } else return false;
+    if (x.object.get("connectionId")) |value| {
+        if (!validSha256(value)) return false;
+    }
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "version") or std.mem.eql(u8, key, "channel") or std.mem.eql(u8, key, "hubId") or std.mem.eql(u8, key, "machineId") or std.mem.eql(u8, key, "connectionId"))) return false;
+    }
+    return true;
 }
 pub fn parseRemoteLinkHeader(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(RemoteLinkHeader) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -1068,7 +1688,7 @@ pub fn parseRemoteLinkHeader(allocator: std.mem.Allocator, encoded: []const u8) 
 }
 pub const NativeOperation = enum { read, write, edit, skill_catalog, skill_read, user_agents_md, bash, bash_progress, rex_allocate, rex_inspect, rex_resolve, rex_allocation_receipt, link_status, mcp_call };
 pub fn validNativeOperation(x: std.json.Value) bool {
-    return v355(x);
+    return x == .string and (std.mem.eql(u8, x.string, "read") or std.mem.eql(u8, x.string, "write") or std.mem.eql(u8, x.string, "edit") or std.mem.eql(u8, x.string, "skill_catalog") or std.mem.eql(u8, x.string, "skill_read") or std.mem.eql(u8, x.string, "user_agents_md") or std.mem.eql(u8, x.string, "bash") or std.mem.eql(u8, x.string, "bash_progress") or std.mem.eql(u8, x.string, "rex_allocate") or std.mem.eql(u8, x.string, "rex_inspect") or std.mem.eql(u8, x.string, "rex_resolve") or std.mem.eql(u8, x.string, "rex_allocation_receipt") or std.mem.eql(u8, x.string, "link_status") or std.mem.eql(u8, x.string, "mcp_call"));
 }
 pub fn parseNativeOperation(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(NativeOperation) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -1078,7 +1698,10 @@ pub fn parseNativeOperation(allocator: std.mem.Allocator, encoded: []const u8) !
 }
 pub const NativeCorrelationId = []const u8;
 pub fn validNativeCorrelationId(x: std.json.Value) bool {
-    return v356(x);
+    if (x != .string) return false;
+    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
+    if (length < 1 or length > 32) return false;
+    return true;
 }
 pub fn parseNativeCorrelationId(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(NativeCorrelationId) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -1088,7 +1711,10 @@ pub fn parseNativeCorrelationId(allocator: std.mem.Allocator, encoded: []const u
 }
 pub const NativePath = []const u8;
 pub fn validNativePath(x: std.json.Value) bool {
-    return v48(x);
+    if (x != .string) return false;
+    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
+    if (length > 4096) return false;
+    return true;
 }
 pub fn parseNativePath(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(NativePath) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -1098,7 +1724,10 @@ pub fn parseNativePath(allocator: std.mem.Allocator, encoded: []const u8) !std.j
 }
 pub const NativeText = []const u8;
 pub fn validNativeText(x: std.json.Value) bool {
-    return v357(x);
+    if (x != .string) return false;
+    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
+    if (length > 131072) return false;
+    return true;
 }
 pub fn parseNativeText(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(NativeText) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -1155,7 +1784,35 @@ pub const NativeArguments = struct {
     }
 };
 pub fn validNativeArguments(x: std.json.Value) bool {
-    return v358(x);
+    if (x != .object) return false;
+    if (x.object.get("path")) |value| {
+        if (!validNativePath(value)) return false;
+    }
+    if (x.object.get("content")) |value| {
+        if (!validNativeText(value)) return false;
+    }
+    if (x.object.get("oldText")) |value| {
+        if (!validNativeText(value)) return false;
+    }
+    if (x.object.get("newText")) |value| {
+        if (!validNativeText(value)) return false;
+    }
+    if (x.object.get("command")) |value| {
+        if (!v_c8748f94(value)) return false;
+    }
+    if (x.object.get("timeout")) |value| {
+        if (!v_e025485e(value)) return false;
+    }
+    if (x.object.get("target")) |value| {
+        if (!validPiId(value)) return false;
+    }
+    if (x.object.get("plan")) |value| {
+        if (!v_a8308bdd(value)) return false;
+    }
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "path") or std.mem.eql(u8, key, "content") or std.mem.eql(u8, key, "oldText") or std.mem.eql(u8, key, "newText") or std.mem.eql(u8, key, "command") or std.mem.eql(u8, key, "timeout") or std.mem.eql(u8, key, "target") or std.mem.eql(u8, key, "plan"))) return false;
+    }
+    return true;
 }
 pub fn parseNativeArguments(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(NativeArguments) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -1167,7 +1824,14 @@ pub const NativeReadArgs = struct {
     path: NativePath,
 };
 pub fn validNativeReadArgs(x: std.json.Value) bool {
-    return v367(x);
+    if (x != .object) return false;
+    if (x.object.get("path")) |value| {
+        if (!validNativePath(value)) return false;
+    } else return false;
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "path"))) return false;
+    }
+    return true;
 }
 pub fn parseNativeReadArgs(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(NativeReadArgs) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -1180,7 +1844,17 @@ pub const NativeWriteArgs = struct {
     content: NativeText,
 };
 pub fn validNativeWriteArgs(x: std.json.Value) bool {
-    return v369(x);
+    if (x != .object) return false;
+    if (x.object.get("path")) |value| {
+        if (!validNativePath(value)) return false;
+    } else return false;
+    if (x.object.get("content")) |value| {
+        if (!validNativeText(value)) return false;
+    } else return false;
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "path") or std.mem.eql(u8, key, "content"))) return false;
+    }
+    return true;
 }
 pub fn parseNativeWriteArgs(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(NativeWriteArgs) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -1194,7 +1868,20 @@ pub const NativeEditArgs = struct {
     newText: NativeText,
 };
 pub fn validNativeEditArgs(x: std.json.Value) bool {
-    return v372(x);
+    if (x != .object) return false;
+    if (x.object.get("path")) |value| {
+        if (!validNativePath(value)) return false;
+    } else return false;
+    if (x.object.get("oldText")) |value| {
+        if (!validNativeText(value)) return false;
+    } else return false;
+    if (x.object.get("newText")) |value| {
+        if (!validNativeText(value)) return false;
+    } else return false;
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "path") or std.mem.eql(u8, key, "oldText") or std.mem.eql(u8, key, "newText"))) return false;
+    }
+    return true;
 }
 pub fn parseNativeEditArgs(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(NativeEditArgs) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -1219,7 +1906,17 @@ pub const NativeBashArgs = struct {
     }
 };
 pub fn validNativeBashArgs(x: std.json.Value) bool {
-    return v376(x);
+    if (x != .object) return false;
+    if (x.object.get("command")) |value| {
+        if (!v_c8748f94(value)) return false;
+    } else return false;
+    if (x.object.get("timeout")) |value| {
+        if (!v_e025485e(value)) return false;
+    }
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "command") or std.mem.eql(u8, key, "timeout"))) return false;
+    }
+    return true;
 }
 pub fn parseNativeBashArgs(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(NativeBashArgs) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -1231,7 +1928,14 @@ pub const NativeProgressArgs = struct {
     target: PiId,
 };
 pub fn validNativeProgressArgs(x: std.json.Value) bool {
-    return v379(x);
+    if (x != .object) return false;
+    if (x.object.get("target")) |value| {
+        if (!validPiId(value)) return false;
+    } else return false;
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "target"))) return false;
+    }
+    return true;
 }
 pub fn parseNativeProgressArgs(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(NativeProgressArgs) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -1243,7 +1947,14 @@ pub const NativePlanArgs = struct {
     plan: []const u8,
 };
 pub fn validNativePlanArgs(x: std.json.Value) bool {
-    return v381(x);
+    if (x != .object) return false;
+    if (x.object.get("plan")) |value| {
+        if (!v_a8308bdd(value)) return false;
+    } else return false;
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "plan"))) return false;
+    }
+    return true;
 }
 pub fn parseNativePlanArgs(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(NativePlanArgs) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -1260,7 +1971,29 @@ pub const NativeRequest = struct {
     args: NativeArguments,
 };
 pub fn validNativeRequest(x: std.json.Value) bool {
-    return v383(x);
+    if (x != .object) return false;
+    if (x.object.get("version")) |value| {
+        if (!v_bad1f32a(value)) return false;
+    } else return false;
+    if (x.object.get("id")) |value| {
+        if (!validNativeCorrelationId(value)) return false;
+    } else return false;
+    if (x.object.get("machineId")) |value| {
+        if (!validCommandString(value)) return false;
+    } else return false;
+    if (x.object.get("cwd")) |value| {
+        if (!validNativePath(value)) return false;
+    } else return false;
+    if (x.object.get("operation")) |value| {
+        if (!validNativeOperation(value)) return false;
+    } else return false;
+    if (x.object.get("args")) |value| {
+        if (!validNativeArguments(value)) return false;
+    } else return false;
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "version") or std.mem.eql(u8, key, "id") or std.mem.eql(u8, key, "machineId") or std.mem.eql(u8, key, "cwd") or std.mem.eql(u8, key, "operation") or std.mem.eql(u8, key, "args"))) return false;
+    }
+    return true;
 }
 pub fn parseNativeRequest(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(NativeRequest) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -1296,7 +2029,26 @@ pub const NativeResult = struct {
     }
 };
 pub fn validNativeResult(x: std.json.Value) bool {
-    return v391(x);
+    if (x != .object) return false;
+    if (x.object.get("ok")) |value| {
+        if (!v_70d665be(value)) return false;
+    } else return false;
+    if (x.object.get("output")) |value| {
+        if (!validNativeText(value)) return false;
+    } else return false;
+    if (x.object.get("code")) |value| {
+        if (!v_20922b66(value)) return false;
+    }
+    if (x.object.get("exitCode")) |value| {
+        if (!v_9e04feb0(value)) return false;
+    }
+    if (x.object.get("truncated")) |value| {
+        if (!v_70d665be(value)) return false;
+    }
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "ok") or std.mem.eql(u8, key, "output") or std.mem.eql(u8, key, "code") or std.mem.eql(u8, key, "exitCode") or std.mem.eql(u8, key, "truncated"))) return false;
+    }
+    return true;
 }
 pub fn parseNativeResult(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(NativeResult) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -1310,7 +2062,20 @@ pub const NativeProgress = struct {
     lossyUtf8: bool,
 };
 pub fn validNativeProgress(x: std.json.Value) bool {
-    return v399(x);
+    if (x != .object) return false;
+    if (x.object.get("output")) |value| {
+        if (!v_8f227b43(value)) return false;
+    } else return false;
+    if (x.object.get("truncated")) |value| {
+        if (!v_70d665be(value)) return false;
+    } else return false;
+    if (x.object.get("lossyUtf8")) |value| {
+        if (!v_70d665be(value)) return false;
+    } else return false;
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "output") or std.mem.eql(u8, key, "truncated") or std.mem.eql(u8, key, "lossyUtf8"))) return false;
+    }
+    return true;
 }
 pub fn parseNativeProgress(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(NativeProgress) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -1343,7 +2108,23 @@ pub const NativeResponse = struct {
     }
 };
 pub fn validNativeResponse(x: std.json.Value) bool {
-    return v403(x);
+    if (x != .object) return false;
+    if (x.object.get("version")) |value| {
+        if (!v_bad1f32a(value)) return false;
+    } else return false;
+    if (x.object.get("id")) |value| {
+        if (!validNativeCorrelationId(value)) return false;
+    } else return false;
+    if (x.object.get("result")) |value| {
+        if (!validNativeResult(value)) return false;
+    }
+    if (x.object.get("progress")) |value| {
+        if (!validNativeProgress(value)) return false;
+    }
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "version") or std.mem.eql(u8, key, "id") or std.mem.eql(u8, key, "result") or std.mem.eql(u8, key, "progress"))) return false;
+    }
+    return true;
 }
 pub fn parseNativeResponse(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(NativeResponse) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -1353,7 +2134,10 @@ pub fn parseNativeResponse(allocator: std.mem.Allocator, encoded: []const u8) !s
 }
 pub const McpId = []const u8;
 pub fn validMcpId(x: std.json.Value) bool {
-    return v408(x);
+    if (x != .string) return false;
+    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
+    _ = length;
+    return pattern(x.string, &.{ .{ .chars = "abcdefghijklmnopqrstuvwxyz", .min = 1, .max = 1 }, .{ .chars = "abcdefghijklmnopqrstuvwxyz0123456789_", .min = 0, .max = 31 } });
 }
 pub fn parseMcpId(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(McpId) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -1363,7 +2147,10 @@ pub fn parseMcpId(allocator: std.mem.Allocator, encoded: []const u8) !std.json.P
 }
 pub const McpToolName = []const u8;
 pub fn validMcpToolName(x: std.json.Value) bool {
-    return v409(x);
+    if (x != .string) return false;
+    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
+    _ = length;
+    return pattern(x.string, &.{.{ .chars = "-abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.", .min = 1, .max = 64 }});
 }
 pub fn parseMcpToolName(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(McpToolName) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -1394,7 +2181,23 @@ pub const McpTool = struct {
     }
 };
 pub fn validMcpTool(x: std.json.Value) bool {
-    return v410(x);
+    if (x != .object) return false;
+    if (x.object.get("name")) |value| {
+        if (!validMcpToolName(value)) return false;
+    } else return false;
+    if (x.object.get("description")) |value| {
+        if (!v_8f227b43(value)) return false;
+    } else return false;
+    if (x.object.get("inputSchema")) |value| {
+        if (!v_b4512261(value)) return false;
+    } else return false;
+    if (x.object.get("outputSchema")) |value| {
+        if (!v_b4512261(value)) return false;
+    }
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "name") or std.mem.eql(u8, key, "description") or std.mem.eql(u8, key, "inputSchema") or std.mem.eql(u8, key, "outputSchema"))) return false;
+    }
+    return true;
 }
 pub fn parseMcpTool(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(McpTool) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -1407,7 +2210,17 @@ pub const McpFilePin = struct {
     sha256: Sha256,
 };
 pub fn validMcpFilePin(x: std.json.Value) bool {
-    return v415(x);
+    if (x != .object) return false;
+    if (x.object.get("path")) |value| {
+        if (!validNativePath(value)) return false;
+    } else return false;
+    if (x.object.get("sha256")) |value| {
+        if (!validSha256(value)) return false;
+    } else return false;
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "path") or std.mem.eql(u8, key, "sha256"))) return false;
+    }
+    return true;
 }
 pub fn parseMcpFilePin(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(McpFilePin) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -1442,7 +2255,23 @@ pub const McpEnv = struct {
     }
 };
 pub fn validMcpEnv(x: std.json.Value) bool {
-    return v418(x);
+    if (x != .object) return false;
+    if (x.object.get("name")) |value| {
+        if (!v_abe14184(value)) return false;
+    } else return false;
+    if (x.object.get("value")) |value| {
+        if (!v_5a27a78b(value)) return false;
+    }
+    if (x.object.get("file")) |value| {
+        if (!validNativePath(value)) return false;
+    }
+    if (x.object.get("sha256")) |value| {
+        if (!validSha256(value)) return false;
+    }
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "name") or std.mem.eql(u8, key, "value") or std.mem.eql(u8, key, "file") or std.mem.eql(u8, key, "sha256"))) return false;
+    }
+    return true;
 }
 pub fn parseMcpEnv(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(McpEnv) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -1488,7 +2317,38 @@ pub const McpPrivateProfile = struct {
     }
 };
 pub fn validMcpPrivateProfile(x: std.json.Value) bool {
-    return v423(x);
+    if (x != .object) return false;
+    if (x.object.get("id")) |value| {
+        if (!validMcpId(value)) return false;
+    } else return false;
+    if (x.object.get("approval")) |value| {
+        if (!v_72672bb0(value)) return false;
+    }
+    if (x.object.get("executable")) |value| {
+        if (!validNativePath(value)) return false;
+    } else return false;
+    if (x.object.get("sha256")) |value| {
+        if (!validSha256(value)) return false;
+    } else return false;
+    if (x.object.get("argv")) |value| {
+        if (!v_5660b40d(value)) return false;
+    } else return false;
+    if (x.object.get("cwd")) |value| {
+        if (!validNativePath(value)) return false;
+    } else return false;
+    if (x.object.get("files")) |value| {
+        if (!v_ed85c8bf(value)) return false;
+    } else return false;
+    if (x.object.get("env")) |value| {
+        if (!v_f4d68fe1(value)) return false;
+    } else return false;
+    if (x.object.get("tools")) |value| {
+        if (!v_f8480cfb(value)) return false;
+    } else return false;
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "id") or std.mem.eql(u8, key, "approval") or std.mem.eql(u8, key, "executable") or std.mem.eql(u8, key, "sha256") or std.mem.eql(u8, key, "argv") or std.mem.eql(u8, key, "cwd") or std.mem.eql(u8, key, "files") or std.mem.eql(u8, key, "env") or std.mem.eql(u8, key, "tools"))) return false;
+    }
+    return true;
 }
 pub fn parseMcpPrivateProfile(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(McpPrivateProfile) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -1502,7 +2362,20 @@ pub const McpHostConfig = struct {
     profiles: []const McpPrivateProfile,
 };
 pub fn validMcpHostConfig(x: std.json.Value) bool {
-    return v437(x);
+    if (x != .object) return false;
+    if (x.object.get("version")) |value| {
+        if (!v_bad1f32a(value)) return false;
+    } else return false;
+    if (x.object.get("machineId")) |value| {
+        if (!validMachineIdentity(value)) return false;
+    } else return false;
+    if (x.object.get("profiles")) |value| {
+        if (!v_e2a2ba07(value)) return false;
+    } else return false;
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "version") or std.mem.eql(u8, key, "machineId") or std.mem.eql(u8, key, "profiles"))) return false;
+    }
+    return true;
 }
 pub fn parseMcpHostConfig(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(McpHostConfig) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -1518,7 +2391,26 @@ pub const McpProfile = struct {
     tools: []const McpTool,
 };
 pub fn validMcpProfile(x: std.json.Value) bool {
-    return v442(x);
+    if (x != .object) return false;
+    if (x.object.get("id")) |value| {
+        if (!validMcpId(value)) return false;
+    } else return false;
+    if (x.object.get("machineId")) |value| {
+        if (!validMachineIdentity(value)) return false;
+    } else return false;
+    if (x.object.get("revision")) |value| {
+        if (!validSha256(value)) return false;
+    } else return false;
+    if (x.object.get("workspace")) |value| {
+        if (!v_f12b941e(value)) return false;
+    } else return false;
+    if (x.object.get("tools")) |value| {
+        if (!v_f8480cfb(value)) return false;
+    } else return false;
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "id") or std.mem.eql(u8, key, "machineId") or std.mem.eql(u8, key, "revision") or std.mem.eql(u8, key, "workspace") or std.mem.eql(u8, key, "tools"))) return false;
+    }
+    return true;
 }
 pub fn parseMcpProfile(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(McpProfile) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -1531,7 +2423,17 @@ pub const McpCatalog = struct {
     profiles: []const McpProfile,
 };
 pub fn validMcpCatalog(x: std.json.Value) bool {
-    return v449(x);
+    if (x != .object) return false;
+    if (x.object.get("version")) |value| {
+        if (!v_bad1f32a(value)) return false;
+    } else return false;
+    if (x.object.get("profiles")) |value| {
+        if (!v_f3fb81f6(value)) return false;
+    } else return false;
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "version") or std.mem.eql(u8, key, "profiles"))) return false;
+    }
+    return true;
 }
 pub fn parseMcpCatalog(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(McpCatalog) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -1545,7 +2447,20 @@ pub const McpGrant = struct {
     revision: Sha256,
 };
 pub fn validMcpGrant(x: std.json.Value) bool {
-    return v453(x);
+    if (x != .object) return false;
+    if (x.object.get("machineId")) |value| {
+        if (!validMachineIdentity(value)) return false;
+    } else return false;
+    if (x.object.get("profileId")) |value| {
+        if (!validMcpId(value)) return false;
+    } else return false;
+    if (x.object.get("revision")) |value| {
+        if (!validSha256(value)) return false;
+    } else return false;
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "machineId") or std.mem.eql(u8, key, "profileId") or std.mem.eql(u8, key, "revision"))) return false;
+    }
+    return true;
 }
 pub fn parseMcpGrant(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(McpGrant) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -1555,7 +2470,11 @@ pub fn parseMcpGrant(allocator: std.mem.Allocator, encoded: []const u8) !std.jso
 }
 pub const McpGrants = []const McpGrant;
 pub fn validMcpGrants(x: std.json.Value) bool {
-    return v457(x);
+    if (x != .array or x.array.items.len < 0 or x.array.items.len > 8) return false;
+    for (x.array.items) |value| {
+        if (!validMcpGrant(value)) return false;
+    }
+    return true;
 }
 pub fn parseMcpGrants(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(McpGrants) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -1569,7 +2488,20 @@ pub const McpGrantArgs = struct {
     profiles: McpGrants,
 };
 pub fn validMcpGrantArgs(x: std.json.Value) bool {
-    return v459(x);
+    if (x != .object) return false;
+    if (x.object.get("chatId")) |value| {
+        if (!validPiId(value)) return false;
+    } else return false;
+    if (x.object.get("expectedRevision")) |value| {
+        if (!v_88636461(value)) return false;
+    } else return false;
+    if (x.object.get("profiles")) |value| {
+        if (!validMcpGrants(value)) return false;
+    } else return false;
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "chatId") or std.mem.eql(u8, key, "expectedRevision") or std.mem.eql(u8, key, "profiles"))) return false;
+    }
+    return true;
 }
 pub fn parseMcpGrantArgs(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(McpGrantArgs) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -1583,7 +2515,20 @@ pub const McpGrantSnapshot = struct {
     profiles: McpGrants,
 };
 pub fn validMcpGrantSnapshot(x: std.json.Value) bool {
-    return v463(x);
+    if (x != .object) return false;
+    if (x.object.get("chatId")) |value| {
+        if (!validPiId(value)) return false;
+    } else return false;
+    if (x.object.get("revision")) |value| {
+        if (!v_0d9863cf(value)) return false;
+    } else return false;
+    if (x.object.get("profiles")) |value| {
+        if (!validMcpGrants(value)) return false;
+    } else return false;
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "chatId") or std.mem.eql(u8, key, "revision") or std.mem.eql(u8, key, "profiles"))) return false;
+    }
+    return true;
 }
 pub fn parseMcpGrantSnapshot(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(McpGrantSnapshot) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -1603,7 +2548,38 @@ pub const McpCallPlan = struct {
     argumentsJSON: []const u8,
 };
 pub fn validMcpCallPlan(x: std.json.Value) bool {
-    return v467(x);
+    if (x != .object) return false;
+    if (x.object.get("version")) |value| {
+        if (!v_bad1f32a(value)) return false;
+    } else return false;
+    if (x.object.get("profileId")) |value| {
+        if (!validMcpId(value)) return false;
+    } else return false;
+    if (x.object.get("revision")) |value| {
+        if (!validSha256(value)) return false;
+    } else return false;
+    if (x.object.get("tool")) |value| {
+        if (!validMcpToolName(value)) return false;
+    } else return false;
+    if (x.object.get("schemaHash")) |value| {
+        if (!validSha256(value)) return false;
+    } else return false;
+    if (x.object.get("conversationId")) |value| {
+        if (!validPiId(value)) return false;
+    } else return false;
+    if (x.object.get("taskMachineId")) |value| {
+        if (!validMachineIdentity(value)) return false;
+    } else return false;
+    if (x.object.get("grantRevision")) |value| {
+        if (!v_0d9863cf(value)) return false;
+    } else return false;
+    if (x.object.get("argumentsJSON")) |value| {
+        if (!v_18946630(value)) return false;
+    } else return false;
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "version") or std.mem.eql(u8, key, "profileId") or std.mem.eql(u8, key, "revision") or std.mem.eql(u8, key, "tool") or std.mem.eql(u8, key, "schemaHash") or std.mem.eql(u8, key, "conversationId") or std.mem.eql(u8, key, "taskMachineId") or std.mem.eql(u8, key, "grantRevision") or std.mem.eql(u8, key, "argumentsJSON"))) return false;
+    }
+    return true;
 }
 pub fn parseMcpCallPlan(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(McpCallPlan) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -1618,7 +2594,23 @@ pub const McpReceipt = struct {
     result: ?NativeResult = null,
 };
 pub fn validMcpReceipt(x: std.json.Value) bool {
-    return v477(x);
+    if (x != .object) return false;
+    if (x.object.get("version")) |value| {
+        if (!v_519c66ab(value)) return false;
+    } else return false;
+    if (x.object.get("kind")) |value| {
+        if (!v_8688147e(value)) return false;
+    } else return false;
+    if (x.object.get("hash")) |value| {
+        if (!validSha256(value)) return false;
+    } else return false;
+    if (x.object.get("result")) |value| {
+        if (!v_14ece987(value)) return false;
+    }
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "version") or std.mem.eql(u8, key, "kind") or std.mem.eql(u8, key, "hash") or std.mem.eql(u8, key, "result"))) return false;
+    }
+    return true;
 }
 pub fn parseMcpReceipt(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(McpReceipt) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -1631,7 +2623,17 @@ pub const NativeReceipt = struct {
     result: ?NativeResult = null,
 };
 pub fn validNativeReceipt(x: std.json.Value) bool {
-    return v484(x);
+    if (x != .object) return false;
+    if (x.object.get("hash")) |value| {
+        if (!validSha256(value)) return false;
+    } else return false;
+    if (x.object.get("result")) |value| {
+        if (!v_14ece987(value)) return false;
+    }
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "hash") or std.mem.eql(u8, key, "result"))) return false;
+    }
+    return true;
 }
 pub fn parseNativeReceipt(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(NativeReceipt) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -1644,7 +2646,17 @@ pub const CommandError = struct {
     message: []const u8,
 };
 pub fn validCommandError(x: std.json.Value) bool {
-    return v489(x);
+    if (x != .object) return false;
+    if (x.object.get("code")) |value| {
+        if (!v_20922b66(value)) return false;
+    } else return false;
+    if (x.object.get("message")) |value| {
+        if (!v_e747a57a(value)) return false;
+    } else return false;
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "code") or std.mem.eql(u8, key, "message"))) return false;
+    }
+    return true;
 }
 pub fn parseCommandError(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(CommandError) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -1659,7 +2671,23 @@ pub const SuccessResponse = struct {
     result: std.json.Value,
 };
 pub fn validSuccessResponse(x: std.json.Value) bool {
-    return v492(x);
+    if (x != .object) return false;
+    if (x.object.get("version")) |value| {
+        if (!v_bad1f32a(value)) return false;
+    } else return false;
+    if (x.object.get("id")) |value| {
+        if (!validTransportId(value)) return false;
+    } else return false;
+    if (x.object.get("ok")) |value| {
+        if (!v_f61614a5(value)) return false;
+    } else return false;
+    if (x.object.get("result")) |value| {
+        if (!v_279924df(value)) return false;
+    } else return false;
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "version") or std.mem.eql(u8, key, "id") or std.mem.eql(u8, key, "ok") or std.mem.eql(u8, key, "result"))) return false;
+    }
+    return true;
 }
 pub fn parseSuccessResponse(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(SuccessResponse) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -1674,7 +2702,23 @@ pub const ErrorResponse = struct {
     @"error": CommandError,
 };
 pub fn validErrorResponse(x: std.json.Value) bool {
-    return v497(x);
+    if (x != .object) return false;
+    if (x.object.get("version")) |value| {
+        if (!v_bad1f32a(value)) return false;
+    } else return false;
+    if (x.object.get("id")) |value| {
+        if (!validTransportId(value)) return false;
+    } else return false;
+    if (x.object.get("ok")) |value| {
+        if (!v_271d3345(value)) return false;
+    } else return false;
+    if (x.object.get("error")) |value| {
+        if (!validCommandError(value)) return false;
+    } else return false;
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "version") or std.mem.eql(u8, key, "id") or std.mem.eql(u8, key, "ok") or std.mem.eql(u8, key, "error"))) return false;
+    }
+    return true;
 }
 pub fn parseErrorResponse(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(ErrorResponse) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -1691,8 +2735,8 @@ pub const ResponseEnvelope = union(enum) {
     pub fn jsonParseFromValue(allocator: std.mem.Allocator, value: std.json.Value, options: std.json.ParseOptions) !@This() {
         var decode = options;
         decode.ignore_unknown_fields = true;
-        if (v503(value)) return .{ .case0 = try std.json.innerParseFromValue(@FieldType(@This(), "case0"), allocator, value, decode) };
-        if (v504(value)) return .{ .case1 = try std.json.innerParseFromValue(@FieldType(@This(), "case1"), allocator, value, decode) };
+        if (validSuccessResponse(value)) return .{ .case0 = try std.json.innerParseFromValue(@FieldType(@This(), "case0"), allocator, value, decode) };
+        if (validErrorResponse(value)) return .{ .case1 = try std.json.innerParseFromValue(@FieldType(@This(), "case1"), allocator, value, decode) };
         return error.UnexpectedToken;
     }
     pub fn jsonStringify(self: @This(), writer: anytype) !void {
@@ -1703,7 +2747,7 @@ pub const ResponseEnvelope = union(enum) {
     }
 };
 pub fn validResponseEnvelope(x: std.json.Value) bool {
-    return v502(x);
+    return validSuccessResponse(x) or validErrorResponse(x);
 }
 pub fn parseResponseEnvelope(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(ResponseEnvelope) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -1713,7 +2757,7 @@ pub fn parseResponseEnvelope(allocator: std.mem.Allocator, encoded: []const u8) 
 }
 pub const PiId = ChatId;
 pub fn validPiId(x: std.json.Value) bool {
-    return v26(x);
+    return validChatId(x);
 }
 pub fn parsePiId(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(PiId) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -1723,7 +2767,7 @@ pub fn parsePiId(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Pa
 }
 pub const DurableRequestId = TransportId;
 pub fn validDurableRequestId(x: std.json.Value) bool {
-    return v505(x);
+    return validTransportId(x);
 }
 pub fn parseDurableRequestId(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(DurableRequestId) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -1733,7 +2777,10 @@ pub fn parseDurableRequestId(allocator: std.mem.Allocator, encoded: []const u8) 
 }
 pub const CommandString = []const u8;
 pub fn validCommandString(x: std.json.Value) bool {
-    return v387(x);
+    if (x != .string) return false;
+    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
+    if (length < 1 or length > 200000) return false;
+    return true;
 }
 pub fn parseCommandString(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(CommandString) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -1755,7 +2802,14 @@ pub const StatusArgs = struct {
     }
 };
 pub fn validStatusArgs(x: std.json.Value) bool {
-    return v506(x);
+    if (x != .object) return false;
+    if (x.object.get("chatId")) |value| {
+        if (!validPiId(value)) return false;
+    }
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "chatId"))) return false;
+    }
+    return true;
 }
 pub fn parseStatusArgs(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(StatusArgs) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -1823,7 +2877,44 @@ pub const StatusBinding = struct {
     }
 };
 pub fn validStatusBinding(x: std.json.Value) bool {
-    return v508(x);
+    if (x != .object) return false;
+    if (x.object.get("managedParentChatId")) |value| {
+        if (!validPiId(value)) return false;
+    }
+    if (x.object.get("agentRune")) |value| {
+        if (!validAgentRune(value)) return false;
+    }
+    if (x.object.get("agentName")) |value| {
+        if (!validAgentName(value)) return false;
+    }
+    if (x.object.get("agentNameAlgorithm")) |value| {
+        if (!validAgentName(value)) return false;
+    }
+    if (x.object.get("machineId")) |value| {
+        if (!validChatListLabel(value)) return false;
+    } else return false;
+    if (x.object.get("cwd")) |value| {
+        if (!validChatListLabel(value)) return false;
+    } else return false;
+    if (x.object.get("kind")) |value| {
+        if (!validChatListKind(value)) return false;
+    }
+    if (x.object.get("title")) |value| {
+        if (!validChatListLabel(value)) return false;
+    }
+    if (x.object.get("parentChatId")) |value| {
+        if (!validPiId(value)) return false;
+    }
+    if (x.object.get("ownerTaskId")) |value| {
+        if (!validPiId(value)) return false;
+    }
+    if (x.object.get("brief")) |value| {
+        if (!validTaskBrief(value)) return false;
+    }
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "managedParentChatId") or std.mem.eql(u8, key, "agentRune") or std.mem.eql(u8, key, "agentName") or std.mem.eql(u8, key, "agentNameAlgorithm") or std.mem.eql(u8, key, "machineId") or std.mem.eql(u8, key, "cwd") or std.mem.eql(u8, key, "kind") or std.mem.eql(u8, key, "title") or std.mem.eql(u8, key, "parentChatId") or std.mem.eql(u8, key, "ownerTaskId") or std.mem.eql(u8, key, "brief"))) return false;
+    }
+    return true;
 }
 pub fn parseStatusBinding(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(StatusBinding) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -1850,7 +2941,14 @@ pub const StatusModel = struct {
     }
 };
 pub fn validStatusModel(x: std.json.Value) bool {
-    return v522(x);
+    if (x != .object) return false;
+    if (x.object.get("provider")) |value| {
+        if (!validChatListLabel(value)) return false;
+    }
+    if (x.object.get("modelId")) |value| {
+        if (!validChatListLabel(value)) return false;
+    }
+    return true;
 }
 pub fn parseStatusModel(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(StatusModel) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -1867,7 +2965,17 @@ pub const StatusInspection = struct {
     submissions: []const struct {},
 };
 pub fn validStatusInspection(x: std.json.Value) bool {
-    return v525(x);
+    if (x != .object) return false;
+    if (x.object.get("scheduling")) |value| {
+        if (!v_3ccfaf80(value)) return false;
+    } else return false;
+    if (x.object.get("tasks")) |value| {
+        if (!v_9386f136(value)) return false;
+    } else return false;
+    if (x.object.get("submissions")) |value| {
+        if (!v_4d90f25e(value)) return false;
+    } else return false;
+    return true;
 }
 pub fn parseStatusInspection(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(StatusInspection) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -1877,7 +2985,10 @@ pub fn parseStatusInspection(allocator: std.mem.Allocator, encoded: []const u8) 
 }
 pub const InventoryToolName = []const u8;
 pub fn validInventoryToolName(x: std.json.Value) bool {
-    return v533(x);
+    if (x != .string) return false;
+    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
+    _ = length;
+    return pattern(x.string, &.{.{ .chars = "-abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.", .min = 1, .max = 128 }});
 }
 pub fn parseInventoryToolName(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(InventoryToolName) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -1887,7 +2998,10 @@ pub fn parseInventoryToolName(allocator: std.mem.Allocator, encoded: []const u8)
 }
 pub const InventoryMachineId = []const u8;
 pub fn validInventoryMachineId(x: std.json.Value) bool {
-    return v534(x);
+    if (x != .string) return false;
+    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
+    _ = length;
+    return pattern(x.string, &.{.{ .chars = "-abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.:", .min = 1, .max = 200 }});
 }
 pub fn parseInventoryMachineId(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(InventoryMachineId) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -1900,7 +3014,17 @@ pub const InventoryBuiltin = struct {
     location: enum { hub, worker, environment },
 };
 pub fn validInventoryBuiltin(x: std.json.Value) bool {
-    return v535(x);
+    if (x != .object) return false;
+    if (x.object.get("name")) |value| {
+        if (!validInventoryToolName(value)) return false;
+    } else return false;
+    if (x.object.get("location")) |value| {
+        if (!v_f1303414(value)) return false;
+    } else return false;
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "name") or std.mem.eql(u8, key, "location"))) return false;
+    }
+    return true;
 }
 pub fn parseInventoryBuiltin(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(InventoryBuiltin) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -1913,7 +3037,17 @@ pub const InventoryMcpTool = struct {
     alias: InventoryToolName,
 };
 pub fn validInventoryMcpTool(x: std.json.Value) bool {
-    return v538(x);
+    if (x != .object) return false;
+    if (x.object.get("name")) |value| {
+        if (!validMcpToolName(value)) return false;
+    } else return false;
+    if (x.object.get("alias")) |value| {
+        if (!validInventoryToolName(value)) return false;
+    } else return false;
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "name") or std.mem.eql(u8, key, "alias"))) return false;
+    }
+    return true;
 }
 pub fn parseInventoryMcpTool(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(InventoryMcpTool) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -1953,7 +3087,32 @@ pub const InventoryMcpProfile = struct {
     }
 };
 pub fn validInventoryMcpProfile(x: std.json.Value) bool {
-    return v541(x);
+    if (x != .object) return false;
+    if (x.object.get("profileId")) |value| {
+        if (!validMcpId(value)) return false;
+    } else return false;
+    if (x.object.get("machineId")) |value| {
+        if (!validMachineIdentity(value)) return false;
+    } else return false;
+    if (x.object.get("location")) |value| {
+        if (!v_8c6f54ff(value)) return false;
+    } else return false;
+    if (x.object.get("workspace")) |value| {
+        if (!v_f12b941e(value)) return false;
+    }
+    if (x.object.get("revision")) |value| {
+        if (!validSha256(value)) return false;
+    } else return false;
+    if (x.object.get("state")) |value| {
+        if (!v_cf7c712d(value)) return false;
+    } else return false;
+    if (x.object.get("tools")) |value| {
+        if (!v_45de8c5a(value)) return false;
+    } else return false;
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "profileId") or std.mem.eql(u8, key, "machineId") or std.mem.eql(u8, key, "location") or std.mem.eql(u8, key, "workspace") or std.mem.eql(u8, key, "revision") or std.mem.eql(u8, key, "state") or std.mem.eql(u8, key, "tools"))) return false;
+    }
+    return true;
 }
 pub fn parseInventoryMcpProfile(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(InventoryMcpProfile) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -1963,7 +3122,10 @@ pub fn parseInventoryMcpProfile(allocator: std.mem.Allocator, encoded: []const u
 }
 pub const SkillName = []const u8;
 pub fn validSkillName(x: std.json.Value) bool {
-    return v550(x);
+    if (x != .string) return false;
+    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
+    if (length < 1 or length > 64) return false;
+    return pattern(x.string, &.{.{ .chars = "abcdefghijklmnopqrstuvwxyz0123456789-", .min = 1, .max = 64 }});
 }
 pub fn parseSkillName(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(SkillName) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -1976,7 +3138,17 @@ pub const LoadedSkill = struct {
     scope: enum { local, hub },
 };
 pub fn validLoadedSkill(x: std.json.Value) bool {
-    return v551(x);
+    if (x != .object) return false;
+    if (x.object.get("name")) |value| {
+        if (!validSkillName(value)) return false;
+    } else return false;
+    if (x.object.get("scope")) |value| {
+        if (!v_69c6da13(value)) return false;
+    } else return false;
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "name") or std.mem.eql(u8, key, "scope"))) return false;
+    }
+    return true;
 }
 pub fn parseLoadedSkill(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(LoadedSkill) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -2022,7 +3194,32 @@ pub const ToolInventory = struct {
     }
 };
 pub fn validToolInventory(x: std.json.Value) bool {
-    return v554(x);
+    if (x != .object) return false;
+    if (x.object.get("chatId")) |value| {
+        if (!validPiId(value)) return false;
+    } else return false;
+    if (x.object.get("hubMachineId")) |value| {
+        if (!validInventoryMachineId(value)) return false;
+    }
+    if (x.object.get("workerMachineId")) |value| {
+        if (!validInventoryMachineId(value)) return false;
+    }
+    if (x.object.get("loadedSkills")) |value| {
+        if (!v_3a36a6e0(value)) return false;
+    }
+    if (x.object.get("agentsMdLoaded")) |value| {
+        if (!v_f61614a5(value)) return false;
+    }
+    if (x.object.get("builtins")) |value| {
+        if (!v_e8ac38db(value)) return false;
+    } else return false;
+    if (x.object.get("mcp")) |value| {
+        if (!v_6bcc0a7d(value)) return false;
+    } else return false;
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "chatId") or std.mem.eql(u8, key, "hubMachineId") or std.mem.eql(u8, key, "workerMachineId") or std.mem.eql(u8, key, "loadedSkills") or std.mem.eql(u8, key, "agentsMdLoaded") or std.mem.eql(u8, key, "builtins") or std.mem.eql(u8, key, "mcp"))) return false;
+    }
+    return true;
 }
 pub fn parseToolInventory(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(ToolInventory) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -2032,7 +3229,7 @@ pub fn parseToolInventory(allocator: std.mem.Allocator, encoded: []const u8) !st
 }
 pub const ToolInventoryStatus = enum { ready, unavailable };
 pub fn validToolInventoryStatus(x: std.json.Value) bool {
-    return v565(x);
+    return x == .string and (std.mem.eql(u8, x.string, "ready") or std.mem.eql(u8, x.string, "unavailable"));
 }
 pub fn parseToolInventoryStatus(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(ToolInventoryStatus) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -2129,7 +3326,65 @@ pub const StatusSnapshot = struct {
     }
 };
 pub fn validStatusSnapshot(x: std.json.Value) bool {
-    return v566(x);
+    if (x != .object) return false;
+    if (x.object.get("toolInventory")) |value| {
+        if (!validToolInventory(value)) return false;
+    }
+    if (x.object.get("toolInventoryStatus")) |value| {
+        if (!validToolInventoryStatus(value)) return false;
+    } else return false;
+    if (x.object.get("authentication")) |value| {
+        if (!v_455ef9d0(value)) return false;
+    }
+    if (x.object.get("machineId")) |value| {
+        if (!validChatListLabel(value)) return false;
+    }
+    if (x.object.get("implementation")) |value| {
+        if (!validSha256(value)) return false;
+    }
+    if (x.object.get("hubId")) |value| {
+        if (!validTransportId(value)) return false;
+    } else return false;
+    if (x.object.get("managedChildren")) |value| {
+        if (!v_bad1f32a(value)) return false;
+    }
+    if (x.object.get("hostInventory")) |value| {
+        if (!v_8e3a996d(value)) return false;
+    }
+    if (x.object.get("rexAdopt")) |value| {
+        if (!v_8e3a996d(value)) return false;
+    }
+    if (x.object.get("rexOpen")) |value| {
+        if (!v_8e3a996d(value)) return false;
+    }
+    if (x.object.get("mainChatId")) |value| {
+        if (!validPiId(value)) return false;
+    } else return false;
+    if (x.object.get("chatId")) |value| {
+        if (!validPiId(value)) return false;
+    } else return false;
+    if (x.object.get("binding")) |value| {
+        if (!validStatusBinding(value)) return false;
+    }
+    if (x.object.get("activity")) |value| {
+        if (!validStatusInspection(value)) return false;
+    }
+    if (x.object.get("provider")) |value| {
+        if (!validChatListLabel(value)) return false;
+    }
+    if (x.object.get("model")) |value| {
+        if (!validStatusModel(value)) return false;
+    }
+    if (x.object.get("tools")) |value| {
+        if (!v_2e5657ce(value)) return false;
+    } else return false;
+    if (x.object.get("rexHereAdopt")) |value| {
+        if (!v_bad1f32a(value)) return false;
+    }
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "toolInventory") or std.mem.eql(u8, key, "toolInventoryStatus") or std.mem.eql(u8, key, "authentication") or std.mem.eql(u8, key, "machineId") or std.mem.eql(u8, key, "implementation") or std.mem.eql(u8, key, "hubId") or std.mem.eql(u8, key, "managedChildren") or std.mem.eql(u8, key, "hostInventory") or std.mem.eql(u8, key, "rexAdopt") or std.mem.eql(u8, key, "rexOpen") or std.mem.eql(u8, key, "mainChatId") or std.mem.eql(u8, key, "chatId") or std.mem.eql(u8, key, "binding") or std.mem.eql(u8, key, "activity") or std.mem.eql(u8, key, "provider") or std.mem.eql(u8, key, "model") or std.mem.eql(u8, key, "tools") or std.mem.eql(u8, key, "rexHereAdopt"))) return false;
+    }
+    return true;
 }
 pub fn parseStatusSnapshot(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(StatusSnapshot) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -2139,7 +3394,7 @@ pub fn parseStatusSnapshot(allocator: std.mem.Allocator, encoded: []const u8) !s
 }
 pub const LoginId = CommandString;
 pub fn validLoginId(x: std.json.Value) bool {
-    return v585(x);
+    return validCommandString(x);
 }
 pub fn parseLoginId(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(LoginId) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -2149,7 +3404,10 @@ pub fn parseLoginId(allocator: std.mem.Allocator, encoded: []const u8) !std.json
 }
 pub const LoginText = []const u8;
 pub fn validLoginText(x: std.json.Value) bool {
-    return v586(x);
+    if (x != .string) return false;
+    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
+    if (length > 200000) return false;
+    return true;
 }
 pub fn parseLoginText(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(LoginText) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -2161,7 +3419,14 @@ pub const LoginStartArgs = struct {
     requestId: LoginId,
 };
 pub fn validLoginStartArgs(x: std.json.Value) bool {
-    return v587(x);
+    if (x != .object) return false;
+    if (x.object.get("requestId")) |value| {
+        if (!validLoginId(value)) return false;
+    } else return false;
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "requestId"))) return false;
+    }
+    return true;
 }
 pub fn parseLoginStartArgs(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(LoginStartArgs) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -2171,7 +3436,10 @@ pub fn parseLoginStartArgs(allocator: std.mem.Allocator, encoded: []const u8) !s
 }
 pub const LoginStatusArgs = struct {};
 pub fn validLoginStatusArgs(x: std.json.Value) bool {
-    return v589(x);
+    if (x != .object) return false;
+
+    if (x.object.count() != 0) return false;
+    return true;
 }
 pub fn parseLoginStatusArgs(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(LoginStatusArgs) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -2183,7 +3451,14 @@ pub const LoginCancelArgs = struct {
     loginId: LoginId,
 };
 pub fn validLoginCancelArgs(x: std.json.Value) bool {
-    return v590(x);
+    if (x != .object) return false;
+    if (x.object.get("loginId")) |value| {
+        if (!validLoginId(value)) return false;
+    } else return false;
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "loginId"))) return false;
+    }
+    return true;
 }
 pub fn parseLoginCancelArgs(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(LoginCancelArgs) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -2197,7 +3472,20 @@ pub const LoginReplyArgs = struct {
     answer: CommandString,
 };
 pub fn validLoginReplyArgs(x: std.json.Value) bool {
-    return v592(x);
+    if (x != .object) return false;
+    if (x.object.get("loginId")) |value| {
+        if (!validLoginId(value)) return false;
+    } else return false;
+    if (x.object.get("promptId")) |value| {
+        if (!validLoginId(value)) return false;
+    } else return false;
+    if (x.object.get("answer")) |value| {
+        if (!validCommandString(value)) return false;
+    } else return false;
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "loginId") or std.mem.eql(u8, key, "promptId") or std.mem.eql(u8, key, "answer"))) return false;
+    }
+    return true;
 }
 pub fn parseLoginReplyArgs(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(LoginReplyArgs) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -2209,7 +3497,14 @@ pub const LoginReplyAck = struct {
     accepted: bool,
 };
 pub fn validLoginReplyAck(x: std.json.Value) bool {
-    return v596(x);
+    if (x != .object) return false;
+    if (x.object.get("accepted")) |value| {
+        if (!v_f61614a5(value)) return false;
+    } else return false;
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "accepted"))) return false;
+    }
+    return true;
 }
 pub fn parseLoginReplyAck(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(LoginReplyAck) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -2221,7 +3516,14 @@ pub const LoginCancelAck = struct {
     cancelled: bool,
 };
 pub fn validLoginCancelAck(x: std.json.Value) bool {
-    return v598(x);
+    if (x != .object) return false;
+    if (x.object.get("cancelled")) |value| {
+        if (!v_f61614a5(value)) return false;
+    } else return false;
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "cancelled"))) return false;
+    }
+    return true;
 }
 pub fn parseLoginCancelAck(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(LoginCancelAck) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -2246,7 +3548,11 @@ pub const LoginLinks = []const struct {
     }
 };
 pub fn validLoginLinks(x: std.json.Value) bool {
-    return v600(x);
+    if (x != .array or x.array.items.len < 0 or x.array.items.len > 64) return false;
+    for (x.array.items) |value| {
+        if (!v_82707518(value)) return false;
+    }
+    return true;
 }
 pub fn parseLoginLinks(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(LoginLinks) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -2274,7 +3580,11 @@ pub const LoginOptions = []const struct {
     }
 };
 pub fn validLoginOptions(x: std.json.Value) bool {
-    return v604(x);
+    if (x != .array or x.array.items.len < 0 or x.array.items.len > 64) return false;
+    for (x.array.items) |value| {
+        if (!v_fd840567(value)) return false;
+    }
+    return true;
 }
 pub fn parseLoginOptions(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(LoginOptions) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -2358,10 +3668,10 @@ pub const LoginEvent = union(enum) {
     pub fn jsonParseFromValue(allocator: std.mem.Allocator, value: std.json.Value, options: std.json.ParseOptions) !@This() {
         var decode = options;
         decode.ignore_unknown_fields = true;
-        if (v610(value)) return .{ .case0 = try std.json.innerParseFromValue(@FieldType(@This(), "case0"), allocator, value, decode) };
-        if (v614(value)) return .{ .case1 = try std.json.innerParseFromValue(@FieldType(@This(), "case1"), allocator, value, decode) };
-        if (v618(value)) return .{ .case2 = try std.json.innerParseFromValue(@FieldType(@This(), "case2"), allocator, value, decode) };
-        if (v624(value)) return .{ .case3 = try std.json.innerParseFromValue(@FieldType(@This(), "case3"), allocator, value, decode) };
+        if (v_5983e1db(value)) return .{ .case0 = try std.json.innerParseFromValue(@FieldType(@This(), "case0"), allocator, value, decode) };
+        if (v_c3527b3e(value)) return .{ .case1 = try std.json.innerParseFromValue(@FieldType(@This(), "case1"), allocator, value, decode) };
+        if (v_23908d78(value)) return .{ .case2 = try std.json.innerParseFromValue(@FieldType(@This(), "case2"), allocator, value, decode) };
+        if (v_9da74a50(value)) return .{ .case3 = try std.json.innerParseFromValue(@FieldType(@This(), "case3"), allocator, value, decode) };
         return error.UnexpectedToken;
     }
     pub fn jsonStringify(self: @This(), writer: anytype) !void {
@@ -2374,7 +3684,7 @@ pub const LoginEvent = union(enum) {
     }
 };
 pub fn validLoginEvent(x: std.json.Value) bool {
-    return v609(x);
+    return v_5983e1db(x) or v_c3527b3e(x) or v_23908d78(x) or v_9da74a50(x);
 }
 pub fn parseLoginEvent(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(LoginEvent) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -2384,7 +3694,11 @@ pub fn parseLoginEvent(allocator: std.mem.Allocator, encoded: []const u8) !std.j
 }
 pub const LoginEvents = []const LoginEvent;
 pub fn validLoginEvents(x: std.json.Value) bool {
-    return v627(x);
+    if (x != .array or x.array.items.len < 0 or x.array.items.len > 16) return false;
+    for (x.array.items) |value| {
+        if (!validLoginEvent(value)) return false;
+    }
+    return true;
 }
 pub fn parseLoginEvents(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(LoginEvents) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -2420,10 +3734,10 @@ pub const LoginPrompt = union(enum) {
     pub fn jsonParseFromValue(allocator: std.mem.Allocator, value: std.json.Value, options: std.json.ParseOptions) !@This() {
         var decode = options;
         decode.ignore_unknown_fields = true;
-        if (v630(value)) return .{ .case0 = try std.json.innerParseFromValue(@FieldType(@This(), "case0"), allocator, value, decode) };
-        if (v634(value)) return .{ .case1 = try std.json.innerParseFromValue(@FieldType(@This(), "case1"), allocator, value, decode) };
-        if (v638(value)) return .{ .case2 = try std.json.innerParseFromValue(@FieldType(@This(), "case2"), allocator, value, decode) };
-        if (v642(value)) return .{ .case3 = try std.json.innerParseFromValue(@FieldType(@This(), "case3"), allocator, value, decode) };
+        if (v_6cd8ac74(value)) return .{ .case0 = try std.json.innerParseFromValue(@FieldType(@This(), "case0"), allocator, value, decode) };
+        if (v_1606056c(value)) return .{ .case1 = try std.json.innerParseFromValue(@FieldType(@This(), "case1"), allocator, value, decode) };
+        if (v_e43ffbd3(value)) return .{ .case2 = try std.json.innerParseFromValue(@FieldType(@This(), "case2"), allocator, value, decode) };
+        if (v_dc722dff(value)) return .{ .case3 = try std.json.innerParseFromValue(@FieldType(@This(), "case3"), allocator, value, decode) };
         return error.UnexpectedToken;
     }
     pub fn jsonStringify(self: @This(), writer: anytype) !void {
@@ -2436,7 +3750,7 @@ pub const LoginPrompt = union(enum) {
     }
 };
 pub fn validLoginPrompt(x: std.json.Value) bool {
-    return v629(x);
+    return v_6cd8ac74(x) or v_1606056c(x) or v_e43ffbd3(x) or v_dc722dff(x);
 }
 pub fn parseLoginPrompt(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(LoginPrompt) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -2494,12 +3808,12 @@ pub const LoginSnapshot = union(enum) {
     pub fn jsonParseFromValue(allocator: std.mem.Allocator, value: std.json.Value, options: std.json.ParseOptions) !@This() {
         var decode = options;
         decode.ignore_unknown_fields = true;
-        if (v648(value)) return .{ .case0 = try std.json.innerParseFromValue(@FieldType(@This(), "case0"), allocator, value, decode) };
-        if (v650(value)) return .{ .case1 = try std.json.innerParseFromValue(@FieldType(@This(), "case1"), allocator, value, decode) };
-        if (v652(value)) return .{ .case2 = try std.json.innerParseFromValue(@FieldType(@This(), "case2"), allocator, value, decode) };
-        if (v657(value)) return .{ .case3 = try std.json.innerParseFromValue(@FieldType(@This(), "case3"), allocator, value, decode) };
-        if (v661(value)) return .{ .case4 = try std.json.innerParseFromValue(@FieldType(@This(), "case4"), allocator, value, decode) };
-        if (v665(value)) return .{ .case5 = try std.json.innerParseFromValue(@FieldType(@This(), "case5"), allocator, value, decode) };
+        if (v_03779a23(value)) return .{ .case0 = try std.json.innerParseFromValue(@FieldType(@This(), "case0"), allocator, value, decode) };
+        if (v_0424e818(value)) return .{ .case1 = try std.json.innerParseFromValue(@FieldType(@This(), "case1"), allocator, value, decode) };
+        if (v_9dad02db(value)) return .{ .case2 = try std.json.innerParseFromValue(@FieldType(@This(), "case2"), allocator, value, decode) };
+        if (v_4a536986(value)) return .{ .case3 = try std.json.innerParseFromValue(@FieldType(@This(), "case3"), allocator, value, decode) };
+        if (v_9a03b2ae(value)) return .{ .case4 = try std.json.innerParseFromValue(@FieldType(@This(), "case4"), allocator, value, decode) };
+        if (v_9d5cd3a7(value)) return .{ .case5 = try std.json.innerParseFromValue(@FieldType(@This(), "case5"), allocator, value, decode) };
         return error.UnexpectedToken;
     }
     pub fn jsonStringify(self: @This(), writer: anytype) !void {
@@ -2514,7 +3828,7 @@ pub const LoginSnapshot = union(enum) {
     }
 };
 pub fn validLoginSnapshot(x: std.json.Value) bool {
-    return v647(x);
+    return v_03779a23(x) or v_0424e818(x) or v_9dad02db(x) or v_4a536986(x) or v_9a03b2ae(x) or v_9d5cd3a7(x);
 }
 pub fn parseLoginSnapshot(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(LoginSnapshot) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -2524,7 +3838,7 @@ pub fn parseLoginSnapshot(allocator: std.mem.Allocator, encoded: []const u8) !st
 }
 pub const AdmissionMode = enum { steer, followUp };
 pub fn validAdmissionMode(x: std.json.Value) bool {
-    return v669(x);
+    return x == .string and (std.mem.eql(u8, x.string, "steer") or std.mem.eql(u8, x.string, "followUp"));
 }
 pub fn parseAdmissionMode(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(AdmissionMode) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -2539,7 +3853,23 @@ pub const AdmitArgs = struct {
     mode: AdmissionMode,
 };
 pub fn validAdmitArgs(x: std.json.Value) bool {
-    return v670(x);
+    if (x != .object) return false;
+    if (x.object.get("chatId")) |value| {
+        if (!validPiId(value)) return false;
+    } else return false;
+    if (x.object.get("requestId")) |value| {
+        if (!validDurableRequestId(value)) return false;
+    } else return false;
+    if (x.object.get("text")) |value| {
+        if (!validCommandString(value)) return false;
+    } else return false;
+    if (x.object.get("mode")) |value| {
+        if (!validAdmissionMode(value)) return false;
+    } else return false;
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "chatId") or std.mem.eql(u8, key, "requestId") or std.mem.eql(u8, key, "text") or std.mem.eql(u8, key, "mode"))) return false;
+    }
+    return true;
 }
 pub fn parseAdmitArgs(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(AdmitArgs) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -2578,7 +3908,29 @@ pub const CreateTaskArgs = struct {
     }
 };
 pub fn validCreateTaskArgs(x: std.json.Value) bool {
-    return v675(x);
+    if (x != .object) return false;
+    if (x.object.get("requestId")) |value| {
+        if (!validDurableRequestId(value)) return false;
+    } else return false;
+    if (x.object.get("title")) |value| {
+        if (!validCommandString(value)) return false;
+    } else return false;
+    if (x.object.get("machineId")) |value| {
+        if (!validCommandString(value)) return false;
+    } else return false;
+    if (x.object.get("cwd")) |value| {
+        if (!validCommandString(value)) return false;
+    } else return false;
+    if (x.object.get("problem")) |value| {
+        if (!v_8f227b43(value)) return false;
+    }
+    if (x.object.get("description")) |value| {
+        if (!v_535064f7(value)) return false;
+    }
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "requestId") or std.mem.eql(u8, key, "title") or std.mem.eql(u8, key, "machineId") or std.mem.eql(u8, key, "cwd") or std.mem.eql(u8, key, "problem") or std.mem.eql(u8, key, "description"))) return false;
+    }
+    return true;
 }
 pub fn parseCreateTaskArgs(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(CreateTaskArgs) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -2616,7 +3968,26 @@ pub const CreateManagedChildArgs = struct {
     }
 };
 pub fn validCreateManagedChildArgs(x: std.json.Value) bool {
-    return v682(x);
+    if (x != .object) return false;
+    if (x.object.get("requestId")) |value| {
+        if (!validDurableRequestId(value)) return false;
+    } else return false;
+    if (x.object.get("parentChatId")) |value| {
+        if (!validPiId(value)) return false;
+    } else return false;
+    if (x.object.get("title")) |value| {
+        if (!v_494b4f6a(value)) return false;
+    }
+    if (x.object.get("problem")) |value| {
+        if (!v_8f227b43(value)) return false;
+    }
+    if (x.object.get("description")) |value| {
+        if (!v_535064f7(value)) return false;
+    }
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "requestId") or std.mem.eql(u8, key, "parentChatId") or std.mem.eql(u8, key, "title") or std.mem.eql(u8, key, "problem") or std.mem.eql(u8, key, "description"))) return false;
+    }
+    return true;
 }
 pub fn parseCreateManagedChildArgs(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(CreateManagedChildArgs) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -2630,7 +4001,20 @@ pub const CreateManagedChildAck = struct {
     brief: TaskBrief,
 };
 pub fn validCreateManagedChildAck(x: std.json.Value) bool {
-    return v688(x);
+    if (x != .object) return false;
+    if (x.object.get("chatId")) |value| {
+        if (!validPiId(value)) return false;
+    } else return false;
+    if (x.object.get("parentChatId")) |value| {
+        if (!validPiId(value)) return false;
+    } else return false;
+    if (x.object.get("brief")) |value| {
+        if (!validTaskBrief(value)) return false;
+    } else return false;
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "chatId") or std.mem.eql(u8, key, "parentChatId") or std.mem.eql(u8, key, "brief"))) return false;
+    }
+    return true;
 }
 pub fn parseCreateManagedChildAck(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(CreateManagedChildAck) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -2664,7 +4048,26 @@ pub const InstructionImportArgs = struct {
     }
 };
 pub fn validInstructionImportArgs(x: std.json.Value) bool {
-    return v692(x);
+    if (x != .object) return false;
+    if (x.object.get("source")) |value| {
+        if (!v_fab3baf0(value)) return false;
+    }
+    if (x.object.get("chatId")) |value| {
+        if (!validPiId(value)) return false;
+    } else return false;
+    if (x.object.get("requestId")) |value| {
+        if (!validDurableRequestId(value)) return false;
+    } else return false;
+    if (x.object.get("machineId")) |value| {
+        if (!validCommandString(value)) return false;
+    } else return false;
+    if (x.object.get("cwd")) |value| {
+        if (!validCommandString(value)) return false;
+    } else return false;
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "source") or std.mem.eql(u8, key, "chatId") or std.mem.eql(u8, key, "requestId") or std.mem.eql(u8, key, "machineId") or std.mem.eql(u8, key, "cwd"))) return false;
+    }
+    return true;
 }
 pub fn parseInstructionImportArgs(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(InstructionImportArgs) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -2676,7 +4079,14 @@ pub const AdmitAck = struct {
     submissionId: PiId,
 };
 pub fn validAdmitAck(x: std.json.Value) bool {
-    return v698(x);
+    if (x != .object) return false;
+    if (x.object.get("submissionId")) |value| {
+        if (!validPiId(value)) return false;
+    } else return false;
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "submissionId"))) return false;
+    }
+    return true;
 }
 pub fn parseAdmitAck(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(AdmitAck) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -2701,7 +4111,17 @@ pub const CreateTaskAck = struct {
     }
 };
 pub fn validCreateTaskAck(x: std.json.Value) bool {
-    return v700(x);
+    if (x != .object) return false;
+    if (x.object.get("chatId")) |value| {
+        if (!validPiId(value)) return false;
+    } else return false;
+    if (x.object.get("brief")) |value| {
+        if (!validTaskBrief(value)) return false;
+    }
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "chatId") or std.mem.eql(u8, key, "brief"))) return false;
+    }
+    return true;
 }
 pub fn parseCreateTaskAck(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(CreateTaskAck) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -2717,7 +4137,26 @@ pub const InstructionImportAck = struct {
     completion: []const u8,
 };
 pub fn validInstructionImportAck(x: std.json.Value) bool {
-    return v703(x);
+    if (x != .object) return false;
+    if (x.object.get("chatId")) |value| {
+        if (!validPiId(value)) return false;
+    } else return false;
+    if (x.object.get("requestId")) |value| {
+        if (!validDurableRequestId(value)) return false;
+    } else return false;
+    if (x.object.get("taskId")) |value| {
+        if (!validPiId(value)) return false;
+    } else return false;
+    if (x.object.get("admitted")) |value| {
+        if (!v_f61614a5(value)) return false;
+    } else return false;
+    if (x.object.get("completion")) |value| {
+        if (!v_a54ccde0(value)) return false;
+    } else return false;
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "chatId") or std.mem.eql(u8, key, "requestId") or std.mem.eql(u8, key, "taskId") or std.mem.eql(u8, key, "admitted") or std.mem.eql(u8, key, "completion"))) return false;
+    }
+    return true;
 }
 pub fn parseInstructionImportAck(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(InstructionImportAck) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -2749,7 +4188,20 @@ pub const ListChatsArgs = struct {
     }
 };
 pub fn validListChatsArgs(x: std.json.Value) bool {
-    return v709(x);
+    if (x != .object) return false;
+    if (x.object.get("limit")) |value| {
+        if (!v_506d19eb(value)) return false;
+    }
+    if (x.object.get("after")) |value| {
+        if (!validPiId(value)) return false;
+    }
+    if (x.object.get("includeObservations")) |value| {
+        if (!v_70d665be(value)) return false;
+    }
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "limit") or std.mem.eql(u8, key, "after") or std.mem.eql(u8, key, "includeObservations"))) return false;
+    }
+    return true;
 }
 pub fn parseListChatsArgs(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(ListChatsArgs) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -2759,7 +4211,7 @@ pub fn parseListChatsArgs(allocator: std.mem.Allocator, encoded: []const u8) !st
 }
 pub const ChatListKind = enum { main, task, subagent };
 pub fn validChatListKind(x: std.json.Value) bool {
-    return v517(x);
+    return x == .string and (std.mem.eql(u8, x.string, "main") or std.mem.eql(u8, x.string, "task") or std.mem.eql(u8, x.string, "subagent"));
 }
 pub fn parseChatListKind(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(ChatListKind) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -2769,7 +4221,10 @@ pub fn parseChatListKind(allocator: std.mem.Allocator, encoded: []const u8) !std
 }
 pub const ChatListLabel = []const u8;
 pub fn validChatListLabel(x: std.json.Value) bool {
-    return v514(x);
+    if (x != .string) return false;
+    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
+    if (length > 200000) return false;
+    return true;
 }
 pub fn parseChatListLabel(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(ChatListLabel) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -2846,7 +4301,53 @@ pub const ChatListItem = struct {
     }
 };
 pub fn validChatListItem(x: std.json.Value) bool {
-    return v713(x);
+    if (x != .object) return false;
+    if (x.object.get("managedParentChatId")) |value| {
+        if (!validPiId(value)) return false;
+    }
+    if (x.object.get("agentRune")) |value| {
+        if (!validAgentRune(value)) return false;
+    }
+    if (x.object.get("agentName")) |value| {
+        if (!validAgentName(value)) return false;
+    }
+    if (x.object.get("agentNameAlgorithm")) |value| {
+        if (!validAgentName(value)) return false;
+    }
+    if (x.object.get("chatId")) |value| {
+        if (!validPiId(value)) return false;
+    } else return false;
+    if (x.object.get("kind")) |value| {
+        if (!validChatListKind(value)) return false;
+    } else return false;
+    if (x.object.get("title")) |value| {
+        if (!validChatListLabel(value)) return false;
+    } else return false;
+    if (x.object.get("machineId")) |value| {
+        if (!validChatListLabel(value)) return false;
+    } else return false;
+    if (x.object.get("cwd")) |value| {
+        if (!validChatListLabel(value)) return false;
+    } else return false;
+    if (x.object.get("parentChatId")) |value| {
+        if (!validPiId(value)) return false;
+    }
+    if (x.object.get("ownerTaskId")) |value| {
+        if (!validPiId(value)) return false;
+    }
+    if (x.object.get("brief")) |value| {
+        if (!validTaskBrief(value)) return false;
+    }
+    if (x.object.get("activity")) |value| {
+        if (!v_99c8d2a5(value)) return false;
+    }
+    if (x.object.get("rexState")) |value| {
+        if (!v_4c0a62c4(value)) return false;
+    }
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "managedParentChatId") or std.mem.eql(u8, key, "agentRune") or std.mem.eql(u8, key, "agentName") or std.mem.eql(u8, key, "agentNameAlgorithm") or std.mem.eql(u8, key, "chatId") or std.mem.eql(u8, key, "kind") or std.mem.eql(u8, key, "title") or std.mem.eql(u8, key, "machineId") or std.mem.eql(u8, key, "cwd") or std.mem.eql(u8, key, "parentChatId") or std.mem.eql(u8, key, "ownerTaskId") or std.mem.eql(u8, key, "brief") or std.mem.eql(u8, key, "activity") or std.mem.eql(u8, key, "rexState"))) return false;
+    }
+    return true;
 }
 pub fn parseChatListItem(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(ChatListItem) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -2856,7 +4357,11 @@ pub fn parseChatListItem(allocator: std.mem.Allocator, encoded: []const u8) !std
 }
 pub const ChatListItems = []const ChatListItem;
 pub fn validChatListItems(x: std.json.Value) bool {
-    return v728(x);
+    if (x != .array or x.array.items.len < 0 or x.array.items.len > 100) return false;
+    for (x.array.items) |value| {
+        if (!validChatListItem(value)) return false;
+    }
+    return true;
 }
 pub fn parseChatListItems(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(ChatListItems) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -2881,7 +4386,17 @@ pub const ChatListPage = struct {
     }
 };
 pub fn validChatListPage(x: std.json.Value) bool {
-    return v730(x);
+    if (x != .object) return false;
+    if (x.object.get("items")) |value| {
+        if (!validChatListItems(value)) return false;
+    } else return false;
+    if (x.object.get("next")) |value| {
+        if (!validPiId(value)) return false;
+    }
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "items") or std.mem.eql(u8, key, "next"))) return false;
+    }
+    return true;
 }
 pub fn parseChatListPage(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(ChatListPage) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -2918,7 +4433,23 @@ pub const LiveViewArgs = struct {
     }
 };
 pub fn validLiveViewArgs(x: std.json.Value) bool {
-    return v733(x);
+    if (x != .object) return false;
+    if (x.object.get("chatId")) |value| {
+        if (!validPiId(value)) return false;
+    }
+    if (x.object.get("includeAgentStatus")) |value| {
+        if (!v_70d665be(value)) return false;
+    }
+    if (x.object.get("includeSubagents")) |value| {
+        if (!v_70d665be(value)) return false;
+    }
+    if (x.object.get("includeChildren")) |value| {
+        if (!v_70d665be(value)) return false;
+    }
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "chatId") or std.mem.eql(u8, key, "includeAgentStatus") or std.mem.eql(u8, key, "includeSubagents") or std.mem.eql(u8, key, "includeChildren"))) return false;
+    }
+    return true;
 }
 pub fn parseLiveViewArgs(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(LiveViewArgs) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -2945,7 +4476,17 @@ pub const InstructionStatusArgs = struct {
     }
 };
 pub fn validInstructionStatusArgs(x: std.json.Value) bool {
-    return v738(x);
+    if (x != .object) return false;
+    if (x.object.get("chatId")) |value| {
+        if (!validPiId(value)) return false;
+    }
+    if (x.object.get("taskId")) |value| {
+        if (!validPiId(value)) return false;
+    }
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "chatId") or std.mem.eql(u8, key, "taskId"))) return false;
+    }
+    return true;
 }
 pub fn parseInstructionStatusArgs(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(InstructionStatusArgs) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -2955,7 +4496,7 @@ pub fn parseInstructionStatusArgs(allocator: std.mem.Allocator, encoded: []const
 }
 pub const ViewCount = i64;
 pub fn validViewCount(x: std.json.Value) bool {
-    return v741(x);
+    return integer(x, 0, 9007199254740991);
 }
 pub fn parseViewCount(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(ViewCount) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -2965,7 +4506,7 @@ pub fn parseViewCount(allocator: std.mem.Allocator, encoded: []const u8) !std.js
 }
 pub const GenerationPhase = enum { generating, retrying, deferred };
 pub fn validGenerationPhase(x: std.json.Value) bool {
-    return v742(x);
+    return x == .string and (std.mem.eql(u8, x.string, "generating") or std.mem.eql(u8, x.string, "retrying") or std.mem.eql(u8, x.string, "deferred"));
 }
 pub fn parseGenerationPhase(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(GenerationPhase) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -2975,7 +4516,7 @@ pub fn parseGenerationPhase(allocator: std.mem.Allocator, encoded: []const u8) !
 }
 pub const GenerationAttempt = i64;
 pub fn validGenerationAttempt(x: std.json.Value) bool {
-    return v743(x);
+    return integer(x, 1, 9007199254740991);
 }
 pub fn parseGenerationAttempt(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(GenerationAttempt) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -2988,7 +4529,17 @@ pub const ActivityGeneration = struct {
     phase: GenerationPhase,
 };
 pub fn validActivityGeneration(x: std.json.Value) bool {
-    return v744(x);
+    if (x != .object) return false;
+    if (x.object.get("attempt")) |value| {
+        if (!validGenerationAttempt(value)) return false;
+    } else return false;
+    if (x.object.get("phase")) |value| {
+        if (!validGenerationPhase(value)) return false;
+    } else return false;
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "attempt") or std.mem.eql(u8, key, "phase"))) return false;
+    }
+    return true;
 }
 pub fn parseActivityGeneration(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(ActivityGeneration) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -2998,7 +4549,7 @@ pub fn parseActivityGeneration(allocator: std.mem.Allocator, encoded: []const u8
 }
 pub const ActivityToolStatus = enum { pending, running, done };
 pub fn validActivityToolStatus(x: std.json.Value) bool {
-    return v747(x);
+    return x == .string and (std.mem.eql(u8, x.string, "pending") or std.mem.eql(u8, x.string, "running") or std.mem.eql(u8, x.string, "done"));
 }
 pub fn parseActivityToolStatus(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(ActivityToolStatus) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -3032,7 +4583,26 @@ pub const ActivityTool = struct {
     }
 };
 pub fn validActivityTool(x: std.json.Value) bool {
-    return v748(x);
+    if (x != .object) return false;
+    if (x.object.get("callId")) |value| {
+        if (!v_6a16fab0(value)) return false;
+    } else return false;
+    if (x.object.get("name")) |value| {
+        if (!v_f4c81b53(value)) return false;
+    } else return false;
+    if (x.object.get("status")) |value| {
+        if (!validActivityToolStatus(value)) return false;
+    } else return false;
+    if (x.object.get("taskId")) |value| {
+        if (!validPiId(value)) return false;
+    }
+    if (x.object.get("nested")) |value| {
+        if (!v_70d665be(value)) return false;
+    } else return false;
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "callId") or std.mem.eql(u8, key, "name") or std.mem.eql(u8, key, "status") or std.mem.eql(u8, key, "taskId") or std.mem.eql(u8, key, "nested"))) return false;
+    }
+    return true;
 }
 pub fn parseActivityTool(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(ActivityTool) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -3062,7 +4632,20 @@ pub const AgentStatus = struct {
     }
 };
 pub fn validAgentStatus(x: std.json.Value) bool {
-    return v754(x);
+    if (x != .object) return false;
+    if (x.object.get("state")) |value| {
+        if (!v_29030d69(value)) return false;
+    } else return false;
+    if (x.object.get("taskId")) |value| {
+        if (!validPiId(value)) return false;
+    }
+    if (x.object.get("settledTaskId")) |value| {
+        if (!validPiId(value)) return false;
+    }
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "state") or std.mem.eql(u8, key, "taskId") or std.mem.eql(u8, key, "settledTaskId"))) return false;
+    }
+    return true;
 }
 pub fn parseAgentStatus(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(AgentStatus) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -3100,7 +4683,26 @@ pub const SubagentItem = struct {
     }
 };
 pub fn validSubagentItem(x: std.json.Value) bool {
-    return v758(x);
+    if (x != .object) return false;
+    if (x.object.get("chatId")) |value| {
+        if (!validPiId(value)) return false;
+    } else return false;
+    if (x.object.get("title")) |value| {
+        if (!v_fbea81ed(value)) return false;
+    } else return false;
+    if (x.object.get("agentName")) |value| {
+        if (!validAgentName(value)) return false;
+    }
+    if (x.object.get("agentRune")) |value| {
+        if (!validAgentRune(value)) return false;
+    }
+    if (x.object.get("status")) |value| {
+        if (!validAgentStatus(value)) return false;
+    }
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "chatId") or std.mem.eql(u8, key, "title") or std.mem.eql(u8, key, "agentName") or std.mem.eql(u8, key, "agentRune") or std.mem.eql(u8, key, "status"))) return false;
+    }
+    return true;
 }
 pub fn parseSubagentItem(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(SubagentItem) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -3114,7 +4716,20 @@ pub const SubagentSnapshot = struct {
     hasMore: bool,
 };
 pub fn validSubagentSnapshot(x: std.json.Value) bool {
-    return v764(x);
+    if (x != .object) return false;
+    if (x.object.get("chatId")) |value| {
+        if (!validPiId(value)) return false;
+    } else return false;
+    if (x.object.get("items")) |value| {
+        if (!v_80fe00cf(value)) return false;
+    } else return false;
+    if (x.object.get("hasMore")) |value| {
+        if (!v_70d665be(value)) return false;
+    } else return false;
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "chatId") or std.mem.eql(u8, key, "items") or std.mem.eql(u8, key, "hasMore"))) return false;
+    }
+    return true;
 }
 pub fn parseSubagentSnapshot(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(SubagentSnapshot) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -3152,7 +4767,26 @@ pub const ManagedChildItem = struct {
     }
 };
 pub fn validManagedChildItem(x: std.json.Value) bool {
-    return v769(x);
+    if (x != .object) return false;
+    if (x.object.get("chatId")) |value| {
+        if (!validPiId(value)) return false;
+    } else return false;
+    if (x.object.get("title")) |value| {
+        if (!v_fbea81ed(value)) return false;
+    } else return false;
+    if (x.object.get("agentName")) |value| {
+        if (!validAgentName(value)) return false;
+    }
+    if (x.object.get("agentRune")) |value| {
+        if (!validAgentRune(value)) return false;
+    }
+    if (x.object.get("status")) |value| {
+        if (!validAgentStatus(value)) return false;
+    }
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "chatId") or std.mem.eql(u8, key, "title") or std.mem.eql(u8, key, "agentName") or std.mem.eql(u8, key, "agentRune") or std.mem.eql(u8, key, "status"))) return false;
+    }
+    return true;
 }
 pub fn parseManagedChildItem(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(ManagedChildItem) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -3166,7 +4800,20 @@ pub const ManagedChildSnapshot = struct {
     hasMore: bool,
 };
 pub fn validManagedChildSnapshot(x: std.json.Value) bool {
-    return v775(x);
+    if (x != .object) return false;
+    if (x.object.get("chatId")) |value| {
+        if (!validPiId(value)) return false;
+    } else return false;
+    if (x.object.get("items")) |value| {
+        if (!v_0377cdce(value)) return false;
+    } else return false;
+    if (x.object.get("hasMore")) |value| {
+        if (!v_70d665be(value)) return false;
+    } else return false;
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "chatId") or std.mem.eql(u8, key, "items") or std.mem.eql(u8, key, "hasMore"))) return false;
+    }
+    return true;
 }
 pub fn parseManagedChildSnapshot(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(ManagedChildSnapshot) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -3229,7 +4876,47 @@ pub const ActivitySnapshot = struct {
     }
 };
 pub fn validActivitySnapshot(x: std.json.Value) bool {
-    return v780(x);
+    if (x != .object) return false;
+    if (x.object.get("chatId")) |value| {
+        if (!validPiId(value)) return false;
+    } else return false;
+    if (x.object.get("busy")) |value| {
+        if (!v_70d665be(value)) return false;
+    } else return false;
+    if (x.object.get("queued")) |value| {
+        if (!validViewCount(value)) return false;
+    } else return false;
+    if (x.object.get("runTaskId")) |value| {
+        if (!validPiId(value)) return false;
+    }
+    if (x.object.get("generation")) |value| {
+        if (!validActivityGeneration(value)) return false;
+    }
+    if (x.object.get("tools")) |value| {
+        if (!v_6132fac8(value)) return false;
+    } else return false;
+    if (x.object.get("omittedTools")) |value| {
+        if (!validViewCount(value)) return false;
+    } else return false;
+    if (x.object.get("compactions")) |value| {
+        if (!validViewCount(value)) return false;
+    } else return false;
+    if (x.object.get("compactionFailed")) |value| {
+        if (!v_70d665be(value)) return false;
+    } else return false;
+    if (x.object.get("agentStatus")) |value| {
+        if (!validAgentStatus(value)) return false;
+    }
+    if (x.object.get("subagents")) |value| {
+        if (!validSubagentSnapshot(value)) return false;
+    }
+    if (x.object.get("children")) |value| {
+        if (!validManagedChildSnapshot(value)) return false;
+    }
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "chatId") or std.mem.eql(u8, key, "busy") or std.mem.eql(u8, key, "queued") or std.mem.eql(u8, key, "runTaskId") or std.mem.eql(u8, key, "generation") or std.mem.eql(u8, key, "tools") or std.mem.eql(u8, key, "omittedTools") or std.mem.eql(u8, key, "compactions") or std.mem.eql(u8, key, "compactionFailed") or std.mem.eql(u8, key, "agentStatus") or std.mem.eql(u8, key, "subagents") or std.mem.eql(u8, key, "children"))) return false;
+    }
+    return true;
 }
 pub fn parseActivitySnapshot(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(ActivitySnapshot) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -3270,7 +4957,29 @@ pub const ProgressGeneration = struct {
     }
 };
 pub fn validProgressGeneration(x: std.json.Value) bool {
-    return v794(x);
+    if (x != .object) return false;
+    if (x.object.get("attempt")) |value| {
+        if (!validGenerationAttempt(value)) return false;
+    } else return false;
+    if (x.object.get("phase")) |value| {
+        if (!validGenerationPhase(value)) return false;
+    } else return false;
+    if (x.object.get("text")) |value| {
+        if (!v_8f227b43(value)) return false;
+    } else return false;
+    if (x.object.get("textClipped")) |value| {
+        if (!v_f61614a5(value)) return false;
+    }
+    if (x.object.get("blocksOmitted")) |value| {
+        if (!validGenerationAttempt(value)) return false;
+    }
+    if (x.object.get("nonTextOmitted")) |value| {
+        if (!v_f61614a5(value)) return false;
+    }
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "attempt") or std.mem.eql(u8, key, "phase") or std.mem.eql(u8, key, "text") or std.mem.eql(u8, key, "textClipped") or std.mem.eql(u8, key, "blocksOmitted") or std.mem.eql(u8, key, "nonTextOmitted"))) return false;
+    }
+    return true;
 }
 pub fn parseProgressGeneration(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(ProgressGeneration) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -3306,7 +5015,26 @@ pub const ProgressTool = struct {
     }
 };
 pub fn validProgressTool(x: std.json.Value) bool {
-    return v801(x);
+    if (x != .object) return false;
+    if (x.object.get("taskId")) |value| {
+        if (!validPiId(value)) return false;
+    } else return false;
+    if (x.object.get("name")) |value| {
+        if (!v_b685fbe1(value)) return false;
+    } else return false;
+    if (x.object.get("text")) |value| {
+        if (!v_908433fc(value)) return false;
+    } else return false;
+    if (x.object.get("textClipped")) |value| {
+        if (!v_f61614a5(value)) return false;
+    }
+    if (x.object.get("lossyUtf8")) |value| {
+        if (!v_f61614a5(value)) return false;
+    }
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "taskId") or std.mem.eql(u8, key, "name") or std.mem.eql(u8, key, "text") or std.mem.eql(u8, key, "textClipped") or std.mem.eql(u8, key, "lossyUtf8"))) return false;
+    }
+    return true;
 }
 pub fn parseProgressTool(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(ProgressTool) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -3352,7 +5080,32 @@ pub const ProgressSnapshot = struct {
     }
 };
 pub fn validProgressSnapshot(x: std.json.Value) bool {
-    return v807(x);
+    if (x != .object) return false;
+    if (x.object.get("version")) |value| {
+        if (!v_bad1f32a(value)) return false;
+    } else return false;
+    if (x.object.get("chatId")) |value| {
+        if (!validPiId(value)) return false;
+    } else return false;
+    if (x.object.get("provisional")) |value| {
+        if (!v_f61614a5(value)) return false;
+    } else return false;
+    if (x.object.get("runTaskId")) |value| {
+        if (!validPiId(value)) return false;
+    }
+    if (x.object.get("generation")) |value| {
+        if (!validProgressGeneration(value)) return false;
+    }
+    if (x.object.get("tools")) |value| {
+        if (!v_42823f6a(value)) return false;
+    }
+    if (x.object.get("toolSlotsOmitted")) |value| {
+        if (!v_f61614a5(value)) return false;
+    }
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "version") or std.mem.eql(u8, key, "chatId") or std.mem.eql(u8, key, "provisional") or std.mem.eql(u8, key, "runTaskId") or std.mem.eql(u8, key, "generation") or std.mem.eql(u8, key, "tools") or std.mem.eql(u8, key, "toolSlotsOmitted"))) return false;
+    }
+    return true;
 }
 pub fn parseProgressSnapshot(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(ProgressSnapshot) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -3392,7 +5145,32 @@ pub const InstructionSourceView = struct {
     }
 };
 pub fn validInstructionSourceView(x: std.json.Value) bool {
-    return v816(x);
+    if (x != .object) return false;
+    if (x.object.get("machineId")) |value| {
+        if (!v_754127e2(value)) return false;
+    } else return false;
+    if (x.object.get("cwd")) |value| {
+        if (!v_447c09db(value)) return false;
+    } else return false;
+    if (x.object.get("path")) |value| {
+        if (!v_5f6d8a7d(value)) return false;
+    } else return false;
+    if (x.object.get("sha256")) |value| {
+        if (!validSha256(value)) return false;
+    } else return false;
+    if (x.object.get("bytes")) |value| {
+        if (!v_74c09114(value)) return false;
+    } else return false;
+    if (x.object.get("taskId")) |value| {
+        if (!validPiId(value)) return false;
+    } else return false;
+    if (x.object.get("labelsClipped")) |value| {
+        if (!v_f61614a5(value)) return false;
+    }
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "machineId") or std.mem.eql(u8, key, "cwd") or std.mem.eql(u8, key, "path") or std.mem.eql(u8, key, "sha256") or std.mem.eql(u8, key, "bytes") or std.mem.eql(u8, key, "taskId") or std.mem.eql(u8, key, "labelsClipped"))) return false;
+    }
+    return true;
 }
 pub fn parseInstructionSourceView(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(InstructionSourceView) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -3402,7 +5180,7 @@ pub fn parseInstructionSourceView(allocator: std.mem.Allocator, encoded: []const
 }
 pub const InstructionTaskState = enum { pending, running, waiting, sleeping, completing, terminal };
 pub fn validInstructionTaskState(x: std.json.Value) bool {
-    return v824(x);
+    return x == .string and (std.mem.eql(u8, x.string, "pending") or std.mem.eql(u8, x.string, "running") or std.mem.eql(u8, x.string, "waiting") or std.mem.eql(u8, x.string, "sleeping") or std.mem.eql(u8, x.string, "completing") or std.mem.eql(u8, x.string, "terminal"));
 }
 pub fn parseInstructionTaskState(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(InstructionTaskState) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -3412,7 +5190,7 @@ pub fn parseInstructionTaskState(allocator: std.mem.Allocator, encoded: []const 
 }
 pub const InstructionOutcome = enum { completed, failed, aborted, orphaned };
 pub fn validInstructionOutcome(x: std.json.Value) bool {
-    return v825(x);
+    return x == .string and (std.mem.eql(u8, x.string, "completed") or std.mem.eql(u8, x.string, "failed") or std.mem.eql(u8, x.string, "aborted") or std.mem.eql(u8, x.string, "orphaned"));
 }
 pub fn parseInstructionOutcome(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(InstructionOutcome) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -3422,7 +5200,7 @@ pub fn parseInstructionOutcome(allocator: std.mem.Allocator, encoded: []const u8
 }
 pub const InstructionRejection = enum { offline, unavailable, read_failed, not_found, effect_uncertain, invalid, too_large, settings_changed, busy };
 pub fn validInstructionRejection(x: std.json.Value) bool {
-    return v826(x);
+    return x == .string and (std.mem.eql(u8, x.string, "offline") or std.mem.eql(u8, x.string, "unavailable") or std.mem.eql(u8, x.string, "read_failed") or std.mem.eql(u8, x.string, "not_found") or std.mem.eql(u8, x.string, "effect_uncertain") or std.mem.eql(u8, x.string, "invalid") or std.mem.eql(u8, x.string, "too_large") or std.mem.eql(u8, x.string, "settings_changed") or std.mem.eql(u8, x.string, "busy"));
 }
 pub fn parseInstructionRejection(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(InstructionRejection) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -3435,7 +5213,17 @@ pub const InstructionAppliedView = struct {
     source: InstructionSourceView,
 };
 pub fn validInstructionAppliedView(x: std.json.Value) bool {
-    return v827(x);
+    if (x != .object) return false;
+    if (x.object.get("status")) |value| {
+        if (!v_2f785da6(value)) return false;
+    } else return false;
+    if (x.object.get("source")) |value| {
+        if (!validInstructionSourceView(value)) return false;
+    } else return false;
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "status") or std.mem.eql(u8, key, "source"))) return false;
+    }
+    return true;
 }
 pub fn parseInstructionAppliedView(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(InstructionAppliedView) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -3448,7 +5236,17 @@ pub const InstructionRejectedView = struct {
     reason: InstructionRejection,
 };
 pub fn validInstructionRejectedView(x: std.json.Value) bool {
-    return v830(x);
+    if (x != .object) return false;
+    if (x.object.get("status")) |value| {
+        if (!v_2196c96b(value)) return false;
+    } else return false;
+    if (x.object.get("reason")) |value| {
+        if (!validInstructionRejection(value)) return false;
+    } else return false;
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "status") or std.mem.eql(u8, key, "reason"))) return false;
+    }
+    return true;
 }
 pub fn parseInstructionRejectedView(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(InstructionRejectedView) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -3460,7 +5258,14 @@ pub const InstructionAbortedView = struct {
     status: []const u8,
 };
 pub fn validInstructionAbortedView(x: std.json.Value) bool {
-    return v833(x);
+    if (x != .object) return false;
+    if (x.object.get("status")) |value| {
+        if (!v_686639ab(value)) return false;
+    } else return false;
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "status"))) return false;
+    }
+    return true;
 }
 pub fn parseInstructionAbortedView(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(InstructionAbortedView) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -3478,9 +5283,9 @@ pub const InstructionResultView = union(enum) {
     pub fn jsonParseFromValue(allocator: std.mem.Allocator, value: std.json.Value, options: std.json.ParseOptions) !@This() {
         var decode = options;
         decode.ignore_unknown_fields = true;
-        if (v836(value)) return .{ .case0 = try std.json.innerParseFromValue(@FieldType(@This(), "case0"), allocator, value, decode) };
-        if (v837(value)) return .{ .case1 = try std.json.innerParseFromValue(@FieldType(@This(), "case1"), allocator, value, decode) };
-        if (v838(value)) return .{ .case2 = try std.json.innerParseFromValue(@FieldType(@This(), "case2"), allocator, value, decode) };
+        if (validInstructionAppliedView(value)) return .{ .case0 = try std.json.innerParseFromValue(@FieldType(@This(), "case0"), allocator, value, decode) };
+        if (validInstructionRejectedView(value)) return .{ .case1 = try std.json.innerParseFromValue(@FieldType(@This(), "case1"), allocator, value, decode) };
+        if (validInstructionAbortedView(value)) return .{ .case2 = try std.json.innerParseFromValue(@FieldType(@This(), "case2"), allocator, value, decode) };
         return error.UnexpectedToken;
     }
     pub fn jsonStringify(self: @This(), writer: anytype) !void {
@@ -3492,7 +5297,7 @@ pub const InstructionResultView = union(enum) {
     }
 };
 pub fn validInstructionResultView(x: std.json.Value) bool {
-    return v835(x);
+    return validInstructionAppliedView(x) or validInstructionRejectedView(x) or validInstructionAbortedView(x);
 }
 pub fn parseInstructionResultView(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(InstructionResultView) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -3535,7 +5340,29 @@ pub const InstructionTaskView = struct {
     }
 };
 pub fn validInstructionTaskView(x: std.json.Value) bool {
-    return v839(x);
+    if (x != .object) return false;
+    if (x.object.get("taskId")) |value| {
+        if (!validPiId(value)) return false;
+    } else return false;
+    if (x.object.get("state")) |value| {
+        if (!validInstructionTaskState(value)) return false;
+    } else return false;
+    if (x.object.get("abortRequested")) |value| {
+        if (!v_f61614a5(value)) return false;
+    }
+    if (x.object.get("outcome")) |value| {
+        if (!validInstructionOutcome(value)) return false;
+    }
+    if (x.object.get("result")) |value| {
+        if (!validInstructionResultView(value)) return false;
+    }
+    if (x.object.get("resultOmitted")) |value| {
+        if (!v_f61614a5(value)) return false;
+    }
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "taskId") or std.mem.eql(u8, key, "state") or std.mem.eql(u8, key, "abortRequested") or std.mem.eql(u8, key, "outcome") or std.mem.eql(u8, key, "result") or std.mem.eql(u8, key, "resultOmitted"))) return false;
+    }
+    return true;
 }
 pub fn parseInstructionTaskView(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(InstructionTaskView) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -3569,7 +5396,26 @@ pub const InstructionSnapshot = struct {
     }
 };
 pub fn validInstructionSnapshot(x: std.json.Value) bool {
-    return v846(x);
+    if (x != .object) return false;
+    if (x.object.get("version")) |value| {
+        if (!v_bad1f32a(value)) return false;
+    } else return false;
+    if (x.object.get("chatId")) |value| {
+        if (!validPiId(value)) return false;
+    } else return false;
+    if (x.object.get("source")) |value| {
+        if (!v_d1279c3d(value)) return false;
+    } else return false;
+    if (x.object.get("import")) |value| {
+        if (!v_f385db0e(value)) return false;
+    } else return false;
+    if (x.object.get("sourceOmitted")) |value| {
+        if (!v_f61614a5(value)) return false;
+    }
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "version") or std.mem.eql(u8, key, "chatId") or std.mem.eql(u8, key, "source") or std.mem.eql(u8, key, "import") or std.mem.eql(u8, key, "sourceOmitted"))) return false;
+    }
+    return true;
 }
 pub fn parseInstructionSnapshot(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(InstructionSnapshot) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -3579,7 +5425,10 @@ pub fn parseInstructionSnapshot(allocator: std.mem.Allocator, encoded: []const u
 }
 pub const HistoryAfter = []const u8;
 pub fn validHistoryAfter(x: std.json.Value) bool {
-    return v856(x);
+    if (x != .string) return false;
+    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
+    _ = length;
+    return pattern(x.string, &.{.{ .chars = "0123456789", .min = 1, .max = 16 }});
 }
 pub fn parseHistoryAfter(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(HistoryAfter) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -3593,7 +5442,20 @@ pub const MessageContentArgs = struct {
     offset: i64,
 };
 pub fn validMessageContentArgs(x: std.json.Value) bool {
-    return v857(x);
+    if (x != .object) return false;
+    if (x.object.get("chatId")) |value| {
+        if (!validPiId(value)) return false;
+    } else return false;
+    if (x.object.get("entryId")) |value| {
+        if (!validPiId(value)) return false;
+    } else return false;
+    if (x.object.get("offset")) |value| {
+        if (!v_11bc8734(value)) return false;
+    } else return false;
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "chatId") or std.mem.eql(u8, key, "entryId") or std.mem.eql(u8, key, "offset"))) return false;
+    }
+    return true;
 }
 pub fn parseMessageContentArgs(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(MessageContentArgs) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -3633,7 +5495,32 @@ pub const MessageContentPage = struct {
     }
 };
 pub fn validMessageContentPage(x: std.json.Value) bool {
-    return v861(x);
+    if (x != .object) return false;
+    if (x.object.get("chatId")) |value| {
+        if (!validPiId(value)) return false;
+    } else return false;
+    if (x.object.get("entryId")) |value| {
+        if (!validPiId(value)) return false;
+    } else return false;
+    if (x.object.get("offset")) |value| {
+        if (!v_11bc8734(value)) return false;
+    } else return false;
+    if (x.object.get("totalBytes")) |value| {
+        if (!v_11bc8734(value)) return false;
+    } else return false;
+    if (x.object.get("sha256")) |value| {
+        if (!validSha256(value)) return false;
+    } else return false;
+    if (x.object.get("text")) |value| {
+        if (!v_18946630(value)) return false;
+    } else return false;
+    if (x.object.get("next")) |value| {
+        if (!v_11bc8734(value)) return false;
+    }
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "chatId") or std.mem.eql(u8, key, "entryId") or std.mem.eql(u8, key, "offset") or std.mem.eql(u8, key, "totalBytes") or std.mem.eql(u8, key, "sha256") or std.mem.eql(u8, key, "text") or std.mem.eql(u8, key, "next"))) return false;
+    }
+    return true;
 }
 pub fn parseMessageContentPage(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(MessageContentPage) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -3698,7 +5585,41 @@ pub const HistoryArgs = struct {
     }
 };
 pub fn validHistoryArgs(x: std.json.Value) bool {
-    return v869(x);
+    if (x != .object) return false;
+    if (x.object.get("chatId")) |value| {
+        if (!validPiId(value)) return false;
+    } else return false;
+    if (x.object.get("limit")) |value| {
+        if (!v_506d19eb(value)) return false;
+    }
+    if (x.object.get("before")) |value| {
+        if (!validPiId(value)) return false;
+    }
+    if (x.object.get("after")) |value| {
+        if (!validHistoryAfter(value)) return false;
+    }
+    if (x.object.get("includeActivity")) |value| {
+        if (!v_70d665be(value)) return false;
+    }
+    if (x.object.get("includeAgentStatus")) |value| {
+        if (!v_70d665be(value)) return false;
+    }
+    if (x.object.get("includeSubagents")) |value| {
+        if (!v_70d665be(value)) return false;
+    }
+    if (x.object.get("includeChildren")) |value| {
+        if (!v_70d665be(value)) return false;
+    }
+    if (x.object.get("includeProgress")) |value| {
+        if (!v_70d665be(value)) return false;
+    }
+    if (x.object.get("includeInstructions")) |value| {
+        if (!v_70d665be(value)) return false;
+    }
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "chatId") or std.mem.eql(u8, key, "limit") or std.mem.eql(u8, key, "before") or std.mem.eql(u8, key, "after") or std.mem.eql(u8, key, "includeActivity") or std.mem.eql(u8, key, "includeAgentStatus") or std.mem.eql(u8, key, "includeSubagents") or std.mem.eql(u8, key, "includeChildren") or std.mem.eql(u8, key, "includeProgress") or std.mem.eql(u8, key, "includeInstructions"))) return false;
+    }
+    return true;
 }
 pub fn parseHistoryArgs(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(HistoryArgs) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -3708,7 +5629,10 @@ pub fn parseHistoryArgs(allocator: std.mem.Allocator, encoded: []const u8) !std.
 }
 pub const HistoryText = []const u8;
 pub fn validHistoryText(x: std.json.Value) bool {
-    return v880(x);
+    if (x != .string) return false;
+    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
+    if (length > 1048576) return false;
+    return true;
 }
 pub fn parseHistoryText(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(HistoryText) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -3733,7 +5657,14 @@ pub const HistoryInputData = struct {
     }
 };
 pub fn validHistoryInputData(x: std.json.Value) bool {
-    return v881(x);
+    if (x != .object) return false;
+    if (x.object.get("text")) |value| {
+        if (!validHistoryText(value)) return false;
+    } else return false;
+    if (x.object.get("origin")) |value| {
+        if (!v_279924df(value)) return false;
+    }
+    return true;
 }
 pub fn parseHistoryInputData(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(HistoryInputData) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -3749,7 +5680,26 @@ pub const MessageChain = struct {
     replyToRequestId: DurableRequestId,
 };
 pub fn validMessageChain(x: std.json.Value) bool {
-    return v884(x);
+    if (x != .object) return false;
+    if (x.object.get("rootChatId")) |value| {
+        if (!validPiId(value)) return false;
+    } else return false;
+    if (x.object.get("rootRequestId")) |value| {
+        if (!validDurableRequestId(value)) return false;
+    } else return false;
+    if (x.object.get("hop")) |value| {
+        if (!v_d0d72e72(value)) return false;
+    } else return false;
+    if (x.object.get("replyToChatId")) |value| {
+        if (!validPiId(value)) return false;
+    } else return false;
+    if (x.object.get("replyToRequestId")) |value| {
+        if (!validDurableRequestId(value)) return false;
+    } else return false;
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "rootChatId") or std.mem.eql(u8, key, "rootRequestId") or std.mem.eql(u8, key, "hop") or std.mem.eql(u8, key, "replyToChatId") or std.mem.eql(u8, key, "replyToRequestId"))) return false;
+    }
+    return true;
 }
 pub fn parseMessageChain(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(MessageChain) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -3780,7 +5730,20 @@ pub const HistoryAgentOrigin = struct {
     }
 };
 pub fn validHistoryAgentOrigin(x: std.json.Value) bool {
-    return v890(x);
+    if (x != .object) return false;
+    if (x.object.get("kind")) |value| {
+        if (!v_fa3181f0(value)) return false;
+    } else return false;
+    if (x.object.get("chatId")) |value| {
+        if (!validPiId(value)) return false;
+    } else return false;
+    if (x.object.get("taskId")) |value| {
+        if (!validPiId(value)) return false;
+    } else return false;
+    if (x.object.get("chain")) |value| {
+        if (!validMessageChain(value)) return false;
+    }
+    return true;
 }
 pub fn parseHistoryAgentOrigin(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(HistoryAgentOrigin) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -3810,7 +5773,17 @@ pub const HistoryContentPart = struct {
     }
 };
 pub fn validHistoryContentPart(x: std.json.Value) bool {
-    return v895(x);
+    if (x != .object) return false;
+    if (x.object.get("type")) |value| {
+        if (!v_c8748f94(value)) return false;
+    } else return false;
+    if (x.object.get("text")) |value| {
+        if (!validHistoryText(value)) return false;
+    }
+    if (x.object.get("name")) |value| {
+        if (!validHistoryText(value)) return false;
+    }
+    return true;
 }
 pub fn parseHistoryContentPart(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(HistoryContentPart) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -3857,7 +5830,26 @@ pub const HistoryMessage = struct {
     }
 };
 pub fn validHistoryMessage(x: std.json.Value) bool {
-    return v899(x);
+    if (x != .object) return false;
+    if (x.object.get("content")) |value| {
+        if (!v_3210029f(value)) return false;
+    }
+    if (x.object.get("stopReason")) |value| {
+        if (!validHistoryText(value)) return false;
+    }
+    if (x.object.get("errorMessage")) |value| {
+        if (!validHistoryText(value)) return false;
+    }
+    if (x.object.get("toolName")) |value| {
+        if (!validHistoryText(value)) return false;
+    }
+    if (x.object.get("isError")) |value| {
+        if (!v_70d665be(value)) return false;
+    }
+    if (x.object.get("details")) |value| {
+        if (!v_279924df(value)) return false;
+    }
+    return true;
 }
 pub fn parseHistoryMessage(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(HistoryMessage) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -3867,7 +5859,11 @@ pub fn parseHistoryMessage(allocator: std.mem.Allocator, encoded: []const u8) !s
 }
 pub const HistoryMessages = []const HistoryMessage;
 pub fn validHistoryMessages(x: std.json.Value) bool {
-    return v907(x);
+    if (x != .array or x.array.items.len < 0 or x.array.items.len > 4096) return false;
+    for (x.array.items) |value| {
+        if (!validHistoryMessage(value)) return false;
+    }
+    return true;
 }
 pub fn parseHistoryMessages(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(HistoryMessages) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -3900,7 +5896,20 @@ pub const HistoryEntry = struct {
     }
 };
 pub fn validHistoryEntry(x: std.json.Value) bool {
-    return v909(x);
+    if (x != .object) return false;
+    if (x.object.get("id")) |value| {
+        if (!v_7f991efd(value)) return false;
+    } else return false;
+    if (x.object.get("kind")) |value| {
+        if (!v_c8748f94(value)) return false;
+    } else return false;
+    if (x.object.get("data")) |value| {
+        if (!v_279924df(value)) return false;
+    }
+    if (x.object.get("model")) |value| {
+        if (!v_279924df(value)) return false;
+    }
+    return true;
 }
 pub fn parseHistoryEntry(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(HistoryEntry) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -3940,7 +5949,26 @@ pub const HistoryPage = struct {
     }
 };
 pub fn validHistoryPage(x: std.json.Value) bool {
-    return v914(x);
+    if (x != .object) return false;
+    if (x.object.get("items")) |value| {
+        if (!v_51f2fcfc(value)) return false;
+    } else return false;
+    if (x.object.get("next")) |value| {
+        if (!validPiId(value)) return false;
+    }
+    if (x.object.get("activity")) |value| {
+        if (!validActivitySnapshot(value)) return false;
+    }
+    if (x.object.get("progress")) |value| {
+        if (!validProgressSnapshot(value)) return false;
+    }
+    if (x.object.get("instructions")) |value| {
+        if (!validInstructionSnapshot(value)) return false;
+    }
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "items") or std.mem.eql(u8, key, "next") or std.mem.eql(u8, key, "activity") or std.mem.eql(u8, key, "progress") or std.mem.eql(u8, key, "instructions"))) return false;
+    }
+    return true;
 }
 pub fn parseHistoryPage(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(HistoryPage) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -3952,7 +5980,14 @@ pub const StopArgs = struct {
     chatId: PiId,
 };
 pub fn validStopArgs(x: std.json.Value) bool {
-    return v921(x);
+    if (x != .object) return false;
+    if (x.object.get("chatId")) |value| {
+        if (!validPiId(value)) return false;
+    } else return false;
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "chatId"))) return false;
+    }
+    return true;
 }
 pub fn parseStopArgs(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(StopArgs) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -3964,7 +5999,14 @@ pub const StopAck = struct {
     requested: bool,
 };
 pub fn validStopAck(x: std.json.Value) bool {
-    return v923(x);
+    if (x != .object) return false;
+    if (x.object.get("requested")) |value| {
+        if (!v_f61614a5(value)) return false;
+    } else return false;
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "requested"))) return false;
+    }
+    return true;
 }
 pub fn parseStopAck(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(StopAck) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -3978,7 +6020,20 @@ pub const RexStartupArgs = struct {
     blockId: RexBlockId,
 };
 pub fn validRexStartupArgs(x: std.json.Value) bool {
-    return v925(x);
+    if (x != .object) return false;
+    if (x.object.get("chatId")) |value| {
+        if (!validPiId(value)) return false;
+    } else return false;
+    if (x.object.get("allocationId")) |value| {
+        if (!validRexUuid(value)) return false;
+    } else return false;
+    if (x.object.get("blockId")) |value| {
+        if (!validRexBlockId(value)) return false;
+    } else return false;
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "chatId") or std.mem.eql(u8, key, "allocationId") or std.mem.eql(u8, key, "blockId"))) return false;
+    }
+    return true;
 }
 pub fn parseRexStartupArgs(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(RexStartupArgs) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -3988,7 +6043,7 @@ pub fn parseRexStartupArgs(allocator: std.mem.Allocator, encoded: []const u8) !s
 }
 pub const RexRegistrationObservation = enum { unbound, matched };
 pub fn validRexRegistrationObservation(x: std.json.Value) bool {
-    return v929(x);
+    return x == .string and (std.mem.eql(u8, x.string, "unbound") or std.mem.eql(u8, x.string, "matched"));
 }
 pub fn parseRexRegistrationObservation(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(RexRegistrationObservation) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -4008,7 +6063,38 @@ pub const RexStartupAck = struct {
     live: []const u8,
 };
 pub fn validRexStartupAck(x: std.json.Value) bool {
-    return v930(x);
+    if (x != .object) return false;
+    if (x.object.get("version")) |value| {
+        if (!v_bad1f32a(value)) return false;
+    } else return false;
+    if (x.object.get("chatId")) |value| {
+        if (!validPiId(value)) return false;
+    } else return false;
+    if (x.object.get("taskId")) |value| {
+        if (!validPiId(value)) return false;
+    } else return false;
+    if (x.object.get("allocationId")) |value| {
+        if (!validRexUuid(value)) return false;
+    } else return false;
+    if (x.object.get("blockId")) |value| {
+        if (!validRexBlockId(value)) return false;
+    } else return false;
+    if (x.object.get("registered")) |value| {
+        if (!v_f61614a5(value)) return false;
+    } else return false;
+    if (x.object.get("observation")) |value| {
+        if (!validRexRegistrationObservation(value)) return false;
+    } else return false;
+    if (x.object.get("historical")) |value| {
+        if (!v_f61614a5(value)) return false;
+    } else return false;
+    if (x.object.get("live")) |value| {
+        if (!v_a564da0d(value)) return false;
+    } else return false;
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "version") or std.mem.eql(u8, key, "chatId") or std.mem.eql(u8, key, "taskId") or std.mem.eql(u8, key, "allocationId") or std.mem.eql(u8, key, "blockId") or std.mem.eql(u8, key, "registered") or std.mem.eql(u8, key, "observation") or std.mem.eql(u8, key, "historical") or std.mem.eql(u8, key, "live"))) return false;
+    }
+    return true;
 }
 pub fn parseRexStartupAck(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(RexStartupAck) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -4018,7 +6104,10 @@ pub fn parseRexStartupAck(allocator: std.mem.Allocator, encoded: []const u8) !st
 }
 pub const RexUuid = []const u8;
 pub fn validRexUuid(x: std.json.Value) bool {
-    return v24(x);
+    if (x != .string) return false;
+    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
+    _ = length;
+    return pattern(x.string, &.{ .{ .chars = "0123456789abcdef", .min = 8, .max = 8 }, .{ .chars = "-", .min = 1, .max = 1 }, .{ .chars = "0123456789abcdef", .min = 4, .max = 4 }, .{ .chars = "-", .min = 1, .max = 1 }, .{ .chars = "0123456789abcdef", .min = 4, .max = 4 }, .{ .chars = "-", .min = 1, .max = 1 }, .{ .chars = "0123456789abcdef", .min = 4, .max = 4 }, .{ .chars = "-", .min = 1, .max = 1 }, .{ .chars = "0123456789abcdef", .min = 12, .max = 12 } });
 }
 pub fn parseRexUuid(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(RexUuid) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -4028,7 +6117,10 @@ pub fn parseRexUuid(allocator: std.mem.Allocator, encoded: []const u8) !std.json
 }
 pub const RexSessionId = []const u8;
 pub fn validRexSessionId(x: std.json.Value) bool {
-    return v196(x);
+    if (x != .string) return false;
+    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
+    _ = length;
+    return pattern(x.string, &.{ .{ .chars = "s", .min = 1, .max = 1 }, .{ .chars = "e", .min = 1, .max = 1 }, .{ .chars = "s", .min = 1, .max = 1 }, .{ .chars = "s", .min = 1, .max = 1 }, .{ .chars = "i", .min = 1, .max = 1 }, .{ .chars = "o", .min = 1, .max = 1 }, .{ .chars = "n", .min = 1, .max = 1 }, .{ .chars = ":", .min = 1, .max = 1 }, .{ .chars = "0123456789abcdef", .min = 8, .max = 8 }, .{ .chars = "-", .min = 1, .max = 1 }, .{ .chars = "0123456789abcdef", .min = 4, .max = 4 }, .{ .chars = "-", .min = 1, .max = 1 }, .{ .chars = "0123456789abcdef", .min = 4, .max = 4 }, .{ .chars = "-", .min = 1, .max = 1 }, .{ .chars = "0123456789abcdef", .min = 4, .max = 4 }, .{ .chars = "-", .min = 1, .max = 1 }, .{ .chars = "0123456789abcdef", .min = 12, .max = 12 } });
 }
 pub fn parseRexSessionId(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(RexSessionId) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -4038,7 +6130,10 @@ pub fn parseRexSessionId(allocator: std.mem.Allocator, encoded: []const u8) !std
 }
 pub const RexWindowId = []const u8;
 pub fn validRexWindowId(x: std.json.Value) bool {
-    return v198(x);
+    if (x != .string) return false;
+    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
+    _ = length;
+    return pattern(x.string, &.{ .{ .chars = "w", .min = 1, .max = 1 }, .{ .chars = "i", .min = 1, .max = 1 }, .{ .chars = "n", .min = 1, .max = 1 }, .{ .chars = "d", .min = 1, .max = 1 }, .{ .chars = "o", .min = 1, .max = 1 }, .{ .chars = "w", .min = 1, .max = 1 }, .{ .chars = ":", .min = 1, .max = 1 }, .{ .chars = "0123456789abcdef", .min = 8, .max = 8 }, .{ .chars = "-", .min = 1, .max = 1 }, .{ .chars = "0123456789abcdef", .min = 4, .max = 4 }, .{ .chars = "-", .min = 1, .max = 1 }, .{ .chars = "0123456789abcdef", .min = 4, .max = 4 }, .{ .chars = "-", .min = 1, .max = 1 }, .{ .chars = "0123456789abcdef", .min = 4, .max = 4 }, .{ .chars = "-", .min = 1, .max = 1 }, .{ .chars = "0123456789abcdef", .min = 12, .max = 12 } });
 }
 pub fn parseRexWindowId(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(RexWindowId) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -4048,7 +6143,10 @@ pub fn parseRexWindowId(allocator: std.mem.Allocator, encoded: []const u8) !std.
 }
 pub const RexBlockId = []const u8;
 pub fn validRexBlockId(x: std.json.Value) bool {
-    return v30(x);
+    if (x != .string) return false;
+    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
+    _ = length;
+    return pattern(x.string, &.{ .{ .chars = "b", .min = 1, .max = 1 }, .{ .chars = "l", .min = 1, .max = 1 }, .{ .chars = "o", .min = 1, .max = 1 }, .{ .chars = "c", .min = 1, .max = 1 }, .{ .chars = "k", .min = 1, .max = 1 }, .{ .chars = ":", .min = 1, .max = 1 }, .{ .chars = "0123456789abcdef", .min = 8, .max = 8 }, .{ .chars = "-", .min = 1, .max = 1 }, .{ .chars = "0123456789abcdef", .min = 4, .max = 4 }, .{ .chars = "-", .min = 1, .max = 1 }, .{ .chars = "0123456789abcdef", .min = 4, .max = 4 }, .{ .chars = "-", .min = 1, .max = 1 }, .{ .chars = "0123456789abcdef", .min = 4, .max = 4 }, .{ .chars = "-", .min = 1, .max = 1 }, .{ .chars = "0123456789abcdef", .min = 12, .max = 12 } });
 }
 pub fn parseRexBlockId(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(RexBlockId) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -4058,7 +6156,10 @@ pub fn parseRexBlockId(allocator: std.mem.Allocator, encoded: []const u8) !std.j
 }
 pub const ChatId = []const u8;
 pub fn validChatId(x: std.json.Value) bool {
-    return v27(x);
+    if (x != .string) return false;
+    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
+    _ = length;
+    return pattern(x.string, &.{ .{ .chars = "123456789", .min = 1, .max = 1 }, .{ .chars = "0123456789", .min = 0, .max = 15 } });
 }
 pub fn parseChatId(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(ChatId) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -4068,7 +6169,7 @@ pub fn parseChatId(allocator: std.mem.Allocator, encoded: []const u8) !std.json.
 }
 pub const NullableRexUuid = ?RexUuid;
 pub fn validNullableRexUuid(x: std.json.Value) bool {
-    return v940(x);
+    return validRexUuid(x) or v_dc21077a(x);
 }
 pub fn parseNullableRexUuid(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(NullableRexUuid) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -4078,7 +6179,10 @@ pub fn parseNullableRexUuid(allocator: std.mem.Allocator, encoded: []const u8) !
 }
 pub const RexServer = []const u8;
 pub fn validRexServer(x: std.json.Value) bool {
-    return v101(x);
+    if (x != .string) return false;
+    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
+    if (length < 1 or length > 307) return false;
+    return true;
 }
 pub fn parseRexServer(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(RexServer) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -4115,7 +6219,23 @@ pub const RexTargetOptions = struct {
     }
 };
 pub fn validRexTargetOptions(x: std.json.Value) bool {
-    return v943(x);
+    if (x != .object) return false;
+    if (x.object.get("executable")) |value| {
+        if (!v_e747a57a(value)) return false;
+    }
+    if (x.object.get("server")) |value| {
+        if (!validRexServer(value)) return false;
+    }
+    if (x.object.get("hostId")) |value| {
+        if (!validRexUuid(value)) return false;
+    }
+    if (x.object.get("instanceId")) |value| {
+        if (!validRexUuid(value)) return false;
+    }
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "executable") or std.mem.eql(u8, key, "server") or std.mem.eql(u8, key, "hostId") or std.mem.eql(u8, key, "instanceId"))) return false;
+    }
+    return true;
 }
 pub fn parseRexTargetOptions(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(RexTargetOptions) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -4130,7 +6250,23 @@ pub const RexOpenTarget = struct {
     instanceId: RexUuid,
 };
 pub fn validRexOpenTarget(x: std.json.Value) bool {
-    return v98(x);
+    if (x != .object) return false;
+    if (x.object.get("executable")) |value| {
+        if (!v_e747a57a(value)) return false;
+    } else return false;
+    if (x.object.get("server")) |value| {
+        if (!validRexServer(value)) return false;
+    } else return false;
+    if (x.object.get("hostId")) |value| {
+        if (!validRexUuid(value)) return false;
+    } else return false;
+    if (x.object.get("instanceId")) |value| {
+        if (!validRexUuid(value)) return false;
+    } else return false;
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "executable") or std.mem.eql(u8, key, "server") or std.mem.eql(u8, key, "hostId") or std.mem.eql(u8, key, "instanceId"))) return false;
+    }
+    return true;
 }
 pub fn parseRexOpenTarget(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(RexOpenTarget) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -4166,7 +6302,26 @@ pub const RexOpenArgs = struct {
     }
 };
 pub fn validRexOpenArgs(x: std.json.Value) bool {
-    return v948(x);
+    if (x != .object) return false;
+    if (x.object.get("chatId")) |value| {
+        if (!validPiId(value)) return false;
+    } else return false;
+    if (x.object.get("requestId")) |value| {
+        if (!validRexUuid(value)) return false;
+    } else return false;
+    if (x.object.get("port")) |value| {
+        if (!v_75849ccd(value)) return false;
+    } else return false;
+    if (x.object.get("target")) |value| {
+        if (!validRexTargetOptions(value)) return false;
+    }
+    if (x.object.get("confirmedOnly")) |value| {
+        if (!v_70d665be(value)) return false;
+    }
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "chatId") or std.mem.eql(u8, key, "requestId") or std.mem.eql(u8, key, "port") or std.mem.eql(u8, key, "target") or std.mem.eql(u8, key, "confirmedOnly"))) return false;
+    }
+    return true;
 }
 pub fn parseRexOpenArgs(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(RexOpenArgs) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -4181,7 +6336,23 @@ pub const OpenManagedChildArgs = struct {
     port: i64,
 };
 pub fn validOpenManagedChildArgs(x: std.json.Value) bool {
-    return v954(x);
+    if (x != .object) return false;
+    if (x.object.get("chatId")) |value| {
+        if (!validPiId(value)) return false;
+    } else return false;
+    if (x.object.get("childId")) |value| {
+        if (!validPiId(value)) return false;
+    } else return false;
+    if (x.object.get("requestId")) |value| {
+        if (!validRexUuid(value)) return false;
+    } else return false;
+    if (x.object.get("port")) |value| {
+        if (!v_75849ccd(value)) return false;
+    } else return false;
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "chatId") or std.mem.eql(u8, key, "childId") or std.mem.eql(u8, key, "requestId") or std.mem.eql(u8, key, "port"))) return false;
+    }
+    return true;
 }
 pub fn parseOpenManagedChildArgs(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(OpenManagedChildArgs) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -4195,7 +6366,20 @@ pub const OpenManagedChildAck = struct {
     ack: RexOpenAck,
 };
 pub fn validOpenManagedChildAck(x: std.json.Value) bool {
-    return v959(x);
+    if (x != .object) return false;
+    if (x.object.get("parentChatId")) |value| {
+        if (!validPiId(value)) return false;
+    } else return false;
+    if (x.object.get("childId")) |value| {
+        if (!validPiId(value)) return false;
+    } else return false;
+    if (x.object.get("ack")) |value| {
+        if (!validRexOpenAck(value)) return false;
+    } else return false;
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "parentChatId") or std.mem.eql(u8, key, "childId") or std.mem.eql(u8, key, "ack"))) return false;
+    }
+    return true;
 }
 pub fn parseOpenManagedChildAck(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(OpenManagedChildAck) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -4207,7 +6391,14 @@ pub const RexReadArgs = struct {
     chatId: PiId,
 };
 pub fn validRexReadArgs(x: std.json.Value) bool {
-    return v963(x);
+    if (x != .object) return false;
+    if (x.object.get("chatId")) |value| {
+        if (!validPiId(value)) return false;
+    } else return false;
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "chatId"))) return false;
+    }
+    return true;
 }
 pub fn parseRexReadArgs(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(RexReadArgs) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -4217,7 +6408,7 @@ pub fn parseRexReadArgs(allocator: std.mem.Allocator, encoded: []const u8) !std.
 }
 pub const RexOpenDisposition = enum { admitted, reused };
 pub fn validRexOpenDisposition(x: std.json.Value) bool {
-    return v160(x);
+    return x == .string and (std.mem.eql(u8, x.string, "admitted") or std.mem.eql(u8, x.string, "reused"));
 }
 pub fn parseRexOpenDisposition(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(RexOpenDisposition) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -4235,7 +6426,32 @@ pub const RexOpenAck = struct {
     bestEffort: bool,
 };
 pub fn validRexOpenAck(x: std.json.Value) bool {
-    return v154(x);
+    if (x != .object) return false;
+    if (x.object.get("version")) |value| {
+        if (!v_bad1f32a(value)) return false;
+    } else return false;
+    if (x.object.get("chatId")) |value| {
+        if (!validPiId(value)) return false;
+    } else return false;
+    if (x.object.get("requestId")) |value| {
+        if (!validRexUuid(value)) return false;
+    } else return false;
+    if (x.object.get("taskId")) |value| {
+        if (!validPiId(value)) return false;
+    } else return false;
+    if (x.object.get("status")) |value| {
+        if (!validRexOpenDisposition(value)) return false;
+    } else return false;
+    if (x.object.get("completion")) |value| {
+        if (!v_a54ccde0(value)) return false;
+    } else return false;
+    if (x.object.get("bestEffort")) |value| {
+        if (!v_f61614a5(value)) return false;
+    } else return false;
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "version") or std.mem.eql(u8, key, "chatId") or std.mem.eql(u8, key, "requestId") or std.mem.eql(u8, key, "taskId") or std.mem.eql(u8, key, "status") or std.mem.eql(u8, key, "completion") or std.mem.eql(u8, key, "bestEffort"))) return false;
+    }
+    return true;
 }
 pub fn parseRexOpenAck(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(RexOpenAck) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -4258,7 +6474,47 @@ pub const RexPublicBinding = struct {
     readiness: []const u8,
 };
 pub fn validRexPublicBinding(x: std.json.Value) bool {
-    return v189(x);
+    if (x != .object) return false;
+    if (x.object.get("machineId")) |value| {
+        if (!v_3e2a223c(value)) return false;
+    } else return false;
+    if (x.object.get("cwd")) |value| {
+        if (!v_e747a57a(value)) return false;
+    } else return false;
+    if (x.object.get("server")) |value| {
+        if (!validRexServer(value)) return false;
+    } else return false;
+    if (x.object.get("hostId")) |value| {
+        if (!validRexUuid(value)) return false;
+    } else return false;
+    if (x.object.get("instanceId")) |value| {
+        if (!validRexUuid(value)) return false;
+    } else return false;
+    if (x.object.get("sessionId")) |value| {
+        if (!validRexSessionId(value)) return false;
+    } else return false;
+    if (x.object.get("windowId")) |value| {
+        if (!validRexWindowId(value)) return false;
+    } else return false;
+    if (x.object.get("blockId")) |value| {
+        if (!validRexBlockId(value)) return false;
+    } else return false;
+    if (x.object.get("hubId")) |value| {
+        if (!validRexUuid(value)) return false;
+    } else return false;
+    if (x.object.get("chatId")) |value| {
+        if (!validPiId(value)) return false;
+    } else return false;
+    if (x.object.get("taskId")) |value| {
+        if (!validPiId(value)) return false;
+    } else return false;
+    if (x.object.get("readiness")) |value| {
+        if (!v_a564da0d(value)) return false;
+    } else return false;
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "machineId") or std.mem.eql(u8, key, "cwd") or std.mem.eql(u8, key, "server") or std.mem.eql(u8, key, "hostId") or std.mem.eql(u8, key, "instanceId") or std.mem.eql(u8, key, "sessionId") or std.mem.eql(u8, key, "windowId") or std.mem.eql(u8, key, "blockId") or std.mem.eql(u8, key, "hubId") or std.mem.eql(u8, key, "chatId") or std.mem.eql(u8, key, "taskId") or std.mem.eql(u8, key, "readiness"))) return false;
+    }
+    return true;
 }
 pub fn parseRexPublicBinding(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(RexPublicBinding) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -4268,7 +6524,7 @@ pub fn parseRexPublicBinding(allocator: std.mem.Allocator, encoded: []const u8) 
 }
 pub const RexAttemptState = enum { unallocated, pending, allocated, not_allocated, uncertain, aborted };
 pub fn validRexAttemptState(x: std.json.Value) bool {
-    return v186(x);
+    return x == .string and (std.mem.eql(u8, x.string, "unallocated") or std.mem.eql(u8, x.string, "pending") or std.mem.eql(u8, x.string, "allocated") or std.mem.eql(u8, x.string, "not_allocated") or std.mem.eql(u8, x.string, "uncertain") or std.mem.eql(u8, x.string, "aborted"));
 }
 pub fn parseRexAttemptState(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(RexAttemptState) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -4287,7 +6543,35 @@ pub const RexStatusSnapshot = struct {
     bestEffort: bool,
 };
 pub fn validRexStatusSnapshot(x: std.json.Value) bool {
-    return v178(x);
+    if (x != .object) return false;
+    if (x.object.get("version")) |value| {
+        if (!v_bad1f32a(value)) return false;
+    } else return false;
+    if (x.object.get("hubId")) |value| {
+        if (!validRexUuid(value)) return false;
+    } else return false;
+    if (x.object.get("chatId")) |value| {
+        if (!validPiId(value)) return false;
+    } else return false;
+    if (x.object.get("taskId")) |value| {
+        if (!v_6f47fd7c(value)) return false;
+    } else return false;
+    if (x.object.get("status")) |value| {
+        if (!validRexAttemptState(value)) return false;
+    } else return false;
+    if (x.object.get("binding")) |value| {
+        if (!v_e297eb85(value)) return false;
+    } else return false;
+    if (x.object.get("previousBinding")) |value| {
+        if (!v_e297eb85(value)) return false;
+    } else return false;
+    if (x.object.get("bestEffort")) |value| {
+        if (!v_f61614a5(value)) return false;
+    } else return false;
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "version") or std.mem.eql(u8, key, "hubId") or std.mem.eql(u8, key, "chatId") or std.mem.eql(u8, key, "taskId") or std.mem.eql(u8, key, "status") or std.mem.eql(u8, key, "binding") or std.mem.eql(u8, key, "previousBinding") or std.mem.eql(u8, key, "bestEffort"))) return false;
+    }
+    return true;
 }
 pub fn parseRexStatusSnapshot(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(RexStatusSnapshot) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -4318,7 +6602,23 @@ pub const RexBootstrapClaim = struct {
     }
 };
 pub fn validRexBootstrapClaim(x: std.json.Value) bool {
-    return v105(x);
+    if (x != .object) return false;
+    if (x.object.get("id")) |value| {
+        if (!validRexUuid(value)) return false;
+    } else return false;
+    if (x.object.get("root")) |value| {
+        if (!validNativePath(value)) return false;
+    } else return false;
+    if (x.object.get("blockId")) |value| {
+        if (!validRexBlockId(value)) return false;
+    } else return false;
+    if (x.object.get("kind")) |value| {
+        if (!v_7a666683(value)) return false;
+    }
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "id") or std.mem.eql(u8, key, "root") or std.mem.eql(u8, key, "blockId") or std.mem.eql(u8, key, "kind"))) return false;
+    }
+    return true;
 }
 pub fn parseRexBootstrapClaim(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(RexBootstrapClaim) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -4334,7 +6634,26 @@ pub const RexAdoptArgs = struct {
     bootstrap: RexBootstrapClaim,
 };
 pub fn validRexAdoptArgs(x: std.json.Value) bool {
-    return v93(x);
+    if (x != .object) return false;
+    if (x.object.get("chatId")) |value| {
+        if (!validPiId(value)) return false;
+    } else return false;
+    if (x.object.get("requestId")) |value| {
+        if (!validRexUuid(value)) return false;
+    } else return false;
+    if (x.object.get("port")) |value| {
+        if (!v_75849ccd(value)) return false;
+    } else return false;
+    if (x.object.get("target")) |value| {
+        if (!validRexOpenTarget(value)) return false;
+    } else return false;
+    if (x.object.get("bootstrap")) |value| {
+        if (!validRexBootstrapClaim(value)) return false;
+    } else return false;
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "chatId") or std.mem.eql(u8, key, "requestId") or std.mem.eql(u8, key, "port") or std.mem.eql(u8, key, "target") or std.mem.eql(u8, key, "bootstrap"))) return false;
+    }
+    return true;
 }
 pub fn parseRexAdoptArgs(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(RexAdoptArgs) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -4351,7 +6670,29 @@ pub const RexAdoptAck = struct {
     taskId: PiId,
 };
 pub fn validRexAdoptAck(x: std.json.Value) bool {
-    return v167(x);
+    if (x != .object) return false;
+    if (x.object.get("version")) |value| {
+        if (!v_bad1f32a(value)) return false;
+    } else return false;
+    if (x.object.get("hubId")) |value| {
+        if (!validRexUuid(value)) return false;
+    } else return false;
+    if (x.object.get("chatId")) |value| {
+        if (!validPiId(value)) return false;
+    } else return false;
+    if (x.object.get("requestId")) |value| {
+        if (!validRexUuid(value)) return false;
+    } else return false;
+    if (x.object.get("allocationId")) |value| {
+        if (!validRexUuid(value)) return false;
+    } else return false;
+    if (x.object.get("taskId")) |value| {
+        if (!validPiId(value)) return false;
+    } else return false;
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "version") or std.mem.eql(u8, key, "hubId") or std.mem.eql(u8, key, "chatId") or std.mem.eql(u8, key, "requestId") or std.mem.eql(u8, key, "allocationId") or std.mem.eql(u8, key, "taskId"))) return false;
+    }
+    return true;
 }
 pub fn parseRexAdoptAck(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(RexAdoptAck) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -4366,7 +6707,23 @@ pub const RexBootstrapBinding = struct {
     pid: i64,
 };
 pub fn validRexBootstrapBinding(x: std.json.Value) bool {
-    return v965(x);
+    if (x != .object) return false;
+    if (x.object.get("sessionId")) |value| {
+        if (!validRexSessionId(value)) return false;
+    } else return false;
+    if (x.object.get("windowId")) |value| {
+        if (!validRexWindowId(value)) return false;
+    } else return false;
+    if (x.object.get("blockId")) |value| {
+        if (!validRexBlockId(value)) return false;
+    } else return false;
+    if (x.object.get("pid")) |value| {
+        if (!v_e9620ceb(value)) return false;
+    } else return false;
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "sessionId") or std.mem.eql(u8, key, "windowId") or std.mem.eql(u8, key, "blockId") or std.mem.eql(u8, key, "pid"))) return false;
+    }
+    return true;
 }
 pub fn parseRexBootstrapBinding(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(RexBootstrapBinding) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -4381,7 +6738,23 @@ pub const RexBootstrapIndex = struct {
     machineId: MachineIdentity,
 };
 pub fn validRexBootstrapIndex(x: std.json.Value) bool {
-    return v970(x);
+    if (x != .object) return false;
+    if (x.object.get("version")) |value| {
+        if (!v_bad1f32a(value)) return false;
+    } else return false;
+    if (x.object.get("id")) |value| {
+        if (!validRexUuid(value)) return false;
+    } else return false;
+    if (x.object.get("hubId")) |value| {
+        if (!validRexUuid(value)) return false;
+    } else return false;
+    if (x.object.get("machineId")) |value| {
+        if (!validMachineIdentity(value)) return false;
+    } else return false;
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "version") or std.mem.eql(u8, key, "id") or std.mem.eql(u8, key, "hubId") or std.mem.eql(u8, key, "machineId"))) return false;
+    }
+    return true;
 }
 pub fn parseRexBootstrapIndex(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(RexBootstrapIndex) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -4399,7 +6772,32 @@ pub const RexHereProcess = struct {
     executable: NativePath,
 };
 pub fn validRexHereProcess(x: std.json.Value) bool {
-    return v975(x);
+    if (x != .object) return false;
+    if (x.object.get("pid")) |value| {
+        if (!v_e9620ceb(value)) return false;
+    } else return false;
+    if (x.object.get("ppid")) |value| {
+        if (!v_f0e0728f(value)) return false;
+    } else return false;
+    if (x.object.get("pgid")) |value| {
+        if (!v_e9620ceb(value)) return false;
+    } else return false;
+    if (x.object.get("uid")) |value| {
+        if (!v_57952962(value)) return false;
+    } else return false;
+    if (x.object.get("start")) |value| {
+        if (!v_a70bbf65(value)) return false;
+    } else return false;
+    if (x.object.get("tty")) |value| {
+        if (!validNativePath(value)) return false;
+    } else return false;
+    if (x.object.get("executable")) |value| {
+        if (!validNativePath(value)) return false;
+    } else return false;
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "pid") or std.mem.eql(u8, key, "ppid") or std.mem.eql(u8, key, "pgid") or std.mem.eql(u8, key, "uid") or std.mem.eql(u8, key, "start") or std.mem.eql(u8, key, "tty") or std.mem.eql(u8, key, "executable"))) return false;
+    }
+    return true;
 }
 pub fn parseRexHereProcess(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(RexHereProcess) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -4413,7 +6811,20 @@ pub const RexHereProof = struct {
     terminal: RexHereProcess,
 };
 pub fn validRexHereProof(x: std.json.Value) bool {
-    return v983(x);
+    if (x != .object) return false;
+    if (x.object.get("chatId")) |value| {
+        if (!validPiId(value)) return false;
+    } else return false;
+    if (x.object.get("process")) |value| {
+        if (!validRexHereProcess(value)) return false;
+    } else return false;
+    if (x.object.get("terminal")) |value| {
+        if (!validRexHereProcess(value)) return false;
+    } else return false;
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "chatId") or std.mem.eql(u8, key, "process") or std.mem.eql(u8, key, "terminal"))) return false;
+    }
+    return true;
 }
 pub fn parseRexHereProof(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(RexHereProof) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -4428,7 +6839,23 @@ pub const RexHereContext = struct {
     cwd: NativePath,
 };
 pub fn validRexHereContext(x: std.json.Value) bool {
-    return v987(x);
+    if (x != .object) return false;
+    if (x.object.get("hubId")) |value| {
+        if (!validRexUuid(value)) return false;
+    } else return false;
+    if (x.object.get("machineId")) |value| {
+        if (!validMachineIdentity(value)) return false;
+    } else return false;
+    if (x.object.get("chatId")) |value| {
+        if (!validPiId(value)) return false;
+    } else return false;
+    if (x.object.get("cwd")) |value| {
+        if (!validNativePath(value)) return false;
+    } else return false;
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "hubId") or std.mem.eql(u8, key, "machineId") or std.mem.eql(u8, key, "chatId") or std.mem.eql(u8, key, "cwd"))) return false;
+    }
+    return true;
 }
 pub fn parseRexHereContext(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(RexHereContext) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -4495,7 +6922,50 @@ pub const RexBootstrapRecord = struct {
     }
 };
 pub fn validRexBootstrapRecord(x: std.json.Value) bool {
-    return v992(x);
+    if (x != .object) return false;
+    if (x.object.get("version")) |value| {
+        if (!v_bad1f32a(value)) return false;
+    } else return false;
+    if (x.object.get("id")) |value| {
+        if (!validRexUuid(value)) return false;
+    } else return false;
+    if (x.object.get("hubId")) |value| {
+        if (!validRexUuid(value)) return false;
+    } else return false;
+    if (x.object.get("machineId")) |value| {
+        if (!validMachineIdentity(value)) return false;
+    } else return false;
+    if (x.object.get("cwd")) |value| {
+        if (!validNativePath(value)) return false;
+    } else return false;
+    if (x.object.get("client")) |value| {
+        if (!validNativePath(value)) return false;
+    } else return false;
+    if (x.object.get("draftRoot")) |value| {
+        if (!validNativePath(value)) return false;
+    } else return false;
+    if (x.object.get("port")) |value| {
+        if (!v_75849ccd(value)) return false;
+    } else return false;
+    if (x.object.get("workerSocket")) |value| {
+        if (!v_7bf3ccd2(value)) return false;
+    }
+    if (x.object.get("target")) |value| {
+        if (!validRexOpenTarget(value)) return false;
+    } else return false;
+    if (x.object.get("binding")) |value| {
+        if (!validRexBootstrapBinding(value)) return false;
+    }
+    if (x.object.get("claim")) |value| {
+        if (!v_50e8116f(value)) return false;
+    }
+    if (x.object.get("here")) |value| {
+        if (!validRexHereProof(value)) return false;
+    }
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "version") or std.mem.eql(u8, key, "id") or std.mem.eql(u8, key, "hubId") or std.mem.eql(u8, key, "machineId") or std.mem.eql(u8, key, "cwd") or std.mem.eql(u8, key, "client") or std.mem.eql(u8, key, "draftRoot") or std.mem.eql(u8, key, "port") or std.mem.eql(u8, key, "workerSocket") or std.mem.eql(u8, key, "target") or std.mem.eql(u8, key, "binding") or std.mem.eql(u8, key, "claim") or std.mem.eql(u8, key, "here"))) return false;
+    }
+    return true;
 }
 pub fn parseRexBootstrapRecord(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(RexBootstrapRecord) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -4562,7 +7032,53 @@ pub const RexAllocationPlan = struct {
     }
 };
 pub fn validRexAllocationPlan(x: std.json.Value) bool {
-    return v1008(x);
+    if (x != .object) return false;
+    if (x.object.get("executable")) |value| {
+        if (!v_e747a57a(value)) return false;
+    } else return false;
+    if (x.object.get("server")) |value| {
+        if (!validRexServer(value)) return false;
+    } else return false;
+    if (x.object.get("hostId")) |value| {
+        if (!validRexUuid(value)) return false;
+    } else return false;
+    if (x.object.get("instanceId")) |value| {
+        if (!validRexUuid(value)) return false;
+    } else return false;
+    if (x.object.get("client")) |value| {
+        if (!v_e747a57a(value)) return false;
+    } else return false;
+    if (x.object.get("workerSocket")) |value| {
+        if (!v_7bf3ccd2(value)) return false;
+    }
+    if (x.object.get("bootstrap")) |value| {
+        if (!validRexBootstrapClaim(value)) return false;
+    }
+    if (x.object.get("clientState")) |value| {
+        if (!validNativePath(value)) return false;
+    }
+    if (x.object.get("port")) |value| {
+        if (!v_75849ccd(value)) return false;
+    } else return false;
+    if (x.object.get("hubId")) |value| {
+        if (!validRexUuid(value)) return false;
+    } else return false;
+    if (x.object.get("chatId")) |value| {
+        if (!validChatId(value)) return false;
+    } else return false;
+    if (x.object.get("label")) |value| {
+        if (!v_0c10df51(value)) return false;
+    } else return false;
+    if (x.object.get("allocationId")) |value| {
+        if (!validNullableRexUuid(value)) return false;
+    }
+    if (x.object.get("sessionId")) |value| {
+        if (!validRexSessionId(value)) return false;
+    }
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "executable") or std.mem.eql(u8, key, "server") or std.mem.eql(u8, key, "hostId") or std.mem.eql(u8, key, "instanceId") or std.mem.eql(u8, key, "client") or std.mem.eql(u8, key, "workerSocket") or std.mem.eql(u8, key, "bootstrap") or std.mem.eql(u8, key, "clientState") or std.mem.eql(u8, key, "port") or std.mem.eql(u8, key, "hubId") or std.mem.eql(u8, key, "chatId") or std.mem.eql(u8, key, "label") or std.mem.eql(u8, key, "allocationId") or std.mem.eql(u8, key, "sessionId"))) return false;
+    }
+    return true;
 }
 pub fn parseRexAllocationPlan(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(RexAllocationPlan) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -4584,7 +7100,41 @@ pub const RexCreation = struct {
     readiness: []const u8,
 };
 pub fn validRexCreation(x: std.json.Value) bool {
-    return v1023(x);
+    if (x != .object) return false;
+    if (x.object.get("version")) |value| {
+        if (!v_bad1f32a(value)) return false;
+    } else return false;
+    if (x.object.get("server")) |value| {
+        if (!validRexServer(value)) return false;
+    } else return false;
+    if (x.object.get("hostId")) |value| {
+        if (!validRexUuid(value)) return false;
+    } else return false;
+    if (x.object.get("instanceId")) |value| {
+        if (!validRexUuid(value)) return false;
+    } else return false;
+    if (x.object.get("sessionId")) |value| {
+        if (!validRexSessionId(value)) return false;
+    } else return false;
+    if (x.object.get("windowId")) |value| {
+        if (!validRexWindowId(value)) return false;
+    } else return false;
+    if (x.object.get("blockId")) |value| {
+        if (!validRexBlockId(value)) return false;
+    } else return false;
+    if (x.object.get("chatId")) |value| {
+        if (!validChatId(value)) return false;
+    } else return false;
+    if (x.object.get("hubId")) |value| {
+        if (!validRexUuid(value)) return false;
+    } else return false;
+    if (x.object.get("allocationId")) |value| {
+        if (!validNullableRexUuid(value)) return false;
+    }
+    if (x.object.get("readiness")) |value| {
+        if (!v_a564da0d(value)) return false;
+    } else return false;
+    return true;
 }
 pub fn parseRexCreation(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(RexCreation) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -4601,7 +7151,29 @@ pub const RexInspectionScope = struct {
     blockId: RexBlockId,
 };
 pub fn validRexInspectionScope(x: std.json.Value) bool {
-    return v227(x);
+    if (x != .object) return false;
+    if (x.object.get("server")) |value| {
+        if (!validRexServer(value)) return false;
+    } else return false;
+    if (x.object.get("hostId")) |value| {
+        if (!validRexUuid(value)) return false;
+    } else return false;
+    if (x.object.get("instanceId")) |value| {
+        if (!validRexUuid(value)) return false;
+    } else return false;
+    if (x.object.get("sessionId")) |value| {
+        if (!validRexSessionId(value)) return false;
+    } else return false;
+    if (x.object.get("windowId")) |value| {
+        if (!validRexWindowId(value)) return false;
+    } else return false;
+    if (x.object.get("blockId")) |value| {
+        if (!validRexBlockId(value)) return false;
+    } else return false;
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "server") or std.mem.eql(u8, key, "hostId") or std.mem.eql(u8, key, "instanceId") or std.mem.eql(u8, key, "sessionId") or std.mem.eql(u8, key, "windowId") or std.mem.eql(u8, key, "blockId"))) return false;
+    }
+    return true;
 }
 pub fn parseRexInspectionScope(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(RexInspectionScope) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -4629,7 +7201,20 @@ pub const RexInspectionQuery = struct {
     }
 };
 pub fn validRexInspectionQuery(x: std.json.Value) bool {
-    return v1035(x);
+    if (x != .object) return false;
+    if (x.object.get("executable")) |value| {
+        if (!v_e747a57a(value)) return false;
+    } else return false;
+    if (x.object.get("scope")) |value| {
+        if (!validRexInspectionScope(value)) return false;
+    } else return false;
+    if (x.object.get("bootstrap")) |value| {
+        if (!validRexBootstrapClaim(value)) return false;
+    }
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "executable") or std.mem.eql(u8, key, "scope") or std.mem.eql(u8, key, "bootstrap"))) return false;
+    }
+    return true;
 }
 pub fn parseRexInspectionQuery(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(RexInspectionQuery) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -4639,7 +7224,7 @@ pub fn parseRexInspectionQuery(allocator: std.mem.Allocator, encoded: []const u8
 }
 pub const RexPresenceState = enum { unavailable, identity_changed, missing_session, missing_terminal, pending, running, exited, client_exited, conflict, inconclusive, cancelled };
 pub fn validRexPresenceState(x: std.json.Value) bool {
-    return v235(x);
+    return x == .string and (std.mem.eql(u8, x.string, "unavailable") or std.mem.eql(u8, x.string, "identity_changed") or std.mem.eql(u8, x.string, "missing_session") or std.mem.eql(u8, x.string, "missing_terminal") or std.mem.eql(u8, x.string, "pending") or std.mem.eql(u8, x.string, "running") or std.mem.eql(u8, x.string, "exited") or std.mem.eql(u8, x.string, "client_exited") or std.mem.eql(u8, x.string, "conflict") or std.mem.eql(u8, x.string, "inconclusive") or std.mem.eql(u8, x.string, "cancelled"));
 }
 pub fn parseRexPresenceState(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(RexPresenceState) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -4655,7 +7240,26 @@ pub const RexInspectionObservation = struct {
     revision: ?i64,
 };
 pub fn validRexInspectionObservation(x: std.json.Value) bool {
-    return v224(x);
+    if (x != .object) return false;
+    if (x.object.get("version")) |value| {
+        if (!v_bad1f32a(value)) return false;
+    } else return false;
+    if (x.object.get("scope")) |value| {
+        if (!validRexInspectionScope(value)) return false;
+    } else return false;
+    if (x.object.get("state")) |value| {
+        if (!validRexPresenceState(value)) return false;
+    } else return false;
+    if (x.object.get("exitCode")) |value| {
+        if (!v_f5fe2916(value)) return false;
+    } else return false;
+    if (x.object.get("revision")) |value| {
+        if (!v_db5893dd(value)) return false;
+    } else return false;
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "version") or std.mem.eql(u8, key, "scope") or std.mem.eql(u8, key, "state") or std.mem.eql(u8, key, "exitCode") or std.mem.eql(u8, key, "revision"))) return false;
+    }
+    return true;
 }
 pub fn parseRexInspectionObservation(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(RexInspectionObservation) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -4665,7 +7269,7 @@ pub fn parseRexInspectionObservation(allocator: std.mem.Allocator, encoded: []co
 }
 pub const RexInspectionStatus = enum { sampled, unbound, unavailable, conflict, stale, cancelled };
 pub fn validRexInspectionStatus(x: std.json.Value) bool {
-    return v221(x);
+    return x == .string and (std.mem.eql(u8, x.string, "sampled") or std.mem.eql(u8, x.string, "unbound") or std.mem.eql(u8, x.string, "unavailable") or std.mem.eql(u8, x.string, "conflict") or std.mem.eql(u8, x.string, "stale") or std.mem.eql(u8, x.string, "cancelled"));
 }
 pub fn parseRexInspectionStatus(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(RexInspectionStatus) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -4685,7 +7289,38 @@ pub const RexInspectionSnapshot = struct {
     observation: ?RexInspectionObservation,
 };
 pub fn validRexInspectionSnapshot(x: std.json.Value) bool {
-    return v210(x);
+    if (x != .object) return false;
+    if (x.object.get("version")) |value| {
+        if (!v_bad1f32a(value)) return false;
+    } else return false;
+    if (x.object.get("hubId")) |value| {
+        if (!validRexUuid(value)) return false;
+    } else return false;
+    if (x.object.get("chatId")) |value| {
+        if (!validChatId(value)) return false;
+    } else return false;
+    if (x.object.get("requestId")) |value| {
+        if (!validRexUuid(value)) return false;
+    } else return false;
+    if (x.object.get("taskId")) |value| {
+        if (!v_6bf42e9a(value)) return false;
+    } else return false;
+    if (x.object.get("startedAtMs")) |value| {
+        if (!v_0d9863cf(value)) return false;
+    } else return false;
+    if (x.object.get("finishedAtMs")) |value| {
+        if (!v_0d9863cf(value)) return false;
+    } else return false;
+    if (x.object.get("status")) |value| {
+        if (!validRexInspectionStatus(value)) return false;
+    } else return false;
+    if (x.object.get("observation")) |value| {
+        if (!v_37b35047(value)) return false;
+    } else return false;
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "version") or std.mem.eql(u8, key, "hubId") or std.mem.eql(u8, key, "chatId") or std.mem.eql(u8, key, "requestId") or std.mem.eql(u8, key, "taskId") or std.mem.eql(u8, key, "startedAtMs") or std.mem.eql(u8, key, "finishedAtMs") or std.mem.eql(u8, key, "status") or std.mem.eql(u8, key, "observation"))) return false;
+    }
+    return true;
 }
 pub fn parseRexInspectionSnapshot(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(RexInspectionSnapshot) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -4695,7 +7330,10 @@ pub fn parseRexInspectionSnapshot(allocator: std.mem.Allocator, encoded: []const
 }
 pub const Sha256 = []const u8;
 pub fn validSha256(x: std.json.Value) bool {
-    return v39(x);
+    if (x != .string) return false;
+    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
+    _ = length;
+    return pattern(x.string, &.{.{ .chars = "0123456789abcdef", .min = 64, .max = 64 }});
 }
 pub fn parseSha256(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(Sha256) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -4708,7 +7346,17 @@ pub const RexAllocationReceiptQuery = struct {
     request: []const u8,
 };
 pub fn validRexAllocationReceiptQuery(x: std.json.Value) bool {
-    return v1039(x);
+    if (x != .object) return false;
+    if (x.object.get("operationId")) |value| {
+        if (!validChatId(value)) return false;
+    } else return false;
+    if (x.object.get("request")) |value| {
+        if (!v_94564af7(value)) return false;
+    } else return false;
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "operationId") or std.mem.eql(u8, key, "request"))) return false;
+    }
+    return true;
 }
 pub fn parseRexAllocationReceiptQuery(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(RexAllocationReceiptQuery) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -4718,7 +7366,7 @@ pub fn parseRexAllocationReceiptQuery(allocator: std.mem.Allocator, encoded: []c
 }
 pub const RexAllocationReceiptState = enum { missing, accepted, allocated, not_allocated, conflict, inconclusive };
 pub fn validRexAllocationReceiptState(x: std.json.Value) bool {
-    return v1042(x);
+    return x == .string and (std.mem.eql(u8, x.string, "missing") or std.mem.eql(u8, x.string, "accepted") or std.mem.eql(u8, x.string, "allocated") or std.mem.eql(u8, x.string, "not_allocated") or std.mem.eql(u8, x.string, "conflict") or std.mem.eql(u8, x.string, "inconclusive"));
 }
 pub fn parseRexAllocationReceiptState(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(RexAllocationReceiptState) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -4734,7 +7382,26 @@ pub const RexAllocationReceipt = struct {
     creation: ?RexCreation,
 };
 pub fn validRexAllocationReceipt(x: std.json.Value) bool {
-    return v1043(x);
+    if (x != .object) return false;
+    if (x.object.get("version")) |value| {
+        if (!v_bad1f32a(value)) return false;
+    } else return false;
+    if (x.object.get("operationId")) |value| {
+        if (!validChatId(value)) return false;
+    } else return false;
+    if (x.object.get("requestHash")) |value| {
+        if (!validSha256(value)) return false;
+    } else return false;
+    if (x.object.get("state")) |value| {
+        if (!validRexAllocationReceiptState(value)) return false;
+    } else return false;
+    if (x.object.get("creation")) |value| {
+        if (!v_1358a25f(value)) return false;
+    } else return false;
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "version") or std.mem.eql(u8, key, "operationId") or std.mem.eql(u8, key, "requestHash") or std.mem.eql(u8, key, "state") or std.mem.eql(u8, key, "creation"))) return false;
+    }
+    return true;
 }
 pub fn parseRexAllocationReceipt(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(RexAllocationReceipt) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -4744,7 +7411,7 @@ pub fn parseRexAllocationReceipt(allocator: std.mem.Allocator, encoded: []const 
 }
 pub const AgentRune = []const u8;
 pub fn validAgentRune(x: std.json.Value) bool {
-    return v119(x);
+    return x == .string and (std.mem.eql(u8, x.string, "\xe1\x9a\xa0") or std.mem.eql(u8, x.string, "\xe1\x9a\xa1") or std.mem.eql(u8, x.string, "\xe1\x9a\xa2") or std.mem.eql(u8, x.string, "\xe1\x9a\xa3") or std.mem.eql(u8, x.string, "\xe1\x9a\xa4") or std.mem.eql(u8, x.string, "\xe1\x9a\xa5") or std.mem.eql(u8, x.string, "\xe1\x9a\xa6") or std.mem.eql(u8, x.string, "\xe1\x9a\xa7") or std.mem.eql(u8, x.string, "\xe1\x9a\xa8") or std.mem.eql(u8, x.string, "\xe1\x9a\xa9") or std.mem.eql(u8, x.string, "\xe1\x9a\xaa") or std.mem.eql(u8, x.string, "\xe1\x9a\xab") or std.mem.eql(u8, x.string, "\xe1\x9a\xac") or std.mem.eql(u8, x.string, "\xe1\x9a\xad") or std.mem.eql(u8, x.string, "\xe1\x9a\xae") or std.mem.eql(u8, x.string, "\xe1\x9a\xaf") or std.mem.eql(u8, x.string, "\xe1\x9a\xb0") or std.mem.eql(u8, x.string, "\xe1\x9a\xb1") or std.mem.eql(u8, x.string, "\xe1\x9a\xb2") or std.mem.eql(u8, x.string, "\xe1\x9a\xb3") or std.mem.eql(u8, x.string, "\xe1\x9a\xb4") or std.mem.eql(u8, x.string, "\xe1\x9a\xb5") or std.mem.eql(u8, x.string, "\xe1\x9a\xb6") or std.mem.eql(u8, x.string, "\xe1\x9a\xb7") or std.mem.eql(u8, x.string, "\xe1\x9a\xb8") or std.mem.eql(u8, x.string, "\xe1\x9a\xb9") or std.mem.eql(u8, x.string, "\xe1\x9a\xba") or std.mem.eql(u8, x.string, "\xe1\x9a\xbb") or std.mem.eql(u8, x.string, "\xe1\x9a\xbc") or std.mem.eql(u8, x.string, "\xe1\x9a\xbd") or std.mem.eql(u8, x.string, "\xe1\x9a\xbe") or std.mem.eql(u8, x.string, "\xe1\x9a\xbf") or std.mem.eql(u8, x.string, "\xe1\x9b\x80") or std.mem.eql(u8, x.string, "\xe1\x9b\x81") or std.mem.eql(u8, x.string, "\xe1\x9b\x82") or std.mem.eql(u8, x.string, "\xe1\x9b\x83") or std.mem.eql(u8, x.string, "\xe1\x9b\x84") or std.mem.eql(u8, x.string, "\xe1\x9b\x85") or std.mem.eql(u8, x.string, "\xe1\x9b\x86") or std.mem.eql(u8, x.string, "\xe1\x9b\x87") or std.mem.eql(u8, x.string, "\xe1\x9b\x88") or std.mem.eql(u8, x.string, "\xe1\x9b\x89") or std.mem.eql(u8, x.string, "\xe1\x9b\x8a") or std.mem.eql(u8, x.string, "\xe1\x9b\x8b") or std.mem.eql(u8, x.string, "\xe1\x9b\x8c") or std.mem.eql(u8, x.string, "\xe1\x9b\x8d") or std.mem.eql(u8, x.string, "\xe1\x9b\x8e") or std.mem.eql(u8, x.string, "\xe1\x9b\x8f") or std.mem.eql(u8, x.string, "\xe1\x9b\x90") or std.mem.eql(u8, x.string, "\xe1\x9b\x91") or std.mem.eql(u8, x.string, "\xe1\x9b\x92") or std.mem.eql(u8, x.string, "\xe1\x9b\x93") or std.mem.eql(u8, x.string, "\xe1\x9b\x94") or std.mem.eql(u8, x.string, "\xe1\x9b\x95") or std.mem.eql(u8, x.string, "\xe1\x9b\x96") or std.mem.eql(u8, x.string, "\xe1\x9b\x97") or std.mem.eql(u8, x.string, "\xe1\x9b\x98") or std.mem.eql(u8, x.string, "\xe1\x9b\x99") or std.mem.eql(u8, x.string, "\xe1\x9b\x9a") or std.mem.eql(u8, x.string, "\xe1\x9b\x9b") or std.mem.eql(u8, x.string, "\xe1\x9b\x9c") or std.mem.eql(u8, x.string, "\xe1\x9b\x9d") or std.mem.eql(u8, x.string, "\xe1\x9b\x9e") or std.mem.eql(u8, x.string, "\xe1\x9b\x9f") or std.mem.eql(u8, x.string, "\xe1\x9b\xa0") or std.mem.eql(u8, x.string, "\xe1\x9b\xa1") or std.mem.eql(u8, x.string, "\xe1\x9b\xa2") or std.mem.eql(u8, x.string, "\xe1\x9b\xa3") or std.mem.eql(u8, x.string, "\xe1\x9b\xa4") or std.mem.eql(u8, x.string, "\xe1\x9b\xa5") or std.mem.eql(u8, x.string, "\xe1\x9b\xa6") or std.mem.eql(u8, x.string, "\xe1\x9b\xa7") or std.mem.eql(u8, x.string, "\xe1\x9b\xa8") or std.mem.eql(u8, x.string, "\xe1\x9b\xa9") or std.mem.eql(u8, x.string, "\xe1\x9b\xaa") or std.mem.eql(u8, x.string, "\xe1\x9b\xae") or std.mem.eql(u8, x.string, "\xe1\x9b\xaf") or std.mem.eql(u8, x.string, "\xe1\x9b\xb0") or std.mem.eql(u8, x.string, "\xe1\x9b\xb1") or std.mem.eql(u8, x.string, "\xe1\x9b\xb2") or std.mem.eql(u8, x.string, "\xe1\x9b\xb3") or std.mem.eql(u8, x.string, "\xe1\x9b\xb4") or std.mem.eql(u8, x.string, "\xe1\x9b\xb5") or std.mem.eql(u8, x.string, "\xe1\x9b\xb6") or std.mem.eql(u8, x.string, "\xe1\x9b\xb7") or std.mem.eql(u8, x.string, "\xe1\x9b\xb8") or std.mem.eql(u8, x.string, "\xce\x94"));
 }
 pub fn parseAgentRune(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(AgentRune) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -4754,7 +7421,7 @@ pub fn parseAgentRune(allocator: std.mem.Allocator, encoded: []const u8) !std.js
 }
 pub const AgentName = []const u8;
 pub fn validAgentName(x: std.json.Value) bool {
-    return v121(x);
+    return v_8caf8b88(x) or v_c70bc16d(x) or v_7bd5a0d3(x) or v_8b220777(x);
 }
 pub fn parseAgentName(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(AgentName) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -4764,7 +7431,10 @@ pub fn parseAgentName(allocator: std.mem.Allocator, encoded: []const u8) !std.js
 }
 pub const AgentNameQuery = []const u8;
 pub fn validAgentNameQuery(x: std.json.Value) bool {
-    return v1051(x);
+    if (x != .string) return false;
+    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
+    if (length < 1 or length > 64) return false;
+    return pattern(x.string, &.{ .{ .chars = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ", .min = 1, .max = 1 }, .{ .chars = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-", .min = 0, .max = 63 } });
 }
 pub fn parseAgentNameQuery(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(AgentNameQuery) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -4774,7 +7444,7 @@ pub fn parseAgentNameQuery(allocator: std.mem.Allocator, encoded: []const u8) !s
 }
 pub const SubagentViewOperation = enum { status, history, activity, progress, model_settings, message_content };
 pub fn validSubagentViewOperation(x: std.json.Value) bool {
-    return v1052(x);
+    return x == .string and (std.mem.eql(u8, x.string, "status") or std.mem.eql(u8, x.string, "history") or std.mem.eql(u8, x.string, "activity") or std.mem.eql(u8, x.string, "progress") or std.mem.eql(u8, x.string, "model_settings") or std.mem.eql(u8, x.string, "message_content"));
 }
 pub fn parseSubagentViewOperation(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(SubagentViewOperation) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -4812,7 +7482,26 @@ pub const SubagentViewArgs = struct {
     }
 };
 pub fn validSubagentViewArgs(x: std.json.Value) bool {
-    return v1053(x);
+    if (x != .object) return false;
+    if (x.object.get("chatId")) |value| {
+        if (!validPiId(value)) return false;
+    } else return false;
+    if (x.object.get("name")) |value| {
+        if (!validAgentNameQuery(value)) return false;
+    }
+    if (x.object.get("childId")) |value| {
+        if (!validPiId(value)) return false;
+    }
+    if (x.object.get("operation")) |value| {
+        if (!validSubagentViewOperation(value)) return false;
+    } else return false;
+    if (x.object.get("options")) |value| {
+        if (!v_279924df(value)) return false;
+    }
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "chatId") or std.mem.eql(u8, key, "name") or std.mem.eql(u8, key, "childId") or std.mem.eql(u8, key, "operation") or std.mem.eql(u8, key, "options"))) return false;
+    }
+    return true;
 }
 pub fn parseSubagentViewArgs(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(SubagentViewArgs) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -4849,7 +7538,29 @@ pub const SubagentViewReply = struct {
     }
 };
 pub fn validSubagentViewReply(x: std.json.Value) bool {
-    return v1059(x);
+    if (x != .object) return false;
+    if (x.object.get("hubId")) |value| {
+        if (!validTransportId(value)) return false;
+    } else return false;
+    if (x.object.get("parentChatId")) |value| {
+        if (!validPiId(value)) return false;
+    } else return false;
+    if (x.object.get("childId")) |value| {
+        if (!validPiId(value)) return false;
+    } else return false;
+    if (x.object.get("name")) |value| {
+        if (!validAgentNameQuery(value)) return false;
+    }
+    if (x.object.get("operation")) |value| {
+        if (!validSubagentViewOperation(value)) return false;
+    } else return false;
+    if (x.object.get("result")) |value| {
+        if (!v_279924df(value)) return false;
+    } else return false;
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "hubId") or std.mem.eql(u8, key, "parentChatId") or std.mem.eql(u8, key, "childId") or std.mem.eql(u8, key, "name") or std.mem.eql(u8, key, "operation") or std.mem.eql(u8, key, "result"))) return false;
+    }
+    return true;
 }
 pub fn parseSubagentViewReply(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(SubagentViewReply) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -4876,7 +7587,17 @@ pub const TaskBrief = struct {
     }
 };
 pub fn validTaskBrief(x: std.json.Value) bool {
-    return v147(x);
+    if (x != .object) return false;
+    if (x.object.get("problem")) |value| {
+        if (!v_8f227b43(value)) return false;
+    }
+    if (x.object.get("description")) |value| {
+        if (!v_535064f7(value)) return false;
+    }
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "problem") or std.mem.eql(u8, key, "description"))) return false;
+    }
+    return true;
 }
 pub fn parseTaskBrief(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(TaskBrief) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -4921,7 +7642,29 @@ pub const TaskCreationForm = struct {
     }
 };
 pub fn validTaskCreationForm(x: std.json.Value) bool {
-    return v1066(x);
+    if (x != .object) return false;
+    if (x.object.get("managedParentChatId")) |value| {
+        if (!validPiId(value)) return false;
+    }
+    if (x.object.get("machineId")) |value| {
+        if (!validMachineIdentity(value)) return false;
+    }
+    if (x.object.get("cwd")) |value| {
+        if (!validNativePath(value)) return false;
+    }
+    if (x.object.get("title")) |value| {
+        if (!v_494b4f6a(value)) return false;
+    } else return false;
+    if (x.object.get("problem")) |value| {
+        if (!v_8f227b43(value)) return false;
+    }
+    if (x.object.get("description")) |value| {
+        if (!v_535064f7(value)) return false;
+    }
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "managedParentChatId") or std.mem.eql(u8, key, "machineId") or std.mem.eql(u8, key, "cwd") or std.mem.eql(u8, key, "title") or std.mem.eql(u8, key, "problem") or std.mem.eql(u8, key, "description"))) return false;
+    }
+    return true;
 }
 pub fn parseTaskCreationForm(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(TaskCreationForm) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -4957,7 +7700,26 @@ pub const TaskCreationTarget = struct {
     }
 };
 pub fn validTaskCreationTarget(x: std.json.Value) bool {
-    return v1073(x);
+    if (x != .object) return false;
+    if (x.object.get("machineId")) |value| {
+        if (!validMachineIdentity(value)) return false;
+    } else return false;
+    if (x.object.get("cwd")) |value| {
+        if (!validNativePath(value)) return false;
+    } else return false;
+    if (x.object.get("title")) |value| {
+        if (!v_494b4f6a(value)) return false;
+    } else return false;
+    if (x.object.get("problem")) |value| {
+        if (!v_8f227b43(value)) return false;
+    }
+    if (x.object.get("description")) |value| {
+        if (!v_535064f7(value)) return false;
+    }
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "machineId") or std.mem.eql(u8, key, "cwd") or std.mem.eql(u8, key, "title") or std.mem.eql(u8, key, "problem") or std.mem.eql(u8, key, "description"))) return false;
+    }
+    return true;
 }
 pub fn parseTaskCreationTarget(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(TaskCreationTarget) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -4972,7 +7734,23 @@ pub const HostItem = struct {
     connection: enum { local, connected, offline, unknown },
 };
 pub fn validHostItem(x: std.json.Value) bool {
-    return v1079(x);
+    if (x != .object) return false;
+    if (x.object.get("machineId")) |value| {
+        if (!validMachineIdentity(value)) return false;
+    } else return false;
+    if (x.object.get("kind")) |value| {
+        if (!v_daffee5e(value)) return false;
+    } else return false;
+    if (x.object.get("rex")) |value| {
+        if (!v_70d665be(value)) return false;
+    } else return false;
+    if (x.object.get("connection")) |value| {
+        if (!v_05484f29(value)) return false;
+    } else return false;
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "machineId") or std.mem.eql(u8, key, "kind") or std.mem.eql(u8, key, "rex") or std.mem.eql(u8, key, "connection"))) return false;
+    }
+    return true;
 }
 pub fn parseHostItem(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(HostItem) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -4985,7 +7763,17 @@ pub const HostInventory = struct {
     items: []const HostItem,
 };
 pub fn validHostInventory(x: std.json.Value) bool {
-    return v1084(x);
+    if (x != .object) return false;
+    if (x.object.get("sampledAtMs")) |value| {
+        if (!v_0d9863cf(value)) return false;
+    } else return false;
+    if (x.object.get("items")) |value| {
+        if (!v_aee42af2(value)) return false;
+    } else return false;
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "sampledAtMs") or std.mem.eql(u8, key, "items"))) return false;
+    }
+    return true;
 }
 pub fn parseHostInventory(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(HostInventory) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -5036,7 +7824,41 @@ pub const AgentStartupDraft = struct {
     }
 };
 pub fn validAgentStartupDraft(x: std.json.Value) bool {
-    return v1088(x);
+    if (x != .object) return false;
+    if (x.object.get("version")) |value| {
+        if (!v_bad1f32a(value)) return false;
+    } else return false;
+    if (x.object.get("bootstrapId")) |value| {
+        if (!validRexUuid(value)) return false;
+    } else return false;
+    if (x.object.get("hubId")) |value| {
+        if (!validRexUuid(value)) return false;
+    } else return false;
+    if (x.object.get("machineId")) |value| {
+        if (!validMachineIdentity(value)) return false;
+    } else return false;
+    if (x.object.get("cwd")) |value| {
+        if (!validNativePath(value)) return false;
+    } else return false;
+    if (x.object.get("creationId")) |value| {
+        if (!validRexUuid(value)) return false;
+    } else return false;
+    if (x.object.get("adoptionId")) |value| {
+        if (!validRexUuid(value)) return false;
+    }
+    if (x.object.get("title")) |value| {
+        if (!v_494b4f6a(value)) return false;
+    } else return false;
+    if (x.object.get("problem")) |value| {
+        if (!v_cfd68654(value)) return false;
+    } else return false;
+    if (x.object.get("description")) |value| {
+        if (!v_535064f7(value)) return false;
+    }
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "version") or std.mem.eql(u8, key, "bootstrapId") or std.mem.eql(u8, key, "hubId") or std.mem.eql(u8, key, "machineId") or std.mem.eql(u8, key, "cwd") or std.mem.eql(u8, key, "creationId") or std.mem.eql(u8, key, "adoptionId") or std.mem.eql(u8, key, "title") or std.mem.eql(u8, key, "problem") or std.mem.eql(u8, key, "description"))) return false;
+    }
+    return true;
 }
 pub fn parseAgentStartupDraft(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(AgentStartupDraft) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -5072,7 +7894,26 @@ pub const AgentWizardRequest = struct {
     }
 };
 pub fn validAgentWizardRequest(x: std.json.Value) bool {
-    return v1099(x);
+    if (x != .object) return false;
+    if (x.object.get("version")) |value| {
+        if (!v_bad1f32a(value)) return false;
+    } else return false;
+    if (x.object.get("id")) |value| {
+        if (!validTransportId(value)) return false;
+    } else return false;
+    if (x.object.get("action")) |value| {
+        if (!v_2a1f313e(value)) return false;
+    } else return false;
+    if (x.object.get("problem")) |value| {
+        if (!v_8f227b43(value)) return false;
+    }
+    if (x.object.get("description")) |value| {
+        if (!v_535064f7(value)) return false;
+    }
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "version") or std.mem.eql(u8, key, "id") or std.mem.eql(u8, key, "action") or std.mem.eql(u8, key, "problem") or std.mem.eql(u8, key, "description"))) return false;
+    }
+    return true;
 }
 pub fn parseAgentWizardRequest(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(AgentWizardRequest) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -5085,7 +7926,17 @@ pub const AgentWizardReady = struct {
     allocationId: RexUuid,
 };
 pub fn validAgentWizardReady(x: std.json.Value) bool {
-    return v1105(x);
+    if (x != .object) return false;
+    if (x.object.get("chatId")) |value| {
+        if (!validPiId(value)) return false;
+    } else return false;
+    if (x.object.get("allocationId")) |value| {
+        if (!validRexUuid(value)) return false;
+    } else return false;
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "chatId") or std.mem.eql(u8, key, "allocationId"))) return false;
+    }
+    return true;
 }
 pub fn parseAgentWizardReady(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(AgentWizardReady) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -5127,7 +7978,32 @@ pub const AgentWizardResponse = struct {
     }
 };
 pub fn validAgentWizardResponse(x: std.json.Value) bool {
-    return v1108(x);
+    if (x != .object) return false;
+    if (x.object.get("version")) |value| {
+        if (!v_bad1f32a(value)) return false;
+    } else return false;
+    if (x.object.get("id")) |value| {
+        if (!validTransportId(value)) return false;
+    } else return false;
+    if (x.object.get("phase")) |value| {
+        if (!v_012b036b(value)) return false;
+    } else return false;
+    if (x.object.get("notice")) |value| {
+        if (!v_2be5d1a6(value)) return false;
+    } else return false;
+    if (x.object.get("saved")) |value| {
+        if (!v_70d665be(value)) return false;
+    } else return false;
+    if (x.object.get("ready")) |value| {
+        if (!validAgentWizardReady(value)) return false;
+    }
+    if (x.object.get("attachment")) |value| {
+        if (!validAgentAttachment(value)) return false;
+    }
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "version") or std.mem.eql(u8, key, "id") or std.mem.eql(u8, key, "phase") or std.mem.eql(u8, key, "notice") or std.mem.eql(u8, key, "saved") or std.mem.eql(u8, key, "ready") or std.mem.eql(u8, key, "attachment"))) return false;
+    }
+    return true;
 }
 pub fn parseAgentWizardResponse(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(AgentWizardResponse) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -5203,7 +8079,50 @@ pub const TuiRequest = struct {
     }
 };
 pub fn validTuiRequest(x: std.json.Value) bool {
-    return v1116(x);
+    if (x != .object) return false;
+    if (x.object.get("version")) |value| {
+        if (!v_bad1f32a(value)) return false;
+    } else return false;
+    if (x.object.get("id")) |value| {
+        if (!validTransportId(value)) return false;
+    } else return false;
+    if (x.object.get("before")) |value| {
+        if (!validPiId(value)) return false;
+    }
+    if (x.object.get("action")) |value| {
+        if (!v_ea3d4f6c(value)) return false;
+    } else return false;
+    if (x.object.get("entryId")) |value| {
+        if (!validPiId(value)) return false;
+    }
+    if (x.object.get("offset")) |value| {
+        if (!v_11bc8734(value)) return false;
+    }
+    if (x.object.get("chatId")) |value| {
+        if (!validPiId(value)) return false;
+    }
+    if (x.object.get("after")) |value| {
+        if (!validPiId(value)) return false;
+    }
+    if (x.object.get("configuration")) |value| {
+        if (!validModelSettingsChange(value)) return false;
+    }
+    if (x.object.get("taskTarget")) |value| {
+        if (!validTaskCreationTarget(value)) return false;
+    }
+    if (x.object.get("taskForm")) |value| {
+        if (!validTaskCreationForm(value)) return false;
+    }
+    if (x.object.get("text")) |value| {
+        if (!v_b4512261(value)) return false;
+    }
+    if (x.object.get("hold")) |value| {
+        if (!v_70d665be(value)) return false;
+    }
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "version") or std.mem.eql(u8, key, "id") or std.mem.eql(u8, key, "before") or std.mem.eql(u8, key, "action") or std.mem.eql(u8, key, "entryId") or std.mem.eql(u8, key, "offset") or std.mem.eql(u8, key, "chatId") or std.mem.eql(u8, key, "after") or std.mem.eql(u8, key, "configuration") or std.mem.eql(u8, key, "taskTarget") or std.mem.eql(u8, key, "taskForm") or std.mem.eql(u8, key, "text") or std.mem.eql(u8, key, "hold"))) return false;
+    }
+    return true;
 }
 pub fn parseTuiRequest(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(TuiRequest) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -5241,7 +8160,26 @@ pub const TuiPart = struct {
     }
 };
 pub fn validTuiPart(x: std.json.Value) bool {
-    return v1139(x);
+    if (x != .object) return false;
+    if (x.object.get("kind")) |value| {
+        if (!v_3b367fff(value)) return false;
+    } else return false;
+    if (x.object.get("text")) |value| {
+        if (!v_535064f7(value)) return false;
+    } else return false;
+    if (x.object.get("toolName")) |value| {
+        if (!v_6a16fab0(value)) return false;
+    }
+    if (x.object.get("isError")) |value| {
+        if (!v_70d665be(value)) return false;
+    }
+    if (x.object.get("clipped")) |value| {
+        if (!v_70d665be(value)) return false;
+    }
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "kind") or std.mem.eql(u8, key, "text") or std.mem.eql(u8, key, "toolName") or std.mem.eql(u8, key, "isError") or std.mem.eql(u8, key, "clipped"))) return false;
+    }
+    return true;
 }
 pub fn parseTuiPart(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(TuiPart) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -5272,7 +8210,23 @@ pub const TuiEntry = struct {
     }
 };
 pub fn validTuiEntry(x: std.json.Value) bool {
-    return v1145(x);
+    if (x != .object) return false;
+    if (x.object.get("id")) |value| {
+        if (!v_7f991efd(value)) return false;
+    } else return false;
+    if (x.object.get("role")) |value| {
+        if (!v_f63b4be0(value)) return false;
+    } else return false;
+    if (x.object.get("parts")) |value| {
+        if (!v_f77e526a(value)) return false;
+    } else return false;
+    if (x.object.get("thinkingTokens")) |value| {
+        if (!v_7f991efd(value)) return false;
+    }
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "id") or std.mem.eql(u8, key, "role") or std.mem.eql(u8, key, "parts") or std.mem.eql(u8, key, "thinkingTokens"))) return false;
+    }
+    return true;
 }
 pub fn parseTuiEntry(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(TuiEntry) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -5285,7 +8239,17 @@ pub const TuiAdmittedInput = struct {
     text: []const u8,
 };
 pub fn validTuiAdmittedInput(x: std.json.Value) bool {
-    return v1151(x);
+    if (x != .object) return false;
+    if (x.object.get("requestId")) |value| {
+        if (!validDurableRequestId(value)) return false;
+    } else return false;
+    if (x.object.get("text")) |value| {
+        if (!v_535064f7(value)) return false;
+    } else return false;
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "requestId") or std.mem.eql(u8, key, "text"))) return false;
+    }
+    return true;
 }
 pub fn parseTuiAdmittedInput(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(TuiAdmittedInput) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -5301,7 +8265,26 @@ pub const TuiDraft = struct {
     clipped: bool,
 };
 pub fn validTuiDraft(x: std.json.Value) bool {
-    return v1154(x);
+    if (x != .object) return false;
+    if (x.object.get("requestId")) |value| {
+        if (!validDurableRequestId(value)) return false;
+    } else return false;
+    if (x.object.get("kind")) |value| {
+        if (!v_cac6ef3f(value)) return false;
+    } else return false;
+    if (x.object.get("saved")) |value| {
+        if (!v_70d665be(value)) return false;
+    } else return false;
+    if (x.object.get("text")) |value| {
+        if (!v_b4512261(value)) return false;
+    } else return false;
+    if (x.object.get("clipped")) |value| {
+        if (!v_70d665be(value)) return false;
+    } else return false;
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "requestId") or std.mem.eql(u8, key, "kind") or std.mem.eql(u8, key, "saved") or std.mem.eql(u8, key, "text") or std.mem.eql(u8, key, "clipped"))) return false;
+    }
+    return true;
 }
 pub fn parseTuiDraft(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(TuiDraft) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -5368,7 +8351,47 @@ pub const TuiChat = struct {
     }
 };
 pub fn validTuiChat(x: std.json.Value) bool {
-    return v1160(x);
+    if (x != .object) return false;
+    if (x.object.get("managedParentChatId")) |value| {
+        if (!validPiId(value)) return false;
+    }
+    if (x.object.get("agentRune")) |value| {
+        if (!validAgentRune(value)) return false;
+    }
+    if (x.object.get("agentName")) |value| {
+        if (!validAgentName(value)) return false;
+    }
+    if (x.object.get("chatId")) |value| {
+        if (!validPiId(value)) return false;
+    } else return false;
+    if (x.object.get("kind")) |value| {
+        if (!validChatListKind(value)) return false;
+    } else return false;
+    if (x.object.get("title")) |value| {
+        if (!v_fbea81ed(value)) return false;
+    } else return false;
+    if (x.object.get("machineId")) |value| {
+        if (!v_f4c81b53(value)) return false;
+    } else return false;
+    if (x.object.get("cwd")) |value| {
+        if (!v_20839019(value)) return false;
+    } else return false;
+    if (x.object.get("parentChatId")) |value| {
+        if (!validPiId(value)) return false;
+    }
+    if (x.object.get("activity")) |value| {
+        if (!v_99c8d2a5(value)) return false;
+    }
+    if (x.object.get("rexState")) |value| {
+        if (!v_4c0a62c4(value)) return false;
+    }
+    if (x.object.get("connection")) |value| {
+        if (!v_e1a81ba6(value)) return false;
+    }
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "managedParentChatId") or std.mem.eql(u8, key, "agentRune") or std.mem.eql(u8, key, "agentName") or std.mem.eql(u8, key, "chatId") or std.mem.eql(u8, key, "kind") or std.mem.eql(u8, key, "title") or std.mem.eql(u8, key, "machineId") or std.mem.eql(u8, key, "cwd") or std.mem.eql(u8, key, "parentChatId") or std.mem.eql(u8, key, "activity") or std.mem.eql(u8, key, "rexState") or std.mem.eql(u8, key, "connection"))) return false;
+    }
+    return true;
 }
 pub fn parseTuiChat(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(TuiChat) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -5398,7 +8421,20 @@ pub const TuiTasks = struct {
     }
 };
 pub fn validTuiTasks(x: std.json.Value) bool {
-    return v1173(x);
+    if (x != .object) return false;
+    if (x.object.get("items")) |value| {
+        if (!v_39b88390(value)) return false;
+    } else return false;
+    if (x.object.get("after")) |value| {
+        if (!validPiId(value)) return false;
+    }
+    if (x.object.get("next")) |value| {
+        if (!validPiId(value)) return false;
+    }
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "items") or std.mem.eql(u8, key, "after") or std.mem.eql(u8, key, "next"))) return false;
+    }
+    return true;
 }
 pub fn parseTuiTasks(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(TuiTasks) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -5423,7 +8459,17 @@ pub const TuiRex = struct {
     }
 };
 pub fn validTuiRex(x: std.json.Value) bool {
-    return v1178(x);
+    if (x != .object) return false;
+    if (x.object.get("status")) |value| {
+        if (!validRexStatusSnapshot(value)) return false;
+    } else return false;
+    if (x.object.get("inspection")) |value| {
+        if (!validRexInspectionSnapshot(value)) return false;
+    }
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "status") or std.mem.eql(u8, key, "inspection"))) return false;
+    }
+    return true;
 }
 pub fn parseTuiRex(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(TuiRex) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -5433,7 +8479,7 @@ pub fn parseTuiRex(allocator: std.mem.Allocator, encoded: []const u8) !std.json.
 }
 pub const TuiClientMode = enum { hub, task };
 pub fn validTuiClientMode(x: std.json.Value) bool {
-    return v1181(x);
+    return x == .string and (std.mem.eql(u8, x.string, "hub") or std.mem.eql(u8, x.string, "task"));
 }
 pub fn parseTuiClientMode(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(TuiClientMode) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -5616,7 +8662,131 @@ pub const TuiSnapshot = struct {
     }
 };
 pub fn validTuiSnapshot(x: std.json.Value) bool {
-    return v1182(x);
+    if (x != .object) return false;
+    if (x.object.get("newerAfter")) |value| {
+        if (!validPiId(value)) return false;
+    }
+    if (x.object.get("newerFound")) |value| {
+        if (!v_70d665be(value)) return false;
+    }
+    if (x.object.get("newerNext")) |value| {
+        if (!validPiId(value)) return false;
+    }
+    if (x.object.get("messageContent")) |value| {
+        if (!validMessageContentPage(value)) return false;
+    }
+    if (x.object.get("managedParentChatId")) |value| {
+        if (!validPiId(value)) return false;
+    }
+    if (x.object.get("inspectParentChatId")) |value| {
+        if (!validPiId(value)) return false;
+    }
+    if (x.object.get("activeTools")) |value| {
+        if (!v_5bab2cbb(value)) return false;
+    }
+    if (x.object.get("toolInventory")) |value| {
+        if (!validToolInventory(value)) return false;
+    }
+    if (x.object.get("toolInventoryStatus")) |value| {
+        if (!validToolInventoryStatus(value)) return false;
+    } else return false;
+    if (x.object.get("agentRune")) |value| {
+        if (!validAgentRune(value)) return false;
+    }
+    if (x.object.get("kind")) |value| {
+        if (!validChatListKind(value)) return false;
+    }
+    if (x.object.get("cwd")) |value| {
+        if (!v_5a27a78b(value)) return false;
+    }
+    if (x.object.get("gitBranch")) |value| {
+        if (!v_fbea81ed(value)) return false;
+    }
+    if (x.object.get("agentName")) |value| {
+        if (!validAgentName(value)) return false;
+    }
+    if (x.object.get("clientMode")) |value| {
+        if (!validTuiClientMode(value)) return false;
+    } else return false;
+    if (x.object.get("hubChatId")) |value| {
+        if (!validPiId(value)) return false;
+    } else return false;
+    if (x.object.get("settingsPending")) |value| {
+        if (!v_70d665be(value)) return false;
+    }
+    if (x.object.get("hosts")) |value| {
+        if (!validHostInventory(value)) return false;
+    }
+    if (x.object.get("brief")) |value| {
+        if (!validTaskBrief(value)) return false;
+    }
+    if (x.object.get("tasks")) |value| {
+        if (!validTuiTasks(value)) return false;
+    }
+    if (x.object.get("rex")) |value| {
+        if (!validTuiRex(value)) return false;
+    }
+    if (x.object.get("modelSettings")) |value| {
+        if (!validModelSettingsSnapshot(value)) return false;
+    }
+    if (x.object.get("hubId")) |value| {
+        if (!validTransportId(value)) return false;
+    } else return false;
+    if (x.object.get("chatId")) |value| {
+        if (!validPiId(value)) return false;
+    } else return false;
+    if (x.object.get("title")) |value| {
+        if (!v_fbea81ed(value)) return false;
+    } else return false;
+    if (x.object.get("model")) |value| {
+        if (!v_fbea81ed(value)) return false;
+    } else return false;
+    if (x.object.get("tools")) |value| {
+        if (!v_f4c81b53(value)) return false;
+    } else return false;
+    if (x.object.get("agentStatus")) |value| {
+        if (!validAgentStatus(value)) return false;
+    }
+    if (x.object.get("subagents")) |value| {
+        if (!validSubagentSnapshot(value)) return false;
+    }
+    if (x.object.get("children")) |value| {
+        if (!validManagedChildSnapshot(value)) return false;
+    }
+    if (x.object.get("activityKnown")) |value| {
+        if (!v_70d665be(value)) return false;
+    } else return false;
+    if (x.object.get("busy")) |value| {
+        if (!v_70d665be(value)) return false;
+    } else return false;
+    if (x.object.get("queued")) |value| {
+        if (!v_0d9863cf(value)) return false;
+    } else return false;
+    if (x.object.get("entries")) |value| {
+        if (!v_bbaa985a(value)) return false;
+    } else return false;
+    if (x.object.get("admittedInputs")) |value| {
+        if (!v_f6577120(value)) return false;
+    }
+    if (x.object.get("hasOlder")) |value| {
+        if (!v_70d665be(value)) return false;
+    } else return false;
+    if (x.object.get("historical")) |value| {
+        if (!v_70d665be(value)) return false;
+    } else return false;
+    if (x.object.get("preview")) |value| {
+        if (!v_5a27a78b(value)) return false;
+    } else return false;
+    if (x.object.get("notice")) |value| {
+        if (!v_2be5d1a6(value)) return false;
+    } else return false;
+    if (x.object.get("draft")) |value| {
+        if (!v_0207f6e4(value)) return false;
+    } else return false;
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "newerAfter") or std.mem.eql(u8, key, "newerFound") or std.mem.eql(u8, key, "newerNext") or std.mem.eql(u8, key, "messageContent") or std.mem.eql(u8, key, "managedParentChatId") or std.mem.eql(u8, key, "inspectParentChatId") or std.mem.eql(u8, key, "activeTools") or std.mem.eql(u8, key, "toolInventory") or std.mem.eql(u8, key, "toolInventoryStatus") or std.mem.eql(u8, key, "agentRune") or std.mem.eql(u8, key, "kind") or std.mem.eql(u8, key, "cwd") or std.mem.eql(u8, key, "gitBranch") or std.mem.eql(u8, key, "agentName") or std.mem.eql(u8, key, "clientMode") or std.mem.eql(u8, key, "hubChatId") or std.mem.eql(u8, key, "settingsPending") or std.mem.eql(u8, key, "hosts") or std.mem.eql(u8, key, "brief") or std.mem.eql(u8, key, "tasks") or std.mem.eql(u8, key, "rex") or std.mem.eql(u8, key, "modelSettings") or std.mem.eql(u8, key, "hubId") or std.mem.eql(u8, key, "chatId") or std.mem.eql(u8, key, "title") or std.mem.eql(u8, key, "model") or std.mem.eql(u8, key, "tools") or std.mem.eql(u8, key, "agentStatus") or std.mem.eql(u8, key, "subagents") or std.mem.eql(u8, key, "children") or std.mem.eql(u8, key, "activityKnown") or std.mem.eql(u8, key, "busy") or std.mem.eql(u8, key, "queued") or std.mem.eql(u8, key, "entries") or std.mem.eql(u8, key, "admittedInputs") or std.mem.eql(u8, key, "hasOlder") or std.mem.eql(u8, key, "historical") or std.mem.eql(u8, key, "preview") or std.mem.eql(u8, key, "notice") or std.mem.eql(u8, key, "draft"))) return false;
+    }
+    return true;
 }
 pub fn parseTuiSnapshot(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(TuiSnapshot) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -5662,8 +8832,8 @@ pub const TuiResponse = union(enum) {
     pub fn jsonParseFromValue(allocator: std.mem.Allocator, value: std.json.Value, options: std.json.ParseOptions) !@This() {
         var decode = options;
         decode.ignore_unknown_fields = true;
-        if (v1246(value)) return .{ .case0 = try std.json.innerParseFromValue(@FieldType(@This(), "case0"), allocator, value, decode) };
-        if (v1251(value)) return .{ .case1 = try std.json.innerParseFromValue(@FieldType(@This(), "case1"), allocator, value, decode) };
+        if (v_9334501b(value)) return .{ .case0 = try std.json.innerParseFromValue(@FieldType(@This(), "case0"), allocator, value, decode) };
+        if (v_1f8ea4c8(value)) return .{ .case1 = try std.json.innerParseFromValue(@FieldType(@This(), "case1"), allocator, value, decode) };
         return error.UnexpectedToken;
     }
     pub fn jsonStringify(self: @This(), writer: anytype) !void {
@@ -5674,7 +8844,7 @@ pub const TuiResponse = union(enum) {
     }
 };
 pub fn validTuiResponse(x: std.json.Value) bool {
-    return v1245(x);
+    return v_9334501b(x) or v_1f8ea4c8(x);
 }
 pub fn parseTuiResponse(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(TuiResponse) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -5684,7 +8854,7 @@ pub fn parseTuiResponse(allocator: std.mem.Allocator, encoded: []const u8) !std.
 }
 pub const ThinkingLevel = enum { off, minimal, low, medium, high, xhigh, max };
 pub fn validThinkingLevel(x: std.json.Value) bool {
-    return v1133(x);
+    return x == .string and (std.mem.eql(u8, x.string, "off") or std.mem.eql(u8, x.string, "minimal") or std.mem.eql(u8, x.string, "low") or std.mem.eql(u8, x.string, "medium") or std.mem.eql(u8, x.string, "high") or std.mem.eql(u8, x.string, "xhigh") or std.mem.eql(u8, x.string, "max"));
 }
 pub fn parseThinkingLevel(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(ThinkingLevel) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -5694,7 +8864,10 @@ pub fn parseThinkingLevel(allocator: std.mem.Allocator, encoded: []const u8) !st
 }
 pub const ModelToken = []const u8;
 pub fn validModelToken(x: std.json.Value) bool {
-    return v1130(x);
+    if (x != .string) return false;
+    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
+    if (length < 1 or length > 200) return false;
+    return true;
 }
 pub fn parseModelToken(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(ModelToken) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -5707,7 +8880,17 @@ pub const ModelRef = struct {
     modelId: ModelToken,
 };
 pub fn validModelRef(x: std.json.Value) bool {
-    return v1211(x);
+    if (x != .object) return false;
+    if (x.object.get("provider")) |value| {
+        if (!validModelToken(value)) return false;
+    } else return false;
+    if (x.object.get("modelId")) |value| {
+        if (!validModelToken(value)) return false;
+    } else return false;
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "provider") or std.mem.eql(u8, key, "modelId"))) return false;
+    }
+    return true;
 }
 pub fn parseModelRef(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(ModelRef) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -5721,7 +8904,20 @@ pub const ModelSelection = struct {
     thinkingLevel: ThinkingLevel,
 };
 pub fn validModelSelection(x: std.json.Value) bool {
-    return v1128(x);
+    if (x != .object) return false;
+    if (x.object.get("provider")) |value| {
+        if (!validModelToken(value)) return false;
+    } else return false;
+    if (x.object.get("modelId")) |value| {
+        if (!validModelToken(value)) return false;
+    } else return false;
+    if (x.object.get("thinkingLevel")) |value| {
+        if (!validThinkingLevel(value)) return false;
+    } else return false;
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "provider") or std.mem.eql(u8, key, "modelId") or std.mem.eql(u8, key, "thinkingLevel"))) return false;
+    }
+    return true;
 }
 pub fn parseModelSelection(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(ModelSelection) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -5737,7 +8933,26 @@ pub const ModelOption = struct {
     defaultThinkingLevel: ThinkingLevel,
 };
 pub fn validModelOption(x: std.json.Value) bool {
-    return v1216(x);
+    if (x != .object) return false;
+    if (x.object.get("provider")) |value| {
+        if (!validModelToken(value)) return false;
+    } else return false;
+    if (x.object.get("modelId")) |value| {
+        if (!validModelToken(value)) return false;
+    } else return false;
+    if (x.object.get("name")) |value| {
+        if (!v_fbea81ed(value)) return false;
+    } else return false;
+    if (x.object.get("thinkingLevels")) |value| {
+        if (!v_73f5accd(value)) return false;
+    } else return false;
+    if (x.object.get("defaultThinkingLevel")) |value| {
+        if (!validThinkingLevel(value)) return false;
+    } else return false;
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "provider") or std.mem.eql(u8, key, "modelId") or std.mem.eql(u8, key, "name") or std.mem.eql(u8, key, "thinkingLevels") or std.mem.eql(u8, key, "defaultThinkingLevel"))) return false;
+    }
+    return true;
 }
 pub fn parseModelOption(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(ModelOption) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -5749,7 +8964,14 @@ pub const ModelSettingsArgs = struct {
     chatId: PiId,
 };
 pub fn validModelSettingsArgs(x: std.json.Value) bool {
-    return v1257(x);
+    if (x != .object) return false;
+    if (x.object.get("chatId")) |value| {
+        if (!validPiId(value)) return false;
+    } else return false;
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "chatId"))) return false;
+    }
+    return true;
 }
 pub fn parseModelSettingsArgs(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(ModelSettingsArgs) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -5762,7 +8984,17 @@ pub const ModelSettingsChange = struct {
     selection: ModelSelection,
 };
 pub fn validModelSettingsChange(x: std.json.Value) bool {
-    return v1126(x);
+    if (x != .object) return false;
+    if (x.object.get("expected")) |value| {
+        if (!validModelSelection(value)) return false;
+    } else return false;
+    if (x.object.get("selection")) |value| {
+        if (!validModelSelection(value)) return false;
+    } else return false;
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "expected") or std.mem.eql(u8, key, "selection"))) return false;
+    }
+    return true;
 }
 pub fn parseModelSettingsChange(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(ModelSettingsChange) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -5776,7 +9008,20 @@ pub const SetModelSettingsArgs = struct {
     selection: ModelSelection,
 };
 pub fn validSetModelSettingsArgs(x: std.json.Value) bool {
-    return v1259(x);
+    if (x != .object) return false;
+    if (x.object.get("chatId")) |value| {
+        if (!validPiId(value)) return false;
+    } else return false;
+    if (x.object.get("expected")) |value| {
+        if (!validModelSelection(value)) return false;
+    } else return false;
+    if (x.object.get("selection")) |value| {
+        if (!validModelSelection(value)) return false;
+    } else return false;
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "chatId") or std.mem.eql(u8, key, "expected") or std.mem.eql(u8, key, "selection"))) return false;
+    }
+    return true;
 }
 pub fn parseSetModelSettingsArgs(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(SetModelSettingsArgs) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -5792,7 +9037,26 @@ pub const ModelSettingsSnapshot = struct {
     models: []const ModelOption,
 };
 pub fn validModelSettingsSnapshot(x: std.json.Value) bool {
-    return v1206(x);
+    if (x != .object) return false;
+    if (x.object.get("hubId")) |value| {
+        if (!validTransportId(value)) return false;
+    } else return false;
+    if (x.object.get("chatId")) |value| {
+        if (!validPiId(value)) return false;
+    } else return false;
+    if (x.object.get("selection")) |value| {
+        if (!validModelSelection(value)) return false;
+    } else return false;
+    if (x.object.get("defaultModel")) |value| {
+        if (!validModelRef(value)) return false;
+    } else return false;
+    if (x.object.get("models")) |value| {
+        if (!v_e29e5b7a(value)) return false;
+    } else return false;
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "hubId") or std.mem.eql(u8, key, "chatId") or std.mem.eql(u8, key, "selection") or std.mem.eql(u8, key, "defaultModel") or std.mem.eql(u8, key, "models"))) return false;
+    }
+    return true;
 }
 pub fn parseModelSettingsSnapshot(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(ModelSettingsSnapshot) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -5806,7 +9070,20 @@ pub const ModelSettingsAck = struct {
     selection: ModelSelection,
 };
 pub fn validModelSettingsAck(x: std.json.Value) bool {
-    return v1263(x);
+    if (x != .object) return false;
+    if (x.object.get("hubId")) |value| {
+        if (!validTransportId(value)) return false;
+    } else return false;
+    if (x.object.get("chatId")) |value| {
+        if (!validPiId(value)) return false;
+    } else return false;
+    if (x.object.get("selection")) |value| {
+        if (!validModelSelection(value)) return false;
+    } else return false;
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "hubId") or std.mem.eql(u8, key, "chatId") or std.mem.eql(u8, key, "selection"))) return false;
+    }
+    return true;
 }
 pub fn parseModelSettingsAck(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(ModelSettingsAck) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -5858,7 +9135,44 @@ pub const AgentHereRecord = struct {
     }
 };
 pub fn validAgentHereRecord(x: std.json.Value) bool {
-    return v1267(x);
+    if (x != .object) return false;
+    if (x.object.get("version")) |value| {
+        if (!v_bad1f32a(value)) return false;
+    } else return false;
+    if (x.object.get("mode")) |value| {
+        if (!v_7a666683(value)) return false;
+    } else return false;
+    if (x.object.get("id")) |value| {
+        if (!validRexUuid(value)) return false;
+    } else return false;
+    if (x.object.get("hubId")) |value| {
+        if (!validRexUuid(value)) return false;
+    } else return false;
+    if (x.object.get("machineId")) |value| {
+        if (!validMachineIdentity(value)) return false;
+    } else return false;
+    if (x.object.get("cwd")) |value| {
+        if (!validNativePath(value)) return false;
+    } else return false;
+    if (x.object.get("client")) |value| {
+        if (!validNativePath(value)) return false;
+    } else return false;
+    if (x.object.get("draftRoot")) |value| {
+        if (!validNativePath(value)) return false;
+    } else return false;
+    if (x.object.get("port")) |value| {
+        if (!v_75849ccd(value)) return false;
+    } else return false;
+    if (x.object.get("workerSocket")) |value| {
+        if (!v_7bf3ccd2(value)) return false;
+    }
+    if (x.object.get("pid")) |value| {
+        if (!v_e9620ceb(value)) return false;
+    } else return false;
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "version") or std.mem.eql(u8, key, "mode") or std.mem.eql(u8, key, "id") or std.mem.eql(u8, key, "hubId") or std.mem.eql(u8, key, "machineId") or std.mem.eql(u8, key, "cwd") or std.mem.eql(u8, key, "client") or std.mem.eql(u8, key, "draftRoot") or std.mem.eql(u8, key, "port") or std.mem.eql(u8, key, "workerSocket") or std.mem.eql(u8, key, "pid"))) return false;
+    }
+    return true;
 }
 pub fn parseAgentHereRecord(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(AgentHereRecord) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -5871,7 +9185,17 @@ pub const RexRuntimeReady = struct {
     hubId: RexUuid,
 };
 pub fn validRexRuntimeReady(x: std.json.Value) bool {
-    return v1279(x);
+    if (x != .object) return false;
+    if (x.object.get("kind")) |value| {
+        if (!v_d5f10d73(value)) return false;
+    } else return false;
+    if (x.object.get("hubId")) |value| {
+        if (!validRexUuid(value)) return false;
+    } else return false;
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "kind") or std.mem.eql(u8, key, "hubId"))) return false;
+    }
+    return true;
 }
 pub fn parseRexRuntimeReady(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(RexRuntimeReady) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -5879,7994 +9203,1191 @@ pub fn parseRexRuntimeReady(allocator: std.mem.Allocator, encoded: []const u8) !
     if (!validRexRuntimeReady(raw.value)) return error.InvalidContract;
     return std.json.parseFromSlice(RexRuntimeReady, allocator, encoded, .{ .ignore_unknown_fields = true });
 }
-fn v0(x: std.json.Value) bool {
+fn v_012b036b(x: std.json.Value) bool {
+    return x == .string and (std.mem.eql(u8, x.string, "form") or std.mem.eql(u8, x.string, "waiting") or std.mem.eql(u8, x.string, "ready") or std.mem.eql(u8, x.string, "blocked"));
+}
+fn v_0207f6e4(x: std.json.Value) bool {
+    return validTuiDraft(x) or v_dc21077a(x);
+}
+fn v_03779a23(x: std.json.Value) bool {
     if (x != .object) return false;
-    if (x.object.get("version")) |value| {
-        if (!v1(value)) return false;
-    } else return false;
-    if (x.object.get("id")) |value| {
-        if (!v2(value)) return false;
-    } else return false;
-    if (x.object.get("command")) |value| {
-        if (!v4(value)) return false;
-    } else return false;
-    if (x.object.get("args")) |value| {
-        if (!v5(value)) return false;
-    }
-    if (x.object.get("hubId")) |value| {
-        if (!v6(value)) return false;
-    }
-    return true;
-}
-fn v1(x: std.json.Value) bool {
-    return integer(x, 1, 1);
-}
-fn v2(x: std.json.Value) bool {
-    return v3(x);
-}
-fn v3(x: std.json.Value) bool {
-    if (x != .string) return false;
-    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
-    if (length < 1 or length > 200) return false;
-    return true;
-}
-fn v4(x: std.json.Value) bool {
-    if (x != .string) return false;
-    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
-    _ = length;
-    return true;
-}
-fn v5(x: std.json.Value) bool {
-    _ = x;
-    return true;
-}
-fn v6(x: std.json.Value) bool {
-    _ = x;
-    return true;
-}
-fn v7(x: std.json.Value) bool {
-    return x == .string and (std.mem.eql(u8, x.string, "status") or std.mem.eql(u8, x.string, "login_start") or std.mem.eql(u8, x.string, "login_status") or std.mem.eql(u8, x.string, "login_reply") or std.mem.eql(u8, x.string, "login_cancel") or std.mem.eql(u8, x.string, "rex_open") or std.mem.eql(u8, x.string, "rex_adopt") or std.mem.eql(u8, x.string, "rex_status") or std.mem.eql(u8, x.string, "rex_inspect") or std.mem.eql(u8, x.string, "rex_startup") or std.mem.eql(u8, x.string, "activity") or std.mem.eql(u8, x.string, "progress") or std.mem.eql(u8, x.string, "list_chats") or std.mem.eql(u8, x.string, "list_hosts") or std.mem.eql(u8, x.string, "create_task") or std.mem.eql(u8, x.string, "create_managed_child") or std.mem.eql(u8, x.string, "open_managed_child") or std.mem.eql(u8, x.string, "mcp_catalog") or std.mem.eql(u8, x.string, "tool_profiles") or std.mem.eql(u8, x.string, "set_tool_profiles") or std.mem.eql(u8, x.string, "import_instructions") or std.mem.eql(u8, x.string, "instruction_status") or std.mem.eql(u8, x.string, "admit") or std.mem.eql(u8, x.string, "history") or std.mem.eql(u8, x.string, "stop") or std.mem.eql(u8, x.string, "model_settings") or std.mem.eql(u8, x.string, "set_model_settings") or std.mem.eql(u8, x.string, "subagent_view") or std.mem.eql(u8, x.string, "message_content"));
-}
-fn v8(x: std.json.Value) bool {
-    return x == .string and (std.mem.eql(u8, x.string, "conflict") or std.mem.eql(u8, x.string, "offline") or std.mem.eql(u8, x.string, "not_found") or std.mem.eql(u8, x.string, "invalid") or std.mem.eql(u8, x.string, "auth_required") or std.mem.eql(u8, x.string, "busy") or std.mem.eql(u8, x.string, "settings_changed") or std.mem.eql(u8, x.string, "invalid_response") or std.mem.eql(u8, x.string, "too_large") or std.mem.eql(u8, x.string, "runtime_failed"));
-}
-fn v9(x: std.json.Value) bool {
-    return x == .string and (std.mem.eql(u8, x.string, "local") or std.mem.eql(u8, x.string, "transport") or std.mem.eql(u8, x.string, "remote"));
-}
-fn v10(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("outcome")) |value| {
-        if (!v11(value)) return false;
-    } else return false;
-    if (x.object.get("action")) |value| {
-        if (!v12(value)) return false;
-    } else return false;
-    if (x.object.get("preserveDrafts")) |value| {
-        if (!v13(value)) return false;
-    } else return false;
-    if (x.object.get("automaticMutationRetry")) |value| {
-        if (!v14(value)) return false;
+    if (x.object.get("status")) |value| {
+        if (!v_315768ed(value)) return false;
     } else return false;
     for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "outcome") or std.mem.eql(u8, key, "action") or std.mem.eql(u8, key, "preserveDrafts") or std.mem.eql(u8, key, "automaticMutationRetry"))) return false;
+        if (!(std.mem.eql(u8, key, "status"))) return false;
     }
     return true;
 }
-fn v11(x: std.json.Value) bool {
-    return x == .string and (std.mem.eql(u8, x.string, "not_sent") or std.mem.eql(u8, x.string, "read_only") or std.mem.eql(u8, x.string, "unconfirmed"));
-}
-fn v12(x: std.json.Value) bool {
-    return x == .string and (std.mem.eql(u8, x.string, "fix_request") or std.mem.eql(u8, x.string, "retry_read") or std.mem.eql(u8, x.string, "reduce_page") or std.mem.eql(u8, x.string, "retry_saved") or std.mem.eql(u8, x.string, "review_saved") or std.mem.eql(u8, x.string, "inspect_terminal") or std.mem.eql(u8, x.string, "observe_login") or std.mem.eql(u8, x.string, "poll_login") or std.mem.eql(u8, x.string, "explicit_action") or std.mem.eql(u8, x.string, "inspect_outcome"));
-}
-fn v13(x: std.json.Value) bool {
-    return x == .bool and x.bool == true;
-}
-fn v14(x: std.json.Value) bool {
-    return x == .bool and x.bool == false;
-}
-fn v15(x: std.json.Value) bool {
-    if (x != .string) return false;
-    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
-    _ = length;
-    return pattern(x.string, &.{.{ .chars = "abcdef0123456789", .min = 32, .max = 32 }});
-}
-fn v16(x: std.json.Value) bool {
-    return x == .string and (std.mem.eql(u8, x.string, "files") or std.mem.eql(u8, x.string, "bash") or std.mem.eql(u8, x.string, "rex") or std.mem.eql(u8, x.string, "launcher"));
-}
-fn v17(x: std.json.Value) bool {
-    if (x != .array or x.array.items.len < 1 or x.array.items.len > 5) return false;
+fn v_0377cdce(x: std.json.Value) bool {
+    if (x != .array or x.array.items.len < 0 or x.array.items.len > 16) return false;
     for (x.array.items) |value| {
-        if (!v18(value)) return false;
+        if (!validManagedChildItem(value)) return false;
     }
     return true;
 }
-fn v18(x: std.json.Value) bool {
-    return v16(x);
-}
-fn v19(x: std.json.Value) bool {
+fn v_0424e818(x: std.json.Value) bool {
     if (x != .object) return false;
-    if (x.object.get("executable")) |value| {
-        if (!v20(value)) return false;
-    } else return false;
-    if (x.object.get("socket")) |value| {
-        if (!v21(value)) return false;
+    if (x.object.get("status")) |value| {
+        if (!v_d13eeefe(value)) return false;
     } else return false;
     for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "executable") or std.mem.eql(u8, key, "socket"))) return false;
+        if (!(std.mem.eql(u8, key, "status"))) return false;
     }
     return true;
 }
-fn v20(x: std.json.Value) bool {
-    if (x != .string) return false;
-    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
-    if (length < 1 or length > 4096) return false;
-    return true;
+fn v_05484f29(x: std.json.Value) bool {
+    return x == .string and (std.mem.eql(u8, x.string, "local") or std.mem.eql(u8, x.string, "connected") or std.mem.eql(u8, x.string, "offline") or std.mem.eql(u8, x.string, "unknown"));
 }
-fn v21(x: std.json.Value) bool {
-    if (x != .string) return false;
-    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
-    if (length < 1 or length > 100) return false;
-    return true;
-}
-fn v22(x: std.json.Value) bool {
+fn v_05c26c07(x: std.json.Value) bool {
     if (x != .object) return false;
-    if (x.object.get("hubId")) |value| {
-        if (!v23(value)) return false;
+    if (x.object.get("record")) |value| {
+        if (!v_5122a984(value)) return false;
     } else return false;
-    if (x.object.get("chatId")) |value| {
-        if (!v25(value)) return false;
+    if (x.object.get("state")) |value| {
+        if (!v_5122a984(value)) return false;
     } else return false;
-    if (x.object.get("allocationId")) |value| {
-        if (!v28(value)) return false;
-    } else return false;
-    if (x.object.get("blockId")) |value| {
-        if (!v29(value)) return false;
-    } else return false;
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "hubId") or std.mem.eql(u8, key, "chatId") or std.mem.eql(u8, key, "allocationId") or std.mem.eql(u8, key, "blockId"))) return false;
-    }
     return true;
 }
-fn v23(x: std.json.Value) bool {
-    return v24(x);
-}
-fn v24(x: std.json.Value) bool {
-    if (x != .string) return false;
-    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
-    _ = length;
-    return pattern(x.string, &.{ .{ .chars = "0123456789abcdef", .min = 8, .max = 8 }, .{ .chars = "-", .min = 1, .max = 1 }, .{ .chars = "0123456789abcdef", .min = 4, .max = 4 }, .{ .chars = "-", .min = 1, .max = 1 }, .{ .chars = "0123456789abcdef", .min = 4, .max = 4 }, .{ .chars = "-", .min = 1, .max = 1 }, .{ .chars = "0123456789abcdef", .min = 4, .max = 4 }, .{ .chars = "-", .min = 1, .max = 1 }, .{ .chars = "0123456789abcdef", .min = 12, .max = 12 } });
-}
-fn v25(x: std.json.Value) bool {
-    return v26(x);
-}
-fn v26(x: std.json.Value) bool {
-    return v27(x);
-}
-fn v27(x: std.json.Value) bool {
-    if (x != .string) return false;
-    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
-    _ = length;
-    return pattern(x.string, &.{ .{ .chars = "123456789", .min = 1, .max = 1 }, .{ .chars = "0123456789", .min = 0, .max = 15 } });
-}
-fn v28(x: std.json.Value) bool {
-    return v24(x);
-}
-fn v29(x: std.json.Value) bool {
-    return v30(x);
-}
-fn v30(x: std.json.Value) bool {
-    if (x != .string) return false;
-    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
-    _ = length;
-    return pattern(x.string, &.{ .{ .chars = "b", .min = 1, .max = 1 }, .{ .chars = "l", .min = 1, .max = 1 }, .{ .chars = "o", .min = 1, .max = 1 }, .{ .chars = "c", .min = 1, .max = 1 }, .{ .chars = "k", .min = 1, .max = 1 }, .{ .chars = ":", .min = 1, .max = 1 }, .{ .chars = "0123456789abcdef", .min = 8, .max = 8 }, .{ .chars = "-", .min = 1, .max = 1 }, .{ .chars = "0123456789abcdef", .min = 4, .max = 4 }, .{ .chars = "-", .min = 1, .max = 1 }, .{ .chars = "0123456789abcdef", .min = 4, .max = 4 }, .{ .chars = "-", .min = 1, .max = 1 }, .{ .chars = "0123456789abcdef", .min = 4, .max = 4 }, .{ .chars = "-", .min = 1, .max = 1 }, .{ .chars = "0123456789abcdef", .min = 12, .max = 12 } });
-}
-fn v31(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("hubId")) |value| {
-        if (!v32(value)) return false;
-    } else return false;
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "hubId"))) return false;
-    }
-    return true;
-}
-fn v32(x: std.json.Value) bool {
-    return v24(x);
-}
-fn v33(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("scope")) |value| {
-        if (!v34(value)) return false;
-    }
-    if (x.object.get("launcher")) |value| {
-        if (!v35(value)) return false;
-    }
-    if (x.object.get("body")) |value| {
-        if (!v36(value)) return false;
-    } else return false;
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "scope") or std.mem.eql(u8, key, "launcher") or std.mem.eql(u8, key, "body"))) return false;
-    }
-    return true;
-}
-fn v34(x: std.json.Value) bool {
-    return v22(x);
-}
-fn v35(x: std.json.Value) bool {
-    return v31(x);
-}
-fn v36(x: std.json.Value) bool {
-    if (x != .string) return false;
-    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
-    if (length < 1 or length > 1048576) return false;
-    return true;
-}
-fn v37(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("connectionId")) |value| {
-        if (!v38(value)) return false;
-    } else return false;
-    if (x.object.get("id")) |value| {
-        if (!v40(value)) return false;
-    } else return false;
-    if (x.object.get("scope")) |value| {
-        if (!v41(value)) return false;
-    }
-    if (x.object.get("launcher")) |value| {
-        if (!v42(value)) return false;
-    }
-    if (x.object.get("body")) |value| {
-        if (!v43(value)) return false;
-    } else return false;
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "connectionId") or std.mem.eql(u8, key, "id") or std.mem.eql(u8, key, "scope") or std.mem.eql(u8, key, "launcher") or std.mem.eql(u8, key, "body"))) return false;
-    }
-    return true;
-}
-fn v38(x: std.json.Value) bool {
-    return v39(x);
-}
-fn v39(x: std.json.Value) bool {
-    if (x != .string) return false;
-    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
-    _ = length;
-    return pattern(x.string, &.{.{ .chars = "0123456789abcdef", .min = 64, .max = 64 }});
-}
-fn v40(x: std.json.Value) bool {
-    return v39(x);
-}
-fn v41(x: std.json.Value) bool {
-    return v22(x);
-}
-fn v42(x: std.json.Value) bool {
-    return v31(x);
-}
-fn v43(x: std.json.Value) bool {
-    if (x != .string) return false;
-    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
-    if (length < 1 or length > 1048576) return false;
-    return true;
-}
-fn v44(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("requestId")) |value| {
-        if (!v45(value)) return false;
-    } else return false;
-    if (x.object.get("title")) |value| {
-        if (!v46(value)) return false;
-    } else return false;
-    if (x.object.get("cwd")) |value| {
-        if (!v47(value)) return false;
-    } else return false;
-    if (x.object.get("problem")) |value| {
-        if (!v49(value)) return false;
-    }
-    if (x.object.get("description")) |value| {
-        if (!v50(value)) return false;
-    }
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "requestId") or std.mem.eql(u8, key, "title") or std.mem.eql(u8, key, "cwd") or std.mem.eql(u8, key, "problem") or std.mem.eql(u8, key, "description"))) return false;
-    }
-    return true;
-}
-fn v45(x: std.json.Value) bool {
-    return v24(x);
-}
-fn v46(x: std.json.Value) bool {
-    if (x != .string) return false;
-    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
-    if (length < 1 or length > 200) return false;
-    return true;
-}
-fn v47(x: std.json.Value) bool {
-    return v48(x);
-}
-fn v48(x: std.json.Value) bool {
-    if (x != .string) return false;
-    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
-    if (length > 4096) return false;
-    return true;
-}
-fn v49(x: std.json.Value) bool {
-    if (x != .string) return false;
-    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
-    if (length > 2048) return false;
-    return true;
-}
-fn v50(x: std.json.Value) bool {
-    if (x != .string) return false;
-    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
-    if (length > 8192) return false;
-    return true;
-}
-fn v51(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("hubId")) |value| {
-        if (!v52(value)) return false;
-    } else return false;
-    if (x.object.get("machineId")) |value| {
-        if (!v53(value)) return false;
-    } else return false;
-    if (x.object.get("chatId")) |value| {
-        if (!v54(value)) return false;
-    } else return false;
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "hubId") or std.mem.eql(u8, key, "machineId") or std.mem.eql(u8, key, "chatId"))) return false;
-    }
-    return true;
-}
-fn v52(x: std.json.Value) bool {
-    return v24(x);
-}
-fn v53(x: std.json.Value) bool {
-    return v15(x);
-}
-fn v54(x: std.json.Value) bool {
-    return v26(x);
-}
-fn v55(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("chatId")) |value| {
-        if (!v56(value)) return false;
-    } else return false;
-    if (x.object.get("body")) |value| {
-        if (!v57(value)) return false;
-    } else return false;
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "chatId") or std.mem.eql(u8, key, "body"))) return false;
-    }
-    return true;
-}
-fn v56(x: std.json.Value) bool {
-    return v26(x);
-}
-fn v57(x: std.json.Value) bool {
-    if (x != .string) return false;
-    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
-    if (length < 1 or length > 131072) return false;
-    return true;
-}
-fn v58(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("hubId")) |value| {
-        if (!v59(value)) return false;
-    } else return false;
-    if (x.object.get("machineId")) |value| {
-        if (!v60(value)) return false;
-    } else return false;
-    if (x.object.get("chatId")) |value| {
-        if (!v61(value)) return false;
-    } else return false;
-    if (x.object.get("body")) |value| {
-        if (!v62(value)) return false;
-    } else return false;
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "hubId") or std.mem.eql(u8, key, "machineId") or std.mem.eql(u8, key, "chatId") or std.mem.eql(u8, key, "body"))) return false;
-    }
-    return true;
-}
-fn v59(x: std.json.Value) bool {
-    return v24(x);
-}
-fn v60(x: std.json.Value) bool {
-    return v15(x);
-}
-fn v61(x: std.json.Value) bool {
-    return v26(x);
-}
-fn v62(x: std.json.Value) bool {
-    if (x != .string) return false;
-    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
-    if (length < 1 or length > 1048576) return false;
-    return true;
-}
-fn v63(x: std.json.Value) bool {
-    return v64(x) or v69(x) or v75(x) or v80(x) or v88(x) or v110(x);
-}
-fn v64(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("version")) |value| {
-        if (!v65(value)) return false;
-    } else return false;
-    if (x.object.get("id")) |value| {
-        if (!v66(value)) return false;
-    } else return false;
-    if (x.object.get("command")) |value| {
-        if (!v67(value)) return false;
-    } else return false;
-    if (x.object.get("args")) |value| {
-        if (!v68(value)) return false;
-    } else return false;
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "version") or std.mem.eql(u8, key, "id") or std.mem.eql(u8, key, "command") or std.mem.eql(u8, key, "args"))) return false;
-    }
-    return true;
-}
-fn v65(x: std.json.Value) bool {
-    return integer(x, 1, 1);
-}
-fn v66(x: std.json.Value) bool {
-    return v24(x);
-}
-fn v67(x: std.json.Value) bool {
-    return x == .string and std.mem.eql(u8, x.string, "launch_task");
-}
-fn v68(x: std.json.Value) bool {
-    return v55(x);
-}
-fn v69(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("version")) |value| {
-        if (!v70(value)) return false;
-    } else return false;
-    if (x.object.get("id")) |value| {
-        if (!v71(value)) return false;
-    } else return false;
-    if (x.object.get("command")) |value| {
-        if (!v72(value)) return false;
-    } else return false;
-    if (x.object.get("args")) |value| {
-        if (!v73(value)) return false;
-    } else return false;
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "version") or std.mem.eql(u8, key, "id") or std.mem.eql(u8, key, "command") or std.mem.eql(u8, key, "args"))) return false;
-    }
-    return true;
-}
-fn v70(x: std.json.Value) bool {
-    return integer(x, 1, 1);
-}
-fn v71(x: std.json.Value) bool {
-    return v24(x);
-}
-fn v72(x: std.json.Value) bool {
-    return x == .string and std.mem.eql(u8, x.string, "launch_list");
-}
-fn v73(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("after")) |value| {
-        if (!v74(value)) return false;
-    }
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "after"))) return false;
-    }
-    return true;
-}
-fn v74(x: std.json.Value) bool {
-    return v26(x);
-}
-fn v75(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("version")) |value| {
-        if (!v76(value)) return false;
-    } else return false;
-    if (x.object.get("id")) |value| {
-        if (!v77(value)) return false;
-    } else return false;
-    if (x.object.get("command")) |value| {
-        if (!v78(value)) return false;
-    } else return false;
-    if (x.object.get("args")) |value| {
-        if (!v79(value)) return false;
-    } else return false;
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "version") or std.mem.eql(u8, key, "id") or std.mem.eql(u8, key, "command") or std.mem.eql(u8, key, "args"))) return false;
-    }
-    return true;
-}
-fn v76(x: std.json.Value) bool {
-    return integer(x, 1, 1);
-}
-fn v77(x: std.json.Value) bool {
-    return v24(x);
-}
-fn v78(x: std.json.Value) bool {
-    return x == .string and std.mem.eql(u8, x.string, "launch_create");
-}
-fn v79(x: std.json.Value) bool {
-    return v44(x);
-}
-fn v80(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("version")) |value| {
-        if (!v81(value)) return false;
-    } else return false;
-    if (x.object.get("id")) |value| {
-        if (!v82(value)) return false;
-    } else return false;
-    if (x.object.get("command")) |value| {
-        if (!v83(value)) return false;
-    } else return false;
-    if (x.object.get("args")) |value| {
-        if (!v84(value)) return false;
-    } else return false;
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "version") or std.mem.eql(u8, key, "id") or std.mem.eql(u8, key, "command") or std.mem.eql(u8, key, "args"))) return false;
-    }
-    return true;
-}
-fn v81(x: std.json.Value) bool {
-    return integer(x, 1, 1);
-}
-fn v82(x: std.json.Value) bool {
-    return v24(x);
-}
-fn v83(x: std.json.Value) bool {
-    return x == .string and std.mem.eql(u8, x.string, "launch_open");
-}
-fn v84(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("requestId")) |value| {
-        if (!v85(value)) return false;
-    } else return false;
-    if (x.object.get("chatId")) |value| {
-        if (!v86(value)) return false;
-    } else return false;
-    if (x.object.get("confirmedOnly")) |value| {
-        if (!v87(value)) return false;
-    }
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "requestId") or std.mem.eql(u8, key, "chatId") or std.mem.eql(u8, key, "confirmedOnly"))) return false;
-    }
-    return true;
-}
-fn v85(x: std.json.Value) bool {
-    return v24(x);
-}
-fn v86(x: std.json.Value) bool {
-    return v26(x);
-}
-fn v87(x: std.json.Value) bool {
-    return x == .bool;
-}
-fn v88(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("version")) |value| {
-        if (!v89(value)) return false;
-    } else return false;
-    if (x.object.get("id")) |value| {
-        if (!v90(value)) return false;
-    } else return false;
-    if (x.object.get("command")) |value| {
-        if (!v91(value)) return false;
-    } else return false;
-    if (x.object.get("args")) |value| {
-        if (!v92(value)) return false;
-    } else return false;
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "version") or std.mem.eql(u8, key, "id") or std.mem.eql(u8, key, "command") or std.mem.eql(u8, key, "args"))) return false;
-    }
-    return true;
-}
-fn v89(x: std.json.Value) bool {
-    return integer(x, 1, 1);
-}
-fn v90(x: std.json.Value) bool {
-    return v24(x);
-}
-fn v91(x: std.json.Value) bool {
-    return x == .string and std.mem.eql(u8, x.string, "launch_adopt");
-}
-fn v92(x: std.json.Value) bool {
-    return v93(x);
-}
-fn v93(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("chatId")) |value| {
-        if (!v94(value)) return false;
-    } else return false;
-    if (x.object.get("requestId")) |value| {
-        if (!v95(value)) return false;
-    } else return false;
-    if (x.object.get("port")) |value| {
-        if (!v96(value)) return false;
-    } else return false;
-    if (x.object.get("target")) |value| {
-        if (!v97(value)) return false;
-    } else return false;
-    if (x.object.get("bootstrap")) |value| {
-        if (!v104(value)) return false;
-    } else return false;
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "chatId") or std.mem.eql(u8, key, "requestId") or std.mem.eql(u8, key, "port") or std.mem.eql(u8, key, "target") or std.mem.eql(u8, key, "bootstrap"))) return false;
-    }
-    return true;
-}
-fn v94(x: std.json.Value) bool {
-    return v26(x);
-}
-fn v95(x: std.json.Value) bool {
-    return v24(x);
-}
-fn v96(x: std.json.Value) bool {
-    return integer(x, 1, 65535);
-}
-fn v97(x: std.json.Value) bool {
-    return v98(x);
-}
-fn v98(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("executable")) |value| {
-        if (!v99(value)) return false;
-    } else return false;
-    if (x.object.get("server")) |value| {
-        if (!v100(value)) return false;
-    } else return false;
-    if (x.object.get("hostId")) |value| {
-        if (!v102(value)) return false;
-    } else return false;
-    if (x.object.get("instanceId")) |value| {
-        if (!v103(value)) return false;
-    } else return false;
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "executable") or std.mem.eql(u8, key, "server") or std.mem.eql(u8, key, "hostId") or std.mem.eql(u8, key, "instanceId"))) return false;
-    }
-    return true;
-}
-fn v99(x: std.json.Value) bool {
-    if (x != .string) return false;
-    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
-    if (length < 1 or length > 4096) return false;
-    return true;
-}
-fn v100(x: std.json.Value) bool {
-    return v101(x);
-}
-fn v101(x: std.json.Value) bool {
-    if (x != .string) return false;
-    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
-    if (length < 1 or length > 307) return false;
-    return true;
-}
-fn v102(x: std.json.Value) bool {
-    return v24(x);
-}
-fn v103(x: std.json.Value) bool {
-    return v24(x);
-}
-fn v104(x: std.json.Value) bool {
-    return v105(x);
-}
-fn v105(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("id")) |value| {
-        if (!v106(value)) return false;
-    } else return false;
-    if (x.object.get("root")) |value| {
-        if (!v107(value)) return false;
-    } else return false;
-    if (x.object.get("blockId")) |value| {
-        if (!v108(value)) return false;
-    } else return false;
-    if (x.object.get("kind")) |value| {
-        if (!v109(value)) return false;
-    }
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "id") or std.mem.eql(u8, key, "root") or std.mem.eql(u8, key, "blockId") or std.mem.eql(u8, key, "kind"))) return false;
-    }
-    return true;
-}
-fn v106(x: std.json.Value) bool {
-    return v24(x);
-}
-fn v107(x: std.json.Value) bool {
-    return v48(x);
-}
-fn v108(x: std.json.Value) bool {
-    return v30(x);
-}
-fn v109(x: std.json.Value) bool {
-    return x == .string and std.mem.eql(u8, x.string, "here");
-}
-fn v110(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("version")) |value| {
-        if (!v111(value)) return false;
-    } else return false;
-    if (x.object.get("id")) |value| {
-        if (!v112(value)) return false;
-    } else return false;
-    if (x.object.get("command")) |value| {
-        if (!v113(value)) return false;
-    } else return false;
-    if (x.object.get("args")) |value| {
-        if (!v114(value)) return false;
-    } else return false;
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "version") or std.mem.eql(u8, key, "id") or std.mem.eql(u8, key, "command") or std.mem.eql(u8, key, "args"))) return false;
-    }
-    return true;
-}
-fn v111(x: std.json.Value) bool {
-    return integer(x, 1, 1);
-}
-fn v112(x: std.json.Value) bool {
-    return v24(x);
-}
-fn v113(x: std.json.Value) bool {
-    return x == .string and std.mem.eql(u8, x.string, "launch_inspect");
-}
-fn v114(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("chatId")) |value| {
-        if (!v115(value)) return false;
-    } else return false;
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "chatId"))) return false;
-    }
-    return true;
-}
-fn v115(x: std.json.Value) bool {
-    return v26(x);
-}
-fn v116(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("managedParentChatId")) |value| {
-        if (!v117(value)) return false;
-    }
-    if (x.object.get("agentRune")) |value| {
-        if (!v118(value)) return false;
-    }
-    if (x.object.get("agentName")) |value| {
-        if (!v120(value)) return false;
-    }
-    if (x.object.get("agentNameAlgorithm")) |value| {
-        if (!v126(value)) return false;
-    }
-    if (x.object.get("chatId")) |value| {
-        if (!v127(value)) return false;
-    } else return false;
-    if (x.object.get("title")) |value| {
-        if (!v128(value)) return false;
-    } else return false;
-    if (x.object.get("cwd")) |value| {
-        if (!v129(value)) return false;
-    } else return false;
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "managedParentChatId") or std.mem.eql(u8, key, "agentRune") or std.mem.eql(u8, key, "agentName") or std.mem.eql(u8, key, "agentNameAlgorithm") or std.mem.eql(u8, key, "chatId") or std.mem.eql(u8, key, "title") or std.mem.eql(u8, key, "cwd"))) return false;
-    }
-    return true;
-}
-fn v117(x: std.json.Value) bool {
-    return v26(x);
-}
-fn v118(x: std.json.Value) bool {
-    return v119(x);
-}
-fn v119(x: std.json.Value) bool {
-    return x == .string and (std.mem.eql(u8, x.string, "\xe1\x9a\xa0") or std.mem.eql(u8, x.string, "\xe1\x9a\xa1") or std.mem.eql(u8, x.string, "\xe1\x9a\xa2") or std.mem.eql(u8, x.string, "\xe1\x9a\xa3") or std.mem.eql(u8, x.string, "\xe1\x9a\xa4") or std.mem.eql(u8, x.string, "\xe1\x9a\xa5") or std.mem.eql(u8, x.string, "\xe1\x9a\xa6") or std.mem.eql(u8, x.string, "\xe1\x9a\xa7") or std.mem.eql(u8, x.string, "\xe1\x9a\xa8") or std.mem.eql(u8, x.string, "\xe1\x9a\xa9") or std.mem.eql(u8, x.string, "\xe1\x9a\xaa") or std.mem.eql(u8, x.string, "\xe1\x9a\xab") or std.mem.eql(u8, x.string, "\xe1\x9a\xac") or std.mem.eql(u8, x.string, "\xe1\x9a\xad") or std.mem.eql(u8, x.string, "\xe1\x9a\xae") or std.mem.eql(u8, x.string, "\xe1\x9a\xaf") or std.mem.eql(u8, x.string, "\xe1\x9a\xb0") or std.mem.eql(u8, x.string, "\xe1\x9a\xb1") or std.mem.eql(u8, x.string, "\xe1\x9a\xb2") or std.mem.eql(u8, x.string, "\xe1\x9a\xb3") or std.mem.eql(u8, x.string, "\xe1\x9a\xb4") or std.mem.eql(u8, x.string, "\xe1\x9a\xb5") or std.mem.eql(u8, x.string, "\xe1\x9a\xb6") or std.mem.eql(u8, x.string, "\xe1\x9a\xb7") or std.mem.eql(u8, x.string, "\xe1\x9a\xb8") or std.mem.eql(u8, x.string, "\xe1\x9a\xb9") or std.mem.eql(u8, x.string, "\xe1\x9a\xba") or std.mem.eql(u8, x.string, "\xe1\x9a\xbb") or std.mem.eql(u8, x.string, "\xe1\x9a\xbc") or std.mem.eql(u8, x.string, "\xe1\x9a\xbd") or std.mem.eql(u8, x.string, "\xe1\x9a\xbe") or std.mem.eql(u8, x.string, "\xe1\x9a\xbf") or std.mem.eql(u8, x.string, "\xe1\x9b\x80") or std.mem.eql(u8, x.string, "\xe1\x9b\x81") or std.mem.eql(u8, x.string, "\xe1\x9b\x82") or std.mem.eql(u8, x.string, "\xe1\x9b\x83") or std.mem.eql(u8, x.string, "\xe1\x9b\x84") or std.mem.eql(u8, x.string, "\xe1\x9b\x85") or std.mem.eql(u8, x.string, "\xe1\x9b\x86") or std.mem.eql(u8, x.string, "\xe1\x9b\x87") or std.mem.eql(u8, x.string, "\xe1\x9b\x88") or std.mem.eql(u8, x.string, "\xe1\x9b\x89") or std.mem.eql(u8, x.string, "\xe1\x9b\x8a") or std.mem.eql(u8, x.string, "\xe1\x9b\x8b") or std.mem.eql(u8, x.string, "\xe1\x9b\x8c") or std.mem.eql(u8, x.string, "\xe1\x9b\x8d") or std.mem.eql(u8, x.string, "\xe1\x9b\x8e") or std.mem.eql(u8, x.string, "\xe1\x9b\x8f") or std.mem.eql(u8, x.string, "\xe1\x9b\x90") or std.mem.eql(u8, x.string, "\xe1\x9b\x91") or std.mem.eql(u8, x.string, "\xe1\x9b\x92") or std.mem.eql(u8, x.string, "\xe1\x9b\x93") or std.mem.eql(u8, x.string, "\xe1\x9b\x94") or std.mem.eql(u8, x.string, "\xe1\x9b\x95") or std.mem.eql(u8, x.string, "\xe1\x9b\x96") or std.mem.eql(u8, x.string, "\xe1\x9b\x97") or std.mem.eql(u8, x.string, "\xe1\x9b\x98") or std.mem.eql(u8, x.string, "\xe1\x9b\x99") or std.mem.eql(u8, x.string, "\xe1\x9b\x9a") or std.mem.eql(u8, x.string, "\xe1\x9b\x9b") or std.mem.eql(u8, x.string, "\xe1\x9b\x9c") or std.mem.eql(u8, x.string, "\xe1\x9b\x9d") or std.mem.eql(u8, x.string, "\xe1\x9b\x9e") or std.mem.eql(u8, x.string, "\xe1\x9b\x9f") or std.mem.eql(u8, x.string, "\xe1\x9b\xa0") or std.mem.eql(u8, x.string, "\xe1\x9b\xa1") or std.mem.eql(u8, x.string, "\xe1\x9b\xa2") or std.mem.eql(u8, x.string, "\xe1\x9b\xa3") or std.mem.eql(u8, x.string, "\xe1\x9b\xa4") or std.mem.eql(u8, x.string, "\xe1\x9b\xa5") or std.mem.eql(u8, x.string, "\xe1\x9b\xa6") or std.mem.eql(u8, x.string, "\xe1\x9b\xa7") or std.mem.eql(u8, x.string, "\xe1\x9b\xa8") or std.mem.eql(u8, x.string, "\xe1\x9b\xa9") or std.mem.eql(u8, x.string, "\xe1\x9b\xaa") or std.mem.eql(u8, x.string, "\xe1\x9b\xae") or std.mem.eql(u8, x.string, "\xe1\x9b\xaf") or std.mem.eql(u8, x.string, "\xe1\x9b\xb0") or std.mem.eql(u8, x.string, "\xe1\x9b\xb1") or std.mem.eql(u8, x.string, "\xe1\x9b\xb2") or std.mem.eql(u8, x.string, "\xe1\x9b\xb3") or std.mem.eql(u8, x.string, "\xe1\x9b\xb4") or std.mem.eql(u8, x.string, "\xe1\x9b\xb5") or std.mem.eql(u8, x.string, "\xe1\x9b\xb6") or std.mem.eql(u8, x.string, "\xe1\x9b\xb7") or std.mem.eql(u8, x.string, "\xe1\x9b\xb8") or std.mem.eql(u8, x.string, "\xce\x94"));
-}
-fn v120(x: std.json.Value) bool {
-    return v121(x);
-}
-fn v121(x: std.json.Value) bool {
-    return v122(x) or v123(x) or v124(x) or v125(x);
-}
-fn v122(x: std.json.Value) bool {
-    if (x != .string) return false;
-    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
-    if (length < 1 or length > 64) return false;
-    return pattern(x.string, &.{ .{ .chars = "abcdefghijklmnopqrstuvwxyz", .min = 1, .max = 1 }, .{ .chars = "abcdefghijklmnopqrstuvwxyz0123456789-", .min = 0, .max = 63 } });
-}
-fn v123(x: std.json.Value) bool {
-    if (x != .string) return false;
-    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
-    if (length < 1 or length > 64) return false;
-    return pattern(x.string, &.{ .{ .chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZ", .min = 2, .max = 2 }, .{ .chars = "0", .min = 1, .max = 1 }, .{ .chars = "0", .min = 1, .max = 1 }, .{ .chars = "123456789", .min = 1, .max = 1 } });
-}
-fn v124(x: std.json.Value) bool {
-    if (x != .string) return false;
-    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
-    if (length < 1 or length > 64) return false;
-    return pattern(x.string, &.{ .{ .chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZ", .min = 2, .max = 2 }, .{ .chars = "0", .min = 1, .max = 1 }, .{ .chars = "123456789", .min = 1, .max = 1 }, .{ .chars = "0123456789", .min = 1, .max = 1 } });
-}
-fn v125(x: std.json.Value) bool {
-    if (x != .string) return false;
-    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
-    if (length < 1 or length > 64) return false;
-    return pattern(x.string, &.{ .{ .chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZ", .min = 2, .max = 2 }, .{ .chars = "123456789", .min = 1, .max = 1 }, .{ .chars = "0123456789", .min = 2, .max = 61 } });
-}
-fn v126(x: std.json.Value) bool {
-    return v121(x);
-}
-fn v127(x: std.json.Value) bool {
-    return v26(x);
-}
-fn v128(x: std.json.Value) bool {
+fn v_06a4756e(x: std.json.Value) bool {
     if (x != .string) return false;
     const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
     if (length > 200) return false;
     return true;
 }
-fn v129(x: std.json.Value) bool {
-    return v48(x);
-}
-fn v130(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("hubId")) |value| {
-        if (!v131(value)) return false;
-    } else return false;
-    if (x.object.get("machineId")) |value| {
-        if (!v132(value)) return false;
-    } else return false;
-    if (x.object.get("items")) |value| {
-        if (!v133(value)) return false;
-    } else return false;
-    if (x.object.get("next")) |value| {
-        if (!v135(value)) return false;
-    }
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "hubId") or std.mem.eql(u8, key, "machineId") or std.mem.eql(u8, key, "items") or std.mem.eql(u8, key, "next"))) return false;
-    }
-    return true;
-}
-fn v131(x: std.json.Value) bool {
-    return v24(x);
-}
-fn v132(x: std.json.Value) bool {
-    return v15(x);
-}
-fn v133(x: std.json.Value) bool {
-    if (x != .array or x.array.items.len < 0 or x.array.items.len > 25) return false;
-    for (x.array.items) |value| {
-        if (!v134(value)) return false;
-    }
-    return true;
-}
-fn v134(x: std.json.Value) bool {
-    return v116(x);
-}
-fn v135(x: std.json.Value) bool {
-    return v26(x);
-}
-fn v136(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("agentRune")) |value| {
-        if (!v137(value)) return false;
-    }
-    if (x.object.get("agentName")) |value| {
-        if (!v138(value)) return false;
-    }
-    if (x.object.get("agentNameAlgorithm")) |value| {
-        if (!v139(value)) return false;
-    }
-    if (x.object.get("hubId")) |value| {
-        if (!v140(value)) return false;
-    } else return false;
-    if (x.object.get("machineId")) |value| {
-        if (!v141(value)) return false;
-    } else return false;
-    if (x.object.get("requestId")) |value| {
-        if (!v142(value)) return false;
-    } else return false;
-    if (x.object.get("chatId")) |value| {
-        if (!v143(value)) return false;
-    } else return false;
-    if (x.object.get("title")) |value| {
-        if (!v144(value)) return false;
-    } else return false;
-    if (x.object.get("cwd")) |value| {
-        if (!v145(value)) return false;
-    } else return false;
-    if (x.object.get("brief")) |value| {
-        if (!v146(value)) return false;
-    } else return false;
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "agentRune") or std.mem.eql(u8, key, "agentName") or std.mem.eql(u8, key, "agentNameAlgorithm") or std.mem.eql(u8, key, "hubId") or std.mem.eql(u8, key, "machineId") or std.mem.eql(u8, key, "requestId") or std.mem.eql(u8, key, "chatId") or std.mem.eql(u8, key, "title") or std.mem.eql(u8, key, "cwd") or std.mem.eql(u8, key, "brief"))) return false;
-    }
-    return true;
-}
-fn v137(x: std.json.Value) bool {
-    return v119(x);
-}
-fn v138(x: std.json.Value) bool {
-    return v121(x);
-}
-fn v139(x: std.json.Value) bool {
-    return v121(x);
-}
-fn v140(x: std.json.Value) bool {
-    return v24(x);
-}
-fn v141(x: std.json.Value) bool {
-    return v15(x);
-}
-fn v142(x: std.json.Value) bool {
-    return v24(x);
-}
-fn v143(x: std.json.Value) bool {
-    return v26(x);
-}
-fn v144(x: std.json.Value) bool {
-    if (x != .string) return false;
-    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
-    if (length < 1 or length > 200) return false;
-    return true;
-}
-fn v145(x: std.json.Value) bool {
-    return v48(x);
-}
-fn v146(x: std.json.Value) bool {
-    return v147(x);
-}
-fn v147(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("problem")) |value| {
-        if (!v148(value)) return false;
-    }
-    if (x.object.get("description")) |value| {
-        if (!v149(value)) return false;
-    }
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "problem") or std.mem.eql(u8, key, "description"))) return false;
-    }
-    return true;
-}
-fn v148(x: std.json.Value) bool {
-    if (x != .string) return false;
-    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
-    if (length > 2048) return false;
-    return true;
-}
-fn v149(x: std.json.Value) bool {
-    if (x != .string) return false;
-    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
-    if (length > 8192) return false;
-    return true;
-}
-fn v150(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("hubId")) |value| {
-        if (!v151(value)) return false;
-    } else return false;
-    if (x.object.get("machineId")) |value| {
-        if (!v152(value)) return false;
-    } else return false;
-    if (x.object.get("ack")) |value| {
-        if (!v153(value)) return false;
-    } else return false;
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "hubId") or std.mem.eql(u8, key, "machineId") or std.mem.eql(u8, key, "ack"))) return false;
-    }
-    return true;
-}
-fn v151(x: std.json.Value) bool {
-    return v24(x);
-}
-fn v152(x: std.json.Value) bool {
-    return v15(x);
-}
-fn v153(x: std.json.Value) bool {
-    return v154(x);
-}
-fn v154(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("version")) |value| {
-        if (!v155(value)) return false;
-    } else return false;
-    if (x.object.get("chatId")) |value| {
-        if (!v156(value)) return false;
-    } else return false;
-    if (x.object.get("requestId")) |value| {
-        if (!v157(value)) return false;
-    } else return false;
-    if (x.object.get("taskId")) |value| {
-        if (!v158(value)) return false;
-    } else return false;
-    if (x.object.get("status")) |value| {
-        if (!v159(value)) return false;
-    } else return false;
-    if (x.object.get("completion")) |value| {
-        if (!v161(value)) return false;
-    } else return false;
-    if (x.object.get("bestEffort")) |value| {
-        if (!v162(value)) return false;
-    } else return false;
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "version") or std.mem.eql(u8, key, "chatId") or std.mem.eql(u8, key, "requestId") or std.mem.eql(u8, key, "taskId") or std.mem.eql(u8, key, "status") or std.mem.eql(u8, key, "completion") or std.mem.eql(u8, key, "bestEffort"))) return false;
-    }
-    return true;
-}
-fn v155(x: std.json.Value) bool {
-    return integer(x, 1, 1);
-}
-fn v156(x: std.json.Value) bool {
-    return v26(x);
-}
-fn v157(x: std.json.Value) bool {
-    return v24(x);
-}
-fn v158(x: std.json.Value) bool {
-    return v26(x);
-}
-fn v159(x: std.json.Value) bool {
-    return v160(x);
-}
-fn v160(x: std.json.Value) bool {
-    return x == .string and (std.mem.eql(u8, x.string, "admitted") or std.mem.eql(u8, x.string, "reused"));
-}
-fn v161(x: std.json.Value) bool {
-    return x == .string and std.mem.eql(u8, x.string, "not_waited");
-}
-fn v162(x: std.json.Value) bool {
-    return x == .bool and x.bool == true;
-}
-fn v163(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("hubId")) |value| {
-        if (!v164(value)) return false;
-    } else return false;
-    if (x.object.get("machineId")) |value| {
-        if (!v165(value)) return false;
-    } else return false;
-    if (x.object.get("ack")) |value| {
-        if (!v166(value)) return false;
-    } else return false;
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "hubId") or std.mem.eql(u8, key, "machineId") or std.mem.eql(u8, key, "ack"))) return false;
-    }
-    return true;
-}
-fn v164(x: std.json.Value) bool {
-    return v24(x);
-}
-fn v165(x: std.json.Value) bool {
-    return v15(x);
-}
-fn v166(x: std.json.Value) bool {
-    return v167(x);
-}
-fn v167(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("version")) |value| {
-        if (!v168(value)) return false;
-    } else return false;
-    if (x.object.get("hubId")) |value| {
-        if (!v169(value)) return false;
-    } else return false;
-    if (x.object.get("chatId")) |value| {
-        if (!v170(value)) return false;
-    } else return false;
-    if (x.object.get("requestId")) |value| {
-        if (!v171(value)) return false;
-    } else return false;
-    if (x.object.get("allocationId")) |value| {
-        if (!v172(value)) return false;
-    } else return false;
-    if (x.object.get("taskId")) |value| {
-        if (!v173(value)) return false;
-    } else return false;
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "version") or std.mem.eql(u8, key, "hubId") or std.mem.eql(u8, key, "chatId") or std.mem.eql(u8, key, "requestId") or std.mem.eql(u8, key, "allocationId") or std.mem.eql(u8, key, "taskId"))) return false;
-    }
-    return true;
-}
-fn v168(x: std.json.Value) bool {
-    return integer(x, 1, 1);
-}
-fn v169(x: std.json.Value) bool {
-    return v24(x);
-}
-fn v170(x: std.json.Value) bool {
-    return v26(x);
-}
-fn v171(x: std.json.Value) bool {
-    return v24(x);
-}
-fn v172(x: std.json.Value) bool {
-    return v24(x);
-}
-fn v173(x: std.json.Value) bool {
-    return v26(x);
-}
-fn v174(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("hubId")) |value| {
-        if (!v175(value)) return false;
-    } else return false;
-    if (x.object.get("machineId")) |value| {
-        if (!v176(value)) return false;
-    } else return false;
-    if (x.object.get("status")) |value| {
-        if (!v177(value)) return false;
-    } else return false;
-    if (x.object.get("inspection")) |value| {
-        if (!v209(value)) return false;
-    } else return false;
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "hubId") or std.mem.eql(u8, key, "machineId") or std.mem.eql(u8, key, "status") or std.mem.eql(u8, key, "inspection"))) return false;
-    }
-    return true;
-}
-fn v175(x: std.json.Value) bool {
-    return v24(x);
-}
-fn v176(x: std.json.Value) bool {
-    return v15(x);
-}
-fn v177(x: std.json.Value) bool {
-    return v178(x);
-}
-fn v178(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("version")) |value| {
-        if (!v179(value)) return false;
-    } else return false;
-    if (x.object.get("hubId")) |value| {
-        if (!v180(value)) return false;
-    } else return false;
-    if (x.object.get("chatId")) |value| {
-        if (!v181(value)) return false;
-    } else return false;
-    if (x.object.get("taskId")) |value| {
-        if (!v182(value)) return false;
-    } else return false;
-    if (x.object.get("status")) |value| {
-        if (!v185(value)) return false;
-    } else return false;
-    if (x.object.get("binding")) |value| {
-        if (!v187(value)) return false;
-    } else return false;
-    if (x.object.get("previousBinding")) |value| {
-        if (!v205(value)) return false;
-    } else return false;
-    if (x.object.get("bestEffort")) |value| {
-        if (!v208(value)) return false;
-    } else return false;
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "version") or std.mem.eql(u8, key, "hubId") or std.mem.eql(u8, key, "chatId") or std.mem.eql(u8, key, "taskId") or std.mem.eql(u8, key, "status") or std.mem.eql(u8, key, "binding") or std.mem.eql(u8, key, "previousBinding") or std.mem.eql(u8, key, "bestEffort"))) return false;
-    }
-    return true;
-}
-fn v179(x: std.json.Value) bool {
-    return integer(x, 1, 1);
-}
-fn v180(x: std.json.Value) bool {
-    return v24(x);
-}
-fn v181(x: std.json.Value) bool {
-    return v26(x);
-}
-fn v182(x: std.json.Value) bool {
-    return v183(x) or v184(x);
-}
-fn v183(x: std.json.Value) bool {
-    return v26(x);
-}
-fn v184(x: std.json.Value) bool {
-    return x == .null;
-}
-fn v185(x: std.json.Value) bool {
-    return v186(x);
-}
-fn v186(x: std.json.Value) bool {
-    return x == .string and (std.mem.eql(u8, x.string, "unallocated") or std.mem.eql(u8, x.string, "pending") or std.mem.eql(u8, x.string, "allocated") or std.mem.eql(u8, x.string, "not_allocated") or std.mem.eql(u8, x.string, "uncertain") or std.mem.eql(u8, x.string, "aborted"));
-}
-fn v187(x: std.json.Value) bool {
-    return v188(x) or v204(x);
-}
-fn v188(x: std.json.Value) bool {
-    return v189(x);
-}
-fn v189(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("machineId")) |value| {
-        if (!v190(value)) return false;
-    } else return false;
-    if (x.object.get("cwd")) |value| {
-        if (!v191(value)) return false;
-    } else return false;
-    if (x.object.get("server")) |value| {
-        if (!v192(value)) return false;
-    } else return false;
-    if (x.object.get("hostId")) |value| {
-        if (!v193(value)) return false;
-    } else return false;
-    if (x.object.get("instanceId")) |value| {
-        if (!v194(value)) return false;
-    } else return false;
-    if (x.object.get("sessionId")) |value| {
-        if (!v195(value)) return false;
-    } else return false;
-    if (x.object.get("windowId")) |value| {
-        if (!v197(value)) return false;
-    } else return false;
-    if (x.object.get("blockId")) |value| {
-        if (!v199(value)) return false;
-    } else return false;
-    if (x.object.get("hubId")) |value| {
-        if (!v200(value)) return false;
-    } else return false;
-    if (x.object.get("chatId")) |value| {
-        if (!v201(value)) return false;
-    } else return false;
-    if (x.object.get("taskId")) |value| {
-        if (!v202(value)) return false;
-    } else return false;
-    if (x.object.get("readiness")) |value| {
-        if (!v203(value)) return false;
-    } else return false;
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "machineId") or std.mem.eql(u8, key, "cwd") or std.mem.eql(u8, key, "server") or std.mem.eql(u8, key, "hostId") or std.mem.eql(u8, key, "instanceId") or std.mem.eql(u8, key, "sessionId") or std.mem.eql(u8, key, "windowId") or std.mem.eql(u8, key, "blockId") or std.mem.eql(u8, key, "hubId") or std.mem.eql(u8, key, "chatId") or std.mem.eql(u8, key, "taskId") or std.mem.eql(u8, key, "readiness"))) return false;
-    }
-    return true;
-}
-fn v190(x: std.json.Value) bool {
-    if (x != .string) return false;
-    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
-    if (length < 1 or length > 200000) return false;
-    return true;
-}
-fn v191(x: std.json.Value) bool {
-    if (x != .string) return false;
-    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
-    if (length < 1 or length > 4096) return false;
-    return true;
-}
-fn v192(x: std.json.Value) bool {
-    return v101(x);
-}
-fn v193(x: std.json.Value) bool {
-    return v24(x);
-}
-fn v194(x: std.json.Value) bool {
-    return v24(x);
-}
-fn v195(x: std.json.Value) bool {
-    return v196(x);
-}
-fn v196(x: std.json.Value) bool {
-    if (x != .string) return false;
-    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
-    _ = length;
-    return pattern(x.string, &.{ .{ .chars = "s", .min = 1, .max = 1 }, .{ .chars = "e", .min = 1, .max = 1 }, .{ .chars = "s", .min = 1, .max = 1 }, .{ .chars = "s", .min = 1, .max = 1 }, .{ .chars = "i", .min = 1, .max = 1 }, .{ .chars = "o", .min = 1, .max = 1 }, .{ .chars = "n", .min = 1, .max = 1 }, .{ .chars = ":", .min = 1, .max = 1 }, .{ .chars = "0123456789abcdef", .min = 8, .max = 8 }, .{ .chars = "-", .min = 1, .max = 1 }, .{ .chars = "0123456789abcdef", .min = 4, .max = 4 }, .{ .chars = "-", .min = 1, .max = 1 }, .{ .chars = "0123456789abcdef", .min = 4, .max = 4 }, .{ .chars = "-", .min = 1, .max = 1 }, .{ .chars = "0123456789abcdef", .min = 4, .max = 4 }, .{ .chars = "-", .min = 1, .max = 1 }, .{ .chars = "0123456789abcdef", .min = 12, .max = 12 } });
-}
-fn v197(x: std.json.Value) bool {
-    return v198(x);
-}
-fn v198(x: std.json.Value) bool {
-    if (x != .string) return false;
-    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
-    _ = length;
-    return pattern(x.string, &.{ .{ .chars = "w", .min = 1, .max = 1 }, .{ .chars = "i", .min = 1, .max = 1 }, .{ .chars = "n", .min = 1, .max = 1 }, .{ .chars = "d", .min = 1, .max = 1 }, .{ .chars = "o", .min = 1, .max = 1 }, .{ .chars = "w", .min = 1, .max = 1 }, .{ .chars = ":", .min = 1, .max = 1 }, .{ .chars = "0123456789abcdef", .min = 8, .max = 8 }, .{ .chars = "-", .min = 1, .max = 1 }, .{ .chars = "0123456789abcdef", .min = 4, .max = 4 }, .{ .chars = "-", .min = 1, .max = 1 }, .{ .chars = "0123456789abcdef", .min = 4, .max = 4 }, .{ .chars = "-", .min = 1, .max = 1 }, .{ .chars = "0123456789abcdef", .min = 4, .max = 4 }, .{ .chars = "-", .min = 1, .max = 1 }, .{ .chars = "0123456789abcdef", .min = 12, .max = 12 } });
-}
-fn v199(x: std.json.Value) bool {
-    return v30(x);
-}
-fn v200(x: std.json.Value) bool {
-    return v24(x);
-}
-fn v201(x: std.json.Value) bool {
-    return v26(x);
-}
-fn v202(x: std.json.Value) bool {
-    return v26(x);
-}
-fn v203(x: std.json.Value) bool {
-    return x == .string and std.mem.eql(u8, x.string, "not_checked");
-}
-fn v204(x: std.json.Value) bool {
-    return x == .null;
-}
-fn v205(x: std.json.Value) bool {
-    return v206(x) or v207(x);
-}
-fn v206(x: std.json.Value) bool {
-    return v189(x);
-}
-fn v207(x: std.json.Value) bool {
-    return x == .null;
-}
-fn v208(x: std.json.Value) bool {
-    return x == .bool and x.bool == true;
-}
-fn v209(x: std.json.Value) bool {
-    return v210(x);
-}
-fn v210(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("version")) |value| {
-        if (!v211(value)) return false;
-    } else return false;
-    if (x.object.get("hubId")) |value| {
-        if (!v212(value)) return false;
-    } else return false;
-    if (x.object.get("chatId")) |value| {
-        if (!v213(value)) return false;
-    } else return false;
-    if (x.object.get("requestId")) |value| {
-        if (!v214(value)) return false;
-    } else return false;
-    if (x.object.get("taskId")) |value| {
-        if (!v215(value)) return false;
-    } else return false;
-    if (x.object.get("startedAtMs")) |value| {
-        if (!v218(value)) return false;
-    } else return false;
-    if (x.object.get("finishedAtMs")) |value| {
-        if (!v219(value)) return false;
-    } else return false;
-    if (x.object.get("status")) |value| {
-        if (!v220(value)) return false;
-    } else return false;
-    if (x.object.get("observation")) |value| {
-        if (!v222(value)) return false;
-    } else return false;
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "version") or std.mem.eql(u8, key, "hubId") or std.mem.eql(u8, key, "chatId") or std.mem.eql(u8, key, "requestId") or std.mem.eql(u8, key, "taskId") or std.mem.eql(u8, key, "startedAtMs") or std.mem.eql(u8, key, "finishedAtMs") or std.mem.eql(u8, key, "status") or std.mem.eql(u8, key, "observation"))) return false;
-    }
-    return true;
-}
-fn v211(x: std.json.Value) bool {
-    return integer(x, 1, 1);
-}
-fn v212(x: std.json.Value) bool {
-    return v24(x);
-}
-fn v213(x: std.json.Value) bool {
-    return v27(x);
-}
-fn v214(x: std.json.Value) bool {
-    return v24(x);
-}
-fn v215(x: std.json.Value) bool {
-    return v216(x) or v217(x);
-}
-fn v216(x: std.json.Value) bool {
-    return v27(x);
-}
-fn v217(x: std.json.Value) bool {
-    return x == .null;
-}
-fn v218(x: std.json.Value) bool {
-    return integer(x, 0, 9007199254740991);
-}
-fn v219(x: std.json.Value) bool {
-    return integer(x, 0, 9007199254740991);
-}
-fn v220(x: std.json.Value) bool {
-    return v221(x);
-}
-fn v221(x: std.json.Value) bool {
-    return x == .string and (std.mem.eql(u8, x.string, "sampled") or std.mem.eql(u8, x.string, "unbound") or std.mem.eql(u8, x.string, "unavailable") or std.mem.eql(u8, x.string, "conflict") or std.mem.eql(u8, x.string, "stale") or std.mem.eql(u8, x.string, "cancelled"));
-}
-fn v222(x: std.json.Value) bool {
-    return v223(x) or v242(x);
-}
-fn v223(x: std.json.Value) bool {
-    return v224(x);
-}
-fn v224(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("version")) |value| {
-        if (!v225(value)) return false;
-    } else return false;
-    if (x.object.get("scope")) |value| {
-        if (!v226(value)) return false;
-    } else return false;
-    if (x.object.get("state")) |value| {
-        if (!v234(value)) return false;
-    } else return false;
-    if (x.object.get("exitCode")) |value| {
-        if (!v236(value)) return false;
-    } else return false;
-    if (x.object.get("revision")) |value| {
-        if (!v239(value)) return false;
-    } else return false;
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "version") or std.mem.eql(u8, key, "scope") or std.mem.eql(u8, key, "state") or std.mem.eql(u8, key, "exitCode") or std.mem.eql(u8, key, "revision"))) return false;
-    }
-    return true;
-}
-fn v225(x: std.json.Value) bool {
-    return integer(x, 1, 1);
-}
-fn v226(x: std.json.Value) bool {
-    return v227(x);
-}
-fn v227(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("server")) |value| {
-        if (!v228(value)) return false;
-    } else return false;
-    if (x.object.get("hostId")) |value| {
-        if (!v229(value)) return false;
-    } else return false;
-    if (x.object.get("instanceId")) |value| {
-        if (!v230(value)) return false;
-    } else return false;
-    if (x.object.get("sessionId")) |value| {
-        if (!v231(value)) return false;
-    } else return false;
-    if (x.object.get("windowId")) |value| {
-        if (!v232(value)) return false;
-    } else return false;
-    if (x.object.get("blockId")) |value| {
-        if (!v233(value)) return false;
-    } else return false;
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "server") or std.mem.eql(u8, key, "hostId") or std.mem.eql(u8, key, "instanceId") or std.mem.eql(u8, key, "sessionId") or std.mem.eql(u8, key, "windowId") or std.mem.eql(u8, key, "blockId"))) return false;
-    }
-    return true;
-}
-fn v228(x: std.json.Value) bool {
-    return v101(x);
-}
-fn v229(x: std.json.Value) bool {
-    return v24(x);
-}
-fn v230(x: std.json.Value) bool {
-    return v24(x);
-}
-fn v231(x: std.json.Value) bool {
-    return v196(x);
-}
-fn v232(x: std.json.Value) bool {
-    return v198(x);
-}
-fn v233(x: std.json.Value) bool {
-    return v30(x);
-}
-fn v234(x: std.json.Value) bool {
-    return v235(x);
-}
-fn v235(x: std.json.Value) bool {
-    return x == .string and (std.mem.eql(u8, x.string, "unavailable") or std.mem.eql(u8, x.string, "identity_changed") or std.mem.eql(u8, x.string, "missing_session") or std.mem.eql(u8, x.string, "missing_terminal") or std.mem.eql(u8, x.string, "pending") or std.mem.eql(u8, x.string, "running") or std.mem.eql(u8, x.string, "exited") or std.mem.eql(u8, x.string, "client_exited") or std.mem.eql(u8, x.string, "conflict") or std.mem.eql(u8, x.string, "inconclusive") or std.mem.eql(u8, x.string, "cancelled"));
-}
-fn v236(x: std.json.Value) bool {
-    return v237(x) or v238(x);
-}
-fn v237(x: std.json.Value) bool {
-    return integer(x, -2147483648, 2147483647);
-}
-fn v238(x: std.json.Value) bool {
-    return x == .null;
-}
-fn v239(x: std.json.Value) bool {
-    return v240(x) or v241(x);
-}
-fn v240(x: std.json.Value) bool {
-    return integer(x, 0, 9007199254740991);
-}
-fn v241(x: std.json.Value) bool {
-    return x == .null;
-}
-fn v242(x: std.json.Value) bool {
-    return x == .null;
-}
-fn v243(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("version")) |value| {
-        if (!v244(value)) return false;
-    } else return false;
-    if (x.object.get("hubId")) |value| {
-        if (!v245(value)) return false;
-    } else return false;
-    if (x.object.get("machineId")) |value| {
-        if (!v246(value)) return false;
-    } else return false;
-    if (x.object.get("connectionId")) |value| {
-        if (!v247(value)) return false;
-    } else return false;
-    if (x.object.get("implementation")) |value| {
-        if (!v248(value)) return false;
-    } else return false;
-    if (x.object.get("capabilities")) |value| {
-        if (!v249(value)) return false;
-    } else return false;
-    if (x.object.get("rexClient")) |value| {
-        if (!v250(value)) return false;
-    }
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "version") or std.mem.eql(u8, key, "hubId") or std.mem.eql(u8, key, "machineId") or std.mem.eql(u8, key, "connectionId") or std.mem.eql(u8, key, "implementation") or std.mem.eql(u8, key, "capabilities") or std.mem.eql(u8, key, "rexClient"))) return false;
-    }
-    return true;
-}
-fn v244(x: std.json.Value) bool {
-    return integer(x, 1, 1);
-}
-fn v245(x: std.json.Value) bool {
-    return v3(x);
-}
-fn v246(x: std.json.Value) bool {
-    return v15(x);
-}
-fn v247(x: std.json.Value) bool {
-    return v39(x);
-}
-fn v248(x: std.json.Value) bool {
-    return v39(x);
-}
-fn v249(x: std.json.Value) bool {
-    return v17(x);
-}
-fn v250(x: std.json.Value) bool {
-    return v19(x);
-}
-fn v251(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("version")) |value| {
-        if (!v252(value)) return false;
-    } else return false;
-    if (x.object.get("machineId")) |value| {
-        if (!v253(value)) return false;
-    } else return false;
-    if (x.object.get("implementation")) |value| {
-        if (!v254(value)) return false;
-    } else return false;
-    if (x.object.get("capabilities")) |value| {
-        if (!v255(value)) return false;
-    } else return false;
-    if (x.object.get("rexClient")) |value| {
-        if (!v256(value)) return false;
-    } else return false;
-    if (x.object.get("hubId")) |value| {
-        if (!v257(value)) return false;
-    }
-    if (x.object.get("previousClients")) |value| {
-        if (!v258(value)) return false;
-    }
-    if (x.object.get("upgradeId")) |value| {
-        if (!v260(value)) return false;
-    }
-    if (x.object.get("upgradeHash")) |value| {
-        if (!v261(value)) return false;
-    }
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "version") or std.mem.eql(u8, key, "machineId") or std.mem.eql(u8, key, "implementation") or std.mem.eql(u8, key, "capabilities") or std.mem.eql(u8, key, "rexClient") or std.mem.eql(u8, key, "hubId") or std.mem.eql(u8, key, "previousClients") or std.mem.eql(u8, key, "upgradeId") or std.mem.eql(u8, key, "upgradeHash"))) return false;
-    }
-    return true;
-}
-fn v252(x: std.json.Value) bool {
-    return integer(x, 1, 1);
-}
-fn v253(x: std.json.Value) bool {
-    return v15(x);
-}
-fn v254(x: std.json.Value) bool {
-    return v39(x);
-}
-fn v255(x: std.json.Value) bool {
-    return v17(x);
-}
-fn v256(x: std.json.Value) bool {
-    return v19(x);
-}
-fn v257(x: std.json.Value) bool {
-    return v24(x);
-}
-fn v258(x: std.json.Value) bool {
-    if (x != .array or x.array.items.len < 0 or x.array.items.len > 8) return false;
-    for (x.array.items) |value| {
-        if (!v259(value)) return false;
-    }
-    return true;
-}
-fn v259(x: std.json.Value) bool {
-    return v19(x);
-}
-fn v260(x: std.json.Value) bool {
-    return v24(x);
-}
-fn v261(x: std.json.Value) bool {
-    return v39(x);
-}
-fn v262(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("version")) |value| {
-        if (!v263(value)) return false;
-    } else return false;
-    if (x.object.get("hubId")) |value| {
-        if (!v264(value)) return false;
-    }
-    if (x.object.get("hosts")) |value| {
-        if (!v265(value)) return false;
-    } else return false;
-    if (x.object.get("handoffs")) |value| {
-        if (!v267(value)) return false;
-    }
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "version") or std.mem.eql(u8, key, "hubId") or std.mem.eql(u8, key, "hosts") or std.mem.eql(u8, key, "handoffs"))) return false;
-    }
-    return true;
-}
-fn v263(x: std.json.Value) bool {
-    return integer(x, 1, 1);
-}
-fn v264(x: std.json.Value) bool {
-    return v24(x);
-}
-fn v265(x: std.json.Value) bool {
-    if (x != .array or x.array.items.len < 0 or x.array.items.len > 8) return false;
-    for (x.array.items) |value| {
-        if (!v266(value)) return false;
-    }
-    return true;
-}
-fn v266(x: std.json.Value) bool {
-    return v251(x);
-}
-fn v267(x: std.json.Value) bool {
-    if (x != .array or x.array.items.len < 0 or x.array.items.len > 8) return false;
-    for (x.array.items) |value| {
-        if (!v268(value)) return false;
-    }
-    return true;
-}
-fn v268(x: std.json.Value) bool {
-    return v269(x);
-}
-fn v269(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("plan")) |value| {
-        if (!v270(value)) return false;
-    } else return false;
-    if (x.object.get("phase")) |value| {
-        if (!v280(value)) return false;
-    } else return false;
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "plan") or std.mem.eql(u8, key, "phase"))) return false;
-    }
-    return true;
-}
-fn v270(x: std.json.Value) bool {
-    return v271(x);
-}
-fn v271(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("version")) |value| {
-        if (!v272(value)) return false;
-    } else return false;
-    if (x.object.get("id")) |value| {
-        if (!v273(value)) return false;
-    } else return false;
-    if (x.object.get("hubId")) |value| {
-        if (!v274(value)) return false;
-    } else return false;
-    if (x.object.get("machineId")) |value| {
-        if (!v275(value)) return false;
-    } else return false;
-    if (x.object.get("beforeImplementation")) |value| {
-        if (!v276(value)) return false;
-    } else return false;
-    if (x.object.get("beforeClient")) |value| {
-        if (!v277(value)) return false;
-    } else return false;
-    if (x.object.get("implementation")) |value| {
-        if (!v278(value)) return false;
-    } else return false;
-    if (x.object.get("client")) |value| {
-        if (!v279(value)) return false;
-    } else return false;
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "version") or std.mem.eql(u8, key, "id") or std.mem.eql(u8, key, "hubId") or std.mem.eql(u8, key, "machineId") or std.mem.eql(u8, key, "beforeImplementation") or std.mem.eql(u8, key, "beforeClient") or std.mem.eql(u8, key, "implementation") or std.mem.eql(u8, key, "client"))) return false;
-    }
-    return true;
-}
-fn v272(x: std.json.Value) bool {
-    return integer(x, 1, 1);
-}
-fn v273(x: std.json.Value) bool {
-    return v24(x);
-}
-fn v274(x: std.json.Value) bool {
-    return v24(x);
-}
-fn v275(x: std.json.Value) bool {
-    return v15(x);
-}
-fn v276(x: std.json.Value) bool {
-    return v39(x);
-}
-fn v277(x: std.json.Value) bool {
-    return v19(x);
-}
-fn v278(x: std.json.Value) bool {
-    return v39(x);
-}
-fn v279(x: std.json.Value) bool {
-    return v19(x);
-}
-fn v280(x: std.json.Value) bool {
-    return x == .string and (std.mem.eql(u8, x.string, "prepared") or std.mem.eql(u8, x.string, "committed") or std.mem.eql(u8, x.string, "free_old") or std.mem.eql(u8, x.string, "free_new"));
-}
-fn v281(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("version")) |value| {
-        if (!v282(value)) return false;
-    } else return false;
-    if (x.object.get("server")) |value| {
-        if (!v283(value)) return false;
-    } else return false;
-    if (x.object.get("hostId")) |value| {
-        if (!v284(value)) return false;
-    } else return false;
-    if (x.object.get("account")) |value| {
-        if (!v285(value)) return false;
-    } else return false;
-    if (x.object.get("executable")) |value| {
-        if (!v286(value)) return false;
-    } else return false;
-    if (x.object.get("hubId")) |value| {
-        if (!v287(value)) return false;
-    }
-    if (x.object.get("hubPort")) |value| {
-        if (!v288(value)) return false;
-    } else return false;
-    if (x.object.get("sessionId")) |value| {
-        if (!v289(value)) return false;
-    }
-    if (x.object.get("pid")) |value| {
-        if (!v290(value)) return false;
-    } else return false;
-    if (x.object.get("handoffVersion")) |value| {
-        if (!v291(value)) return false;
-    }
-    if (x.object.get("pendingSession")) |value| {
-        if (!v292(value)) return false;
-    } else return false;
-    if (x.object.get("rexClient")) |value| {
-        if (!v293(value)) return false;
-    } else return false;
-    if (x.object.get("implementation")) |value| {
-        if (!v294(value)) return false;
-    } else return false;
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "version") or std.mem.eql(u8, key, "server") or std.mem.eql(u8, key, "hostId") or std.mem.eql(u8, key, "account") or std.mem.eql(u8, key, "executable") or std.mem.eql(u8, key, "hubId") or std.mem.eql(u8, key, "hubPort") or std.mem.eql(u8, key, "sessionId") or std.mem.eql(u8, key, "pid") or std.mem.eql(u8, key, "handoffVersion") or std.mem.eql(u8, key, "pendingSession") or std.mem.eql(u8, key, "rexClient") or std.mem.eql(u8, key, "implementation"))) return false;
-    }
-    return true;
-}
-fn v282(x: std.json.Value) bool {
-    return integer(x, 1, 1);
-}
-fn v283(x: std.json.Value) bool {
-    if (x != .string) return false;
-    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
-    if (length < 1 or length > 4096) return false;
-    return true;
-}
-fn v284(x: std.json.Value) bool {
-    return v24(x);
-}
-fn v285(x: std.json.Value) bool {
-    if (x != .string) return false;
-    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
-    if (length < 1 or length > 200) return false;
-    return true;
-}
-fn v286(x: std.json.Value) bool {
-    if (x != .string) return false;
-    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
-    if (length < 1 or length > 4096) return false;
-    return true;
-}
-fn v287(x: std.json.Value) bool {
-    return v24(x);
-}
-fn v288(x: std.json.Value) bool {
-    return integer(x, 1, 65535);
-}
-fn v289(x: std.json.Value) bool {
-    return v196(x);
-}
-fn v290(x: std.json.Value) bool {
-    return integer(x, 1, 2147483647);
-}
-fn v291(x: std.json.Value) bool {
-    return integer(x, 1, 1);
-}
-fn v292(x: std.json.Value) bool {
-    return x == .bool;
-}
-fn v293(x: std.json.Value) bool {
-    return v19(x);
-}
-fn v294(x: std.json.Value) bool {
-    return v39(x);
-}
-fn v295(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("kind")) |value| {
-        if (!v296(value)) return false;
-    } else return false;
-    if (x.object.get("action")) |value| {
-        if (!v297(value)) return false;
-    } else return false;
-    if (x.object.get("plan")) |value| {
-        if (!v298(value)) return false;
-    } else return false;
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "kind") or std.mem.eql(u8, key, "action") or std.mem.eql(u8, key, "plan"))) return false;
-    }
-    return true;
-}
-fn v296(x: std.json.Value) bool {
-    return x == .string and std.mem.eql(u8, x.string, "worker_upgrade");
-}
-fn v297(x: std.json.Value) bool {
-    return x == .string and (std.mem.eql(u8, x.string, "probe") or std.mem.eql(u8, x.string, "prepare") or std.mem.eql(u8, x.string, "commit") or std.mem.eql(u8, x.string, "finish"));
-}
-fn v298(x: std.json.Value) bool {
-    return v271(x);
-}
-fn v299(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("kind")) |value| {
-        if (!v300(value)) return false;
-    } else return false;
-    if (x.object.get("id")) |value| {
-        if (!v301(value)) return false;
-    } else return false;
-    if (x.object.get("hubId")) |value| {
-        if (!v302(value)) return false;
-    } else return false;
-    if (x.object.get("status")) |value| {
-        if (!v303(value)) return false;
-    } else return false;
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "kind") or std.mem.eql(u8, key, "id") or std.mem.eql(u8, key, "hubId") or std.mem.eql(u8, key, "status"))) return false;
-    }
-    return true;
-}
-fn v300(x: std.json.Value) bool {
-    return x == .string and std.mem.eql(u8, x.string, "worker_upgrade");
-}
-fn v301(x: std.json.Value) bool {
-    return v24(x);
-}
-fn v302(x: std.json.Value) bool {
-    return v24(x);
-}
-fn v303(x: std.json.Value) bool {
-    return x == .string and (std.mem.eql(u8, x.string, "supported") or std.mem.eql(u8, x.string, "pending") or std.mem.eql(u8, x.string, "deferred") or std.mem.eql(u8, x.string, "prepared") or std.mem.eql(u8, x.string, "committed") or std.mem.eql(u8, x.string, "finished"));
-}
-fn v304(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("plan")) |value| {
-        if (!v305(value)) return false;
-    } else return false;
-    if (x.object.get("before")) |value| {
-        if (!v306(value)) return false;
-    } else return false;
-    if (x.object.get("phase")) |value| {
-        if (!v307(value)) return false;
-    } else return false;
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "plan") or std.mem.eql(u8, key, "before") or std.mem.eql(u8, key, "phase"))) return false;
-    }
-    return true;
-}
-fn v305(x: std.json.Value) bool {
-    return v271(x);
-}
-fn v306(x: std.json.Value) bool {
-    return v281(x);
-}
-fn v307(x: std.json.Value) bool {
-    return x == .string and (std.mem.eql(u8, x.string, "requested") or std.mem.eql(u8, x.string, "prepared") or std.mem.eql(u8, x.string, "committed") or std.mem.eql(u8, x.string, "deferred"));
-}
-fn v308(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("kind")) |value| {
-        if (!v309(value)) return false;
-    } else return false;
-    if (x.object.get("action")) |value| {
-        if (!v310(value)) return false;
-    } else return false;
-    if (x.object.get("plan")) |value| {
-        if (!v311(value)) return false;
-    } else return false;
-    if (x.object.get("registration")) |value| {
-        if (!v312(value)) return false;
-    }
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "kind") or std.mem.eql(u8, key, "action") or std.mem.eql(u8, key, "plan") or std.mem.eql(u8, key, "registration"))) return false;
-    }
-    return true;
-}
-fn v309(x: std.json.Value) bool {
-    return x == .string and std.mem.eql(u8, x.string, "worker_upgrade");
-}
-fn v310(x: std.json.Value) bool {
-    return x == .string and (std.mem.eql(u8, x.string, "prepare") or std.mem.eql(u8, x.string, "commit") or std.mem.eql(u8, x.string, "finish") or std.mem.eql(u8, x.string, "cancel"));
-}
-fn v311(x: std.json.Value) bool {
-    return v271(x);
-}
-fn v312(x: std.json.Value) bool {
-    return v251(x);
-}
-fn v313(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("version")) |value| {
-        if (!v314(value)) return false;
-    } else return false;
-    if (x.object.get("kind")) |value| {
-        if (!v315(value)) return false;
-    } else return false;
-    if (x.object.get("id")) |value| {
-        if (!v316(value)) return false;
-    } else return false;
-    if (x.object.get("machineId")) |value| {
-        if (!v317(value)) return false;
-    } else return false;
-    if (x.object.get("configHash")) |value| {
-        if (!v318(value)) return false;
-    } else return false;
-    if (x.object.get("receiptsHash")) |value| {
-        if (!v319(value)) return false;
-    } else return false;
-    if (x.object.get("before")) |value| {
-        if (!v320(value)) return false;
-    } else return false;
-    if (x.object.get("implementation")) |value| {
-        if (!v321(value)) return false;
-    } else return false;
-    if (x.object.get("client")) |value| {
-        if (!v322(value)) return false;
-    } else return false;
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "version") or std.mem.eql(u8, key, "kind") or std.mem.eql(u8, key, "id") or std.mem.eql(u8, key, "machineId") or std.mem.eql(u8, key, "configHash") or std.mem.eql(u8, key, "receiptsHash") or std.mem.eql(u8, key, "before") or std.mem.eql(u8, key, "implementation") or std.mem.eql(u8, key, "client"))) return false;
-    }
-    return true;
-}
-fn v314(x: std.json.Value) bool {
-    return integer(x, 1, 1);
-}
-fn v315(x: std.json.Value) bool {
-    return x == .string and (std.mem.eql(u8, x.string, "prepared") or std.mem.eql(u8, x.string, "approved"));
-}
-fn v316(x: std.json.Value) bool {
-    return v24(x);
-}
-fn v317(x: std.json.Value) bool {
-    return v15(x);
-}
-fn v318(x: std.json.Value) bool {
-    return v39(x);
-}
-fn v319(x: std.json.Value) bool {
-    return v39(x);
-}
-fn v320(x: std.json.Value) bool {
-    return v281(x);
-}
-fn v321(x: std.json.Value) bool {
-    return v39(x);
-}
-fn v322(x: std.json.Value) bool {
-    return v19(x);
-}
-fn v323(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("version")) |value| {
-        if (!v324(value)) return false;
-    } else return false;
-    if (x.object.get("hubId")) |value| {
-        if (!v325(value)) return false;
-    } else return false;
-    if (x.object.get("machineId")) |value| {
-        if (!v326(value)) return false;
-    } else return false;
-    if (x.object.get("port")) |value| {
-        if (!v327(value)) return false;
-    } else return false;
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "version") or std.mem.eql(u8, key, "hubId") or std.mem.eql(u8, key, "machineId") or std.mem.eql(u8, key, "port"))) return false;
-    }
-    return true;
-}
-fn v324(x: std.json.Value) bool {
-    return integer(x, 1, 1);
-}
-fn v325(x: std.json.Value) bool {
-    return v24(x);
-}
-fn v326(x: std.json.Value) bool {
-    return v15(x);
-}
-fn v327(x: std.json.Value) bool {
-    return integer(x, 1, 65535);
-}
-fn v328(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("kind")) |value| {
-        if (!v329(value)) return false;
-    } else return false;
-    if (x.object.get("registration")) |value| {
-        if (!v330(value)) return false;
-    } else return false;
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "kind") or std.mem.eql(u8, key, "registration"))) return false;
-    }
-    return true;
-}
-fn v329(x: std.json.Value) bool {
-    return x == .string and std.mem.eql(u8, x.string, "register");
-}
-fn v330(x: std.json.Value) bool {
-    return v251(x);
-}
-fn v331(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("kind")) |value| {
-        if (!v332(value)) return false;
-    } else return false;
-    if (x.object.get("hubId")) |value| {
-        if (!v333(value)) return false;
-    } else return false;
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "kind") or std.mem.eql(u8, key, "hubId"))) return false;
-    }
-    return true;
-}
-fn v332(x: std.json.Value) bool {
-    return x == .string and std.mem.eql(u8, x.string, "registered");
-}
-fn v333(x: std.json.Value) bool {
-    return v24(x);
-}
-fn v334(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("registration")) |value| {
-        if (!v335(value)) return false;
-    }
-    if (x.object.get("readFd")) |value| {
-        if (!v336(value)) return false;
-    } else return false;
-    if (x.object.get("writeFd")) |value| {
-        if (!v337(value)) return false;
-    } else return false;
-    if (x.object.get("controlFd")) |value| {
-        if (!v338(value)) return false;
-    } else return false;
-    if (x.object.get("clientReadFd")) |value| {
-        if (!v339(value)) return false;
-    } else return false;
-    if (x.object.get("clientWriteFd")) |value| {
-        if (!v340(value)) return false;
-    } else return false;
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "registration") or std.mem.eql(u8, key, "readFd") or std.mem.eql(u8, key, "writeFd") or std.mem.eql(u8, key, "controlFd") or std.mem.eql(u8, key, "clientReadFd") or std.mem.eql(u8, key, "clientWriteFd"))) return false;
-    }
-    return true;
-}
-fn v335(x: std.json.Value) bool {
-    return v251(x);
-}
-fn v336(x: std.json.Value) bool {
-    return integer(x, 3, 2147483647);
-}
-fn v337(x: std.json.Value) bool {
-    return integer(x, 3, 2147483647);
-}
-fn v338(x: std.json.Value) bool {
-    return integer(x, 3, 2147483647);
-}
-fn v339(x: std.json.Value) bool {
-    return integer(x, 3, 2147483647);
-}
-fn v340(x: std.json.Value) bool {
-    return integer(x, 3, 2147483647);
-}
-fn v341(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("hubId")) |value| {
-        if (!v342(value)) return false;
-    }
-    if (x.object.get("slots")) |value| {
-        if (!v343(value)) return false;
-    } else return false;
-    if (x.object.get("handoffReadFd")) |value| {
-        if (!v345(value)) return false;
-    }
-    if (x.object.get("handoffWriteFd")) |value| {
-        if (!v346(value)) return false;
-    }
-    if (x.object.get("handoffs")) |value| {
-        if (!v347(value)) return false;
-    }
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "hubId") or std.mem.eql(u8, key, "slots") or std.mem.eql(u8, key, "handoffReadFd") or std.mem.eql(u8, key, "handoffWriteFd") or std.mem.eql(u8, key, "handoffs"))) return false;
-    }
-    return true;
-}
-fn v342(x: std.json.Value) bool {
-    return v24(x);
-}
-fn v343(x: std.json.Value) bool {
-    if (x != .array or x.array.items.len < 8 or x.array.items.len > 8) return false;
-    for (x.array.items) |value| {
-        if (!v344(value)) return false;
-    }
-    return true;
-}
-fn v344(x: std.json.Value) bool {
-    return v334(x);
-}
-fn v345(x: std.json.Value) bool {
-    return integer(x, 3, 2147483647);
-}
-fn v346(x: std.json.Value) bool {
-    return integer(x, 3, 2147483647);
-}
-fn v347(x: std.json.Value) bool {
-    if (x != .array or x.array.items.len < 0 or x.array.items.len > 8) return false;
-    for (x.array.items) |value| {
-        if (!v348(value)) return false;
-    }
-    return true;
-}
-fn v348(x: std.json.Value) bool {
-    return v269(x);
-}
-fn v349(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("version")) |value| {
-        if (!v350(value)) return false;
-    } else return false;
-    if (x.object.get("channel")) |value| {
-        if (!v351(value)) return false;
-    } else return false;
-    if (x.object.get("hubId")) |value| {
-        if (!v352(value)) return false;
-    } else return false;
-    if (x.object.get("machineId")) |value| {
-        if (!v353(value)) return false;
-    } else return false;
-    if (x.object.get("connectionId")) |value| {
-        if (!v354(value)) return false;
-    }
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "version") or std.mem.eql(u8, key, "channel") or std.mem.eql(u8, key, "hubId") or std.mem.eql(u8, key, "machineId") or std.mem.eql(u8, key, "connectionId"))) return false;
-    }
-    return true;
-}
-fn v350(x: std.json.Value) bool {
-    return integer(x, 1, 1);
-}
-fn v351(x: std.json.Value) bool {
+fn v_0b9d9fa6(x: std.json.Value) bool {
     return x == .string and (std.mem.eql(u8, x.string, "data") or std.mem.eql(u8, x.string, "control") or std.mem.eql(u8, x.string, "clients"));
 }
-fn v352(x: std.json.Value) bool {
-    return v3(x);
-}
-fn v353(x: std.json.Value) bool {
-    return v15(x);
-}
-fn v354(x: std.json.Value) bool {
-    return v39(x);
-}
-fn v355(x: std.json.Value) bool {
-    return x == .string and (std.mem.eql(u8, x.string, "read") or std.mem.eql(u8, x.string, "write") or std.mem.eql(u8, x.string, "edit") or std.mem.eql(u8, x.string, "skill_catalog") or std.mem.eql(u8, x.string, "skill_read") or std.mem.eql(u8, x.string, "user_agents_md") or std.mem.eql(u8, x.string, "bash") or std.mem.eql(u8, x.string, "bash_progress") or std.mem.eql(u8, x.string, "rex_allocate") or std.mem.eql(u8, x.string, "rex_inspect") or std.mem.eql(u8, x.string, "rex_resolve") or std.mem.eql(u8, x.string, "rex_allocation_receipt") or std.mem.eql(u8, x.string, "link_status") or std.mem.eql(u8, x.string, "mcp_call"));
-}
-fn v356(x: std.json.Value) bool {
-    if (x != .string) return false;
-    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
-    if (length < 1 or length > 32) return false;
-    return true;
-}
-fn v357(x: std.json.Value) bool {
-    if (x != .string) return false;
-    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
-    if (length > 131072) return false;
-    return true;
-}
-fn v358(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("path")) |value| {
-        if (!v359(value)) return false;
-    }
-    if (x.object.get("content")) |value| {
-        if (!v360(value)) return false;
-    }
-    if (x.object.get("oldText")) |value| {
-        if (!v361(value)) return false;
-    }
-    if (x.object.get("newText")) |value| {
-        if (!v362(value)) return false;
-    }
-    if (x.object.get("command")) |value| {
-        if (!v363(value)) return false;
-    }
-    if (x.object.get("timeout")) |value| {
-        if (!v364(value)) return false;
-    }
-    if (x.object.get("target")) |value| {
-        if (!v365(value)) return false;
-    }
-    if (x.object.get("plan")) |value| {
-        if (!v366(value)) return false;
-    }
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "path") or std.mem.eql(u8, key, "content") or std.mem.eql(u8, key, "oldText") or std.mem.eql(u8, key, "newText") or std.mem.eql(u8, key, "command") or std.mem.eql(u8, key, "timeout") or std.mem.eql(u8, key, "target") or std.mem.eql(u8, key, "plan"))) return false;
-    }
-    return true;
-}
-fn v359(x: std.json.Value) bool {
-    return v48(x);
-}
-fn v360(x: std.json.Value) bool {
-    return v357(x);
-}
-fn v361(x: std.json.Value) bool {
-    return v357(x);
-}
-fn v362(x: std.json.Value) bool {
-    return v357(x);
-}
-fn v363(x: std.json.Value) bool {
-    if (x != .string) return false;
-    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
-    if (length < 1 or length > 1048576) return false;
-    return true;
-}
-fn v364(x: std.json.Value) bool {
-    return integer(x, 1, 300);
-}
-fn v365(x: std.json.Value) bool {
-    return v26(x);
-}
-fn v366(x: std.json.Value) bool {
-    if (x != .string) return false;
-    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
-    if (length < 1 or length > 262144) return false;
-    return true;
-}
-fn v367(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("path")) |value| {
-        if (!v368(value)) return false;
-    } else return false;
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "path"))) return false;
-    }
-    return true;
-}
-fn v368(x: std.json.Value) bool {
-    return v48(x);
-}
-fn v369(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("path")) |value| {
-        if (!v370(value)) return false;
-    } else return false;
-    if (x.object.get("content")) |value| {
-        if (!v371(value)) return false;
-    } else return false;
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "path") or std.mem.eql(u8, key, "content"))) return false;
-    }
-    return true;
-}
-fn v370(x: std.json.Value) bool {
-    return v48(x);
-}
-fn v371(x: std.json.Value) bool {
-    return v357(x);
-}
-fn v372(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("path")) |value| {
-        if (!v373(value)) return false;
-    } else return false;
-    if (x.object.get("oldText")) |value| {
-        if (!v374(value)) return false;
-    } else return false;
-    if (x.object.get("newText")) |value| {
-        if (!v375(value)) return false;
-    } else return false;
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "path") or std.mem.eql(u8, key, "oldText") or std.mem.eql(u8, key, "newText"))) return false;
-    }
-    return true;
-}
-fn v373(x: std.json.Value) bool {
-    return v48(x);
-}
-fn v374(x: std.json.Value) bool {
-    return v357(x);
-}
-fn v375(x: std.json.Value) bool {
-    return v357(x);
-}
-fn v376(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("command")) |value| {
-        if (!v377(value)) return false;
-    } else return false;
-    if (x.object.get("timeout")) |value| {
-        if (!v378(value)) return false;
-    }
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "command") or std.mem.eql(u8, key, "timeout"))) return false;
-    }
-    return true;
-}
-fn v377(x: std.json.Value) bool {
-    if (x != .string) return false;
-    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
-    if (length < 1 or length > 1048576) return false;
-    return true;
-}
-fn v378(x: std.json.Value) bool {
-    return integer(x, 1, 300);
-}
-fn v379(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("target")) |value| {
-        if (!v380(value)) return false;
-    } else return false;
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "target"))) return false;
-    }
-    return true;
-}
-fn v380(x: std.json.Value) bool {
-    return v26(x);
-}
-fn v381(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("plan")) |value| {
-        if (!v382(value)) return false;
-    } else return false;
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "plan"))) return false;
-    }
-    return true;
-}
-fn v382(x: std.json.Value) bool {
-    if (x != .string) return false;
-    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
-    if (length < 1 or length > 262144) return false;
-    return true;
-}
-fn v383(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("version")) |value| {
-        if (!v384(value)) return false;
-    } else return false;
-    if (x.object.get("id")) |value| {
-        if (!v385(value)) return false;
-    } else return false;
-    if (x.object.get("machineId")) |value| {
-        if (!v386(value)) return false;
-    } else return false;
-    if (x.object.get("cwd")) |value| {
-        if (!v388(value)) return false;
-    } else return false;
-    if (x.object.get("operation")) |value| {
-        if (!v389(value)) return false;
-    } else return false;
-    if (x.object.get("args")) |value| {
-        if (!v390(value)) return false;
-    } else return false;
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "version") or std.mem.eql(u8, key, "id") or std.mem.eql(u8, key, "machineId") or std.mem.eql(u8, key, "cwd") or std.mem.eql(u8, key, "operation") or std.mem.eql(u8, key, "args"))) return false;
-    }
-    return true;
-}
-fn v384(x: std.json.Value) bool {
-    return integer(x, 1, 1);
-}
-fn v385(x: std.json.Value) bool {
-    return v356(x);
-}
-fn v386(x: std.json.Value) bool {
-    return v387(x);
-}
-fn v387(x: std.json.Value) bool {
-    if (x != .string) return false;
-    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
-    if (length < 1 or length > 200000) return false;
-    return true;
-}
-fn v388(x: std.json.Value) bool {
-    return v48(x);
-}
-fn v389(x: std.json.Value) bool {
-    return v355(x);
-}
-fn v390(x: std.json.Value) bool {
-    return v358(x);
-}
-fn v391(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("ok")) |value| {
-        if (!v392(value)) return false;
-    } else return false;
-    if (x.object.get("output")) |value| {
-        if (!v393(value)) return false;
-    } else return false;
-    if (x.object.get("code")) |value| {
-        if (!v394(value)) return false;
-    }
-    if (x.object.get("exitCode")) |value| {
-        if (!v395(value)) return false;
-    }
-    if (x.object.get("truncated")) |value| {
-        if (!v398(value)) return false;
-    }
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "ok") or std.mem.eql(u8, key, "output") or std.mem.eql(u8, key, "code") or std.mem.eql(u8, key, "exitCode") or std.mem.eql(u8, key, "truncated"))) return false;
-    }
-    return true;
-}
-fn v392(x: std.json.Value) bool {
-    return x == .bool;
-}
-fn v393(x: std.json.Value) bool {
-    return v357(x);
-}
-fn v394(x: std.json.Value) bool {
-    if (x != .string) return false;
-    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
-    _ = length;
-    return pattern(x.string, &.{ .{ .chars = "abcdefghijklmnopqrstuvwxyz", .min = 1, .max = 1 }, .{ .chars = "abcdefghijklmnopqrstuvwxyz0123456789_", .min = 0, .max = 79 } });
-}
-fn v395(x: std.json.Value) bool {
-    return v396(x) or v397(x);
-}
-fn v396(x: std.json.Value) bool {
-    return integer(x, 0, 255);
-}
-fn v397(x: std.json.Value) bool {
-    return x == .null;
-}
-fn v398(x: std.json.Value) bool {
-    return x == .bool;
-}
-fn v399(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("output")) |value| {
-        if (!v400(value)) return false;
-    } else return false;
-    if (x.object.get("truncated")) |value| {
-        if (!v401(value)) return false;
-    } else return false;
-    if (x.object.get("lossyUtf8")) |value| {
-        if (!v402(value)) return false;
-    } else return false;
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "output") or std.mem.eql(u8, key, "truncated") or std.mem.eql(u8, key, "lossyUtf8"))) return false;
-    }
-    return true;
-}
-fn v400(x: std.json.Value) bool {
-    if (x != .string) return false;
-    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
-    if (length > 2048) return false;
-    return true;
-}
-fn v401(x: std.json.Value) bool {
-    return x == .bool;
-}
-fn v402(x: std.json.Value) bool {
-    return x == .bool;
-}
-fn v403(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("version")) |value| {
-        if (!v404(value)) return false;
-    } else return false;
-    if (x.object.get("id")) |value| {
-        if (!v405(value)) return false;
-    } else return false;
-    if (x.object.get("result")) |value| {
-        if (!v406(value)) return false;
-    }
-    if (x.object.get("progress")) |value| {
-        if (!v407(value)) return false;
-    }
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "version") or std.mem.eql(u8, key, "id") or std.mem.eql(u8, key, "result") or std.mem.eql(u8, key, "progress"))) return false;
-    }
-    return true;
-}
-fn v404(x: std.json.Value) bool {
-    return integer(x, 1, 1);
-}
-fn v405(x: std.json.Value) bool {
-    return v356(x);
-}
-fn v406(x: std.json.Value) bool {
-    return v391(x);
-}
-fn v407(x: std.json.Value) bool {
-    return v399(x);
-}
-fn v408(x: std.json.Value) bool {
-    if (x != .string) return false;
-    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
-    _ = length;
-    return pattern(x.string, &.{ .{ .chars = "abcdefghijklmnopqrstuvwxyz", .min = 1, .max = 1 }, .{ .chars = "abcdefghijklmnopqrstuvwxyz0123456789_", .min = 0, .max = 31 } });
-}
-fn v409(x: std.json.Value) bool {
-    if (x != .string) return false;
-    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
-    _ = length;
-    return pattern(x.string, &.{.{ .chars = "-abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.", .min = 1, .max = 64 }});
-}
-fn v410(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("name")) |value| {
-        if (!v411(value)) return false;
-    } else return false;
-    if (x.object.get("description")) |value| {
-        if (!v412(value)) return false;
-    } else return false;
-    if (x.object.get("inputSchema")) |value| {
-        if (!v413(value)) return false;
-    } else return false;
-    if (x.object.get("outputSchema")) |value| {
-        if (!v414(value)) return false;
-    }
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "name") or std.mem.eql(u8, key, "description") or std.mem.eql(u8, key, "inputSchema") or std.mem.eql(u8, key, "outputSchema"))) return false;
-    }
-    return true;
-}
-fn v411(x: std.json.Value) bool {
-    return v409(x);
-}
-fn v412(x: std.json.Value) bool {
-    if (x != .string) return false;
-    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
-    if (length > 2048) return false;
-    return true;
-}
-fn v413(x: std.json.Value) bool {
-    if (x != .string) return false;
-    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
-    if (length > 16384) return false;
-    return true;
-}
-fn v414(x: std.json.Value) bool {
-    if (x != .string) return false;
-    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
-    if (length > 16384) return false;
-    return true;
-}
-fn v415(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("path")) |value| {
-        if (!v416(value)) return false;
-    } else return false;
-    if (x.object.get("sha256")) |value| {
-        if (!v417(value)) return false;
-    } else return false;
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "path") or std.mem.eql(u8, key, "sha256"))) return false;
-    }
-    return true;
-}
-fn v416(x: std.json.Value) bool {
-    return v48(x);
-}
-fn v417(x: std.json.Value) bool {
-    return v39(x);
-}
-fn v418(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("name")) |value| {
-        if (!v419(value)) return false;
-    } else return false;
-    if (x.object.get("value")) |value| {
-        if (!v420(value)) return false;
-    }
-    if (x.object.get("file")) |value| {
-        if (!v421(value)) return false;
-    }
-    if (x.object.get("sha256")) |value| {
-        if (!v422(value)) return false;
-    }
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "name") or std.mem.eql(u8, key, "value") or std.mem.eql(u8, key, "file") or std.mem.eql(u8, key, "sha256"))) return false;
-    }
-    return true;
-}
-fn v419(x: std.json.Value) bool {
-    if (x != .string) return false;
-    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
-    _ = length;
-    return pattern(x.string, &.{ .{ .chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZ_", .min = 1, .max = 1 }, .{ .chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_", .min = 0, .max = 63 } });
-}
-fn v420(x: std.json.Value) bool {
-    if (x != .string) return false;
-    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
-    if (length > 4096) return false;
-    return true;
-}
-fn v421(x: std.json.Value) bool {
-    return v48(x);
-}
-fn v422(x: std.json.Value) bool {
-    return v39(x);
-}
-fn v423(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("id")) |value| {
-        if (!v424(value)) return false;
-    } else return false;
-    if (x.object.get("approval")) |value| {
-        if (!v425(value)) return false;
-    }
-    if (x.object.get("executable")) |value| {
-        if (!v426(value)) return false;
-    } else return false;
-    if (x.object.get("sha256")) |value| {
-        if (!v427(value)) return false;
-    } else return false;
-    if (x.object.get("argv")) |value| {
-        if (!v428(value)) return false;
-    } else return false;
-    if (x.object.get("cwd")) |value| {
-        if (!v430(value)) return false;
-    } else return false;
-    if (x.object.get("files")) |value| {
-        if (!v431(value)) return false;
-    } else return false;
-    if (x.object.get("env")) |value| {
-        if (!v433(value)) return false;
-    } else return false;
-    if (x.object.get("tools")) |value| {
-        if (!v435(value)) return false;
-    } else return false;
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "id") or std.mem.eql(u8, key, "approval") or std.mem.eql(u8, key, "executable") or std.mem.eql(u8, key, "sha256") or std.mem.eql(u8, key, "argv") or std.mem.eql(u8, key, "cwd") or std.mem.eql(u8, key, "files") or std.mem.eql(u8, key, "env") or std.mem.eql(u8, key, "tools"))) return false;
-    }
-    return true;
-}
-fn v424(x: std.json.Value) bool {
-    return v408(x);
-}
-fn v425(x: std.json.Value) bool {
-    if (x != .string) return false;
-    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
-    if (length < 1 or length > 64) return false;
-    return true;
-}
-fn v426(x: std.json.Value) bool {
-    return v48(x);
-}
-fn v427(x: std.json.Value) bool {
-    return v39(x);
-}
-fn v428(x: std.json.Value) bool {
-    if (x != .array or x.array.items.len < 0 or x.array.items.len > 32) return false;
-    for (x.array.items) |value| {
-        if (!v429(value)) return false;
-    }
-    return true;
-}
-fn v429(x: std.json.Value) bool {
-    if (x != .string) return false;
-    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
-    if (length > 4096) return false;
-    return true;
-}
-fn v430(x: std.json.Value) bool {
-    return v48(x);
-}
-fn v431(x: std.json.Value) bool {
-    if (x != .array or x.array.items.len < 0 or x.array.items.len > 8) return false;
-    for (x.array.items) |value| {
-        if (!v432(value)) return false;
-    }
-    return true;
-}
-fn v432(x: std.json.Value) bool {
-    return v415(x);
-}
-fn v433(x: std.json.Value) bool {
-    if (x != .array or x.array.items.len < 0 or x.array.items.len > 16) return false;
-    for (x.array.items) |value| {
-        if (!v434(value)) return false;
-    }
-    return true;
-}
-fn v434(x: std.json.Value) bool {
-    return v418(x);
-}
-fn v435(x: std.json.Value) bool {
-    if (x != .array or x.array.items.len < 1 or x.array.items.len > 16) return false;
-    for (x.array.items) |value| {
-        if (!v436(value)) return false;
-    }
-    return true;
-}
-fn v436(x: std.json.Value) bool {
-    return v410(x);
-}
-fn v437(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("version")) |value| {
-        if (!v438(value)) return false;
-    } else return false;
-    if (x.object.get("machineId")) |value| {
-        if (!v439(value)) return false;
-    } else return false;
-    if (x.object.get("profiles")) |value| {
-        if (!v440(value)) return false;
-    } else return false;
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "version") or std.mem.eql(u8, key, "machineId") or std.mem.eql(u8, key, "profiles"))) return false;
-    }
-    return true;
-}
-fn v438(x: std.json.Value) bool {
-    return integer(x, 1, 1);
-}
-fn v439(x: std.json.Value) bool {
-    return v15(x);
-}
-fn v440(x: std.json.Value) bool {
-    if (x != .array or x.array.items.len < 0 or x.array.items.len > 8) return false;
-    for (x.array.items) |value| {
-        if (!v441(value)) return false;
-    }
-    return true;
-}
-fn v441(x: std.json.Value) bool {
-    return v423(x);
-}
-fn v442(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("id")) |value| {
-        if (!v443(value)) return false;
-    } else return false;
-    if (x.object.get("machineId")) |value| {
-        if (!v444(value)) return false;
-    } else return false;
-    if (x.object.get("revision")) |value| {
-        if (!v445(value)) return false;
-    } else return false;
-    if (x.object.get("workspace")) |value| {
-        if (!v446(value)) return false;
-    } else return false;
-    if (x.object.get("tools")) |value| {
-        if (!v447(value)) return false;
-    } else return false;
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "id") or std.mem.eql(u8, key, "machineId") or std.mem.eql(u8, key, "revision") or std.mem.eql(u8, key, "workspace") or std.mem.eql(u8, key, "tools"))) return false;
-    }
-    return true;
-}
-fn v443(x: std.json.Value) bool {
-    return v408(x);
-}
-fn v444(x: std.json.Value) bool {
-    return v15(x);
-}
-fn v445(x: std.json.Value) bool {
-    return v39(x);
-}
-fn v446(x: std.json.Value) bool {
-    return x == .string and (std.mem.eql(u8, x.string, "task") or std.mem.eql(u8, x.string, "fixed"));
-}
-fn v447(x: std.json.Value) bool {
-    if (x != .array or x.array.items.len < 1 or x.array.items.len > 16) return false;
-    for (x.array.items) |value| {
-        if (!v448(value)) return false;
-    }
-    return true;
-}
-fn v448(x: std.json.Value) bool {
-    return v410(x);
-}
-fn v449(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("version")) |value| {
-        if (!v450(value)) return false;
-    } else return false;
-    if (x.object.get("profiles")) |value| {
-        if (!v451(value)) return false;
-    } else return false;
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "version") or std.mem.eql(u8, key, "profiles"))) return false;
-    }
-    return true;
-}
-fn v450(x: std.json.Value) bool {
-    return integer(x, 1, 1);
-}
-fn v451(x: std.json.Value) bool {
-    if (x != .array or x.array.items.len < 0 or x.array.items.len > 8) return false;
-    for (x.array.items) |value| {
-        if (!v452(value)) return false;
-    }
-    return true;
-}
-fn v452(x: std.json.Value) bool {
-    return v442(x);
-}
-fn v453(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("machineId")) |value| {
-        if (!v454(value)) return false;
-    } else return false;
-    if (x.object.get("profileId")) |value| {
-        if (!v455(value)) return false;
-    } else return false;
-    if (x.object.get("revision")) |value| {
-        if (!v456(value)) return false;
-    } else return false;
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "machineId") or std.mem.eql(u8, key, "profileId") or std.mem.eql(u8, key, "revision"))) return false;
-    }
-    return true;
-}
-fn v454(x: std.json.Value) bool {
-    return v15(x);
-}
-fn v455(x: std.json.Value) bool {
-    return v408(x);
-}
-fn v456(x: std.json.Value) bool {
-    return v39(x);
-}
-fn v457(x: std.json.Value) bool {
-    if (x != .array or x.array.items.len < 0 or x.array.items.len > 8) return false;
-    for (x.array.items) |value| {
-        if (!v458(value)) return false;
-    }
-    return true;
-}
-fn v458(x: std.json.Value) bool {
-    return v453(x);
-}
-fn v459(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("chatId")) |value| {
-        if (!v460(value)) return false;
-    } else return false;
-    if (x.object.get("expectedRevision")) |value| {
-        if (!v461(value)) return false;
-    } else return false;
-    if (x.object.get("profiles")) |value| {
-        if (!v462(value)) return false;
-    } else return false;
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "chatId") or std.mem.eql(u8, key, "expectedRevision") or std.mem.eql(u8, key, "profiles"))) return false;
-    }
-    return true;
-}
-fn v460(x: std.json.Value) bool {
-    return v26(x);
-}
-fn v461(x: std.json.Value) bool {
-    return integer(x, 0, 9007199254740990);
-}
-fn v462(x: std.json.Value) bool {
-    return v457(x);
-}
-fn v463(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("chatId")) |value| {
-        if (!v464(value)) return false;
-    } else return false;
-    if (x.object.get("revision")) |value| {
-        if (!v465(value)) return false;
-    } else return false;
-    if (x.object.get("profiles")) |value| {
-        if (!v466(value)) return false;
-    } else return false;
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "chatId") or std.mem.eql(u8, key, "revision") or std.mem.eql(u8, key, "profiles"))) return false;
-    }
-    return true;
-}
-fn v464(x: std.json.Value) bool {
-    return v26(x);
-}
-fn v465(x: std.json.Value) bool {
-    return integer(x, 0, 9007199254740991);
-}
-fn v466(x: std.json.Value) bool {
-    return v457(x);
-}
-fn v467(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("version")) |value| {
-        if (!v468(value)) return false;
-    } else return false;
-    if (x.object.get("profileId")) |value| {
-        if (!v469(value)) return false;
-    } else return false;
-    if (x.object.get("revision")) |value| {
-        if (!v470(value)) return false;
-    } else return false;
-    if (x.object.get("tool")) |value| {
-        if (!v471(value)) return false;
-    } else return false;
-    if (x.object.get("schemaHash")) |value| {
-        if (!v472(value)) return false;
-    } else return false;
-    if (x.object.get("conversationId")) |value| {
-        if (!v473(value)) return false;
-    } else return false;
-    if (x.object.get("taskMachineId")) |value| {
-        if (!v474(value)) return false;
-    } else return false;
-    if (x.object.get("grantRevision")) |value| {
-        if (!v475(value)) return false;
-    } else return false;
-    if (x.object.get("argumentsJSON")) |value| {
-        if (!v476(value)) return false;
-    } else return false;
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "version") or std.mem.eql(u8, key, "profileId") or std.mem.eql(u8, key, "revision") or std.mem.eql(u8, key, "tool") or std.mem.eql(u8, key, "schemaHash") or std.mem.eql(u8, key, "conversationId") or std.mem.eql(u8, key, "taskMachineId") or std.mem.eql(u8, key, "grantRevision") or std.mem.eql(u8, key, "argumentsJSON"))) return false;
-    }
-    return true;
-}
-fn v468(x: std.json.Value) bool {
-    return integer(x, 1, 1);
-}
-fn v469(x: std.json.Value) bool {
-    return v408(x);
-}
-fn v470(x: std.json.Value) bool {
-    return v39(x);
-}
-fn v471(x: std.json.Value) bool {
-    return v409(x);
-}
-fn v472(x: std.json.Value) bool {
-    return v39(x);
-}
-fn v473(x: std.json.Value) bool {
-    return v26(x);
-}
-fn v474(x: std.json.Value) bool {
-    return v15(x);
-}
-fn v475(x: std.json.Value) bool {
-    return integer(x, 0, 9007199254740991);
-}
-fn v476(x: std.json.Value) bool {
-    if (x != .string) return false;
-    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
-    if (length > 32768) return false;
-    return true;
-}
-fn v477(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("version")) |value| {
-        if (!v478(value)) return false;
-    } else return false;
-    if (x.object.get("kind")) |value| {
-        if (!v479(value)) return false;
-    } else return false;
-    if (x.object.get("hash")) |value| {
-        if (!v480(value)) return false;
-    } else return false;
-    if (x.object.get("result")) |value| {
-        if (!v481(value)) return false;
-    }
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "version") or std.mem.eql(u8, key, "kind") or std.mem.eql(u8, key, "hash") or std.mem.eql(u8, key, "result"))) return false;
-    }
-    return true;
-}
-fn v478(x: std.json.Value) bool {
-    return integer(x, 2, 2);
-}
-fn v479(x: std.json.Value) bool {
-    return x == .string and std.mem.eql(u8, x.string, "mcp");
-}
-fn v480(x: std.json.Value) bool {
-    return v39(x);
-}
-fn v481(x: std.json.Value) bool {
-    return v482(x) or v483(x);
-}
-fn v482(x: std.json.Value) bool {
-    return v391(x);
-}
-fn v483(x: std.json.Value) bool {
-    return x == .null;
-}
-fn v484(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("hash")) |value| {
-        if (!v485(value)) return false;
-    } else return false;
-    if (x.object.get("result")) |value| {
-        if (!v486(value)) return false;
-    }
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "hash") or std.mem.eql(u8, key, "result"))) return false;
-    }
-    return true;
-}
-fn v485(x: std.json.Value) bool {
-    return v39(x);
-}
-fn v486(x: std.json.Value) bool {
-    return v487(x) or v488(x);
-}
-fn v487(x: std.json.Value) bool {
-    return v391(x);
-}
-fn v488(x: std.json.Value) bool {
-    return x == .null;
-}
-fn v489(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("code")) |value| {
-        if (!v490(value)) return false;
-    } else return false;
-    if (x.object.get("message")) |value| {
-        if (!v491(value)) return false;
-    } else return false;
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "code") or std.mem.eql(u8, key, "message"))) return false;
-    }
-    return true;
-}
-fn v490(x: std.json.Value) bool {
-    if (x != .string) return false;
-    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
-    _ = length;
-    return pattern(x.string, &.{ .{ .chars = "abcdefghijklmnopqrstuvwxyz", .min = 1, .max = 1 }, .{ .chars = "abcdefghijklmnopqrstuvwxyz0123456789_", .min = 0, .max = 79 } });
-}
-fn v491(x: std.json.Value) bool {
-    if (x != .string) return false;
-    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
-    if (length < 1 or length > 4096) return false;
-    return true;
-}
-fn v492(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("version")) |value| {
-        if (!v493(value)) return false;
-    } else return false;
-    if (x.object.get("id")) |value| {
-        if (!v494(value)) return false;
-    } else return false;
-    if (x.object.get("ok")) |value| {
-        if (!v495(value)) return false;
-    } else return false;
-    if (x.object.get("result")) |value| {
-        if (!v496(value)) return false;
-    } else return false;
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "version") or std.mem.eql(u8, key, "id") or std.mem.eql(u8, key, "ok") or std.mem.eql(u8, key, "result"))) return false;
-    }
-    return true;
-}
-fn v493(x: std.json.Value) bool {
-    return integer(x, 1, 1);
-}
-fn v494(x: std.json.Value) bool {
-    return v3(x);
-}
-fn v495(x: std.json.Value) bool {
-    return x == .bool and x.bool == true;
-}
-fn v496(x: std.json.Value) bool {
-    _ = x;
-    return true;
-}
-fn v497(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("version")) |value| {
-        if (!v498(value)) return false;
-    } else return false;
-    if (x.object.get("id")) |value| {
-        if (!v499(value)) return false;
-    } else return false;
-    if (x.object.get("ok")) |value| {
-        if (!v500(value)) return false;
-    } else return false;
-    if (x.object.get("error")) |value| {
-        if (!v501(value)) return false;
-    } else return false;
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "version") or std.mem.eql(u8, key, "id") or std.mem.eql(u8, key, "ok") or std.mem.eql(u8, key, "error"))) return false;
-    }
-    return true;
-}
-fn v498(x: std.json.Value) bool {
-    return integer(x, 1, 1);
-}
-fn v499(x: std.json.Value) bool {
-    return v3(x);
-}
-fn v500(x: std.json.Value) bool {
-    return x == .bool and x.bool == false;
-}
-fn v501(x: std.json.Value) bool {
-    return v489(x);
-}
-fn v502(x: std.json.Value) bool {
-    return v503(x) or v504(x);
-}
-fn v503(x: std.json.Value) bool {
-    return v492(x);
-}
-fn v504(x: std.json.Value) bool {
-    return v497(x);
-}
-fn v505(x: std.json.Value) bool {
-    return v3(x);
-}
-fn v506(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("chatId")) |value| {
-        if (!v507(value)) return false;
-    }
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "chatId"))) return false;
-    }
-    return true;
-}
-fn v507(x: std.json.Value) bool {
-    return v26(x);
-}
-fn v508(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("managedParentChatId")) |value| {
-        if (!v509(value)) return false;
-    }
-    if (x.object.get("agentRune")) |value| {
-        if (!v510(value)) return false;
-    }
-    if (x.object.get("agentName")) |value| {
-        if (!v511(value)) return false;
-    }
-    if (x.object.get("agentNameAlgorithm")) |value| {
-        if (!v512(value)) return false;
-    }
-    if (x.object.get("machineId")) |value| {
-        if (!v513(value)) return false;
-    } else return false;
-    if (x.object.get("cwd")) |value| {
-        if (!v515(value)) return false;
-    } else return false;
-    if (x.object.get("kind")) |value| {
-        if (!v516(value)) return false;
-    }
-    if (x.object.get("title")) |value| {
-        if (!v518(value)) return false;
-    }
-    if (x.object.get("parentChatId")) |value| {
-        if (!v519(value)) return false;
-    }
-    if (x.object.get("ownerTaskId")) |value| {
-        if (!v520(value)) return false;
-    }
-    if (x.object.get("brief")) |value| {
-        if (!v521(value)) return false;
-    }
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "managedParentChatId") or std.mem.eql(u8, key, "agentRune") or std.mem.eql(u8, key, "agentName") or std.mem.eql(u8, key, "agentNameAlgorithm") or std.mem.eql(u8, key, "machineId") or std.mem.eql(u8, key, "cwd") or std.mem.eql(u8, key, "kind") or std.mem.eql(u8, key, "title") or std.mem.eql(u8, key, "parentChatId") or std.mem.eql(u8, key, "ownerTaskId") or std.mem.eql(u8, key, "brief"))) return false;
-    }
-    return true;
-}
-fn v509(x: std.json.Value) bool {
-    return v26(x);
-}
-fn v510(x: std.json.Value) bool {
-    return v119(x);
-}
-fn v511(x: std.json.Value) bool {
-    return v121(x);
-}
-fn v512(x: std.json.Value) bool {
-    return v121(x);
-}
-fn v513(x: std.json.Value) bool {
-    return v514(x);
-}
-fn v514(x: std.json.Value) bool {
-    if (x != .string) return false;
-    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
-    if (length > 200000) return false;
-    return true;
-}
-fn v515(x: std.json.Value) bool {
-    return v514(x);
-}
-fn v516(x: std.json.Value) bool {
-    return v517(x);
-}
-fn v517(x: std.json.Value) bool {
-    return x == .string and (std.mem.eql(u8, x.string, "main") or std.mem.eql(u8, x.string, "task") or std.mem.eql(u8, x.string, "subagent"));
-}
-fn v518(x: std.json.Value) bool {
-    return v514(x);
-}
-fn v519(x: std.json.Value) bool {
-    return v26(x);
-}
-fn v520(x: std.json.Value) bool {
-    return v26(x);
-}
-fn v521(x: std.json.Value) bool {
-    return v147(x);
-}
-fn v522(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("provider")) |value| {
-        if (!v523(value)) return false;
-    }
-    if (x.object.get("modelId")) |value| {
-        if (!v524(value)) return false;
-    }
-    return true;
-}
-fn v523(x: std.json.Value) bool {
-    return v514(x);
-}
-fn v524(x: std.json.Value) bool {
-    return v514(x);
-}
-fn v525(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("scheduling")) |value| {
-        if (!v526(value)) return false;
-    } else return false;
-    if (x.object.get("tasks")) |value| {
-        if (!v527(value)) return false;
-    } else return false;
-    if (x.object.get("submissions")) |value| {
-        if (!v531(value)) return false;
-    } else return false;
-    return true;
-}
-fn v526(x: std.json.Value) bool {
-    return x == .string and (std.mem.eql(u8, x.string, "paused") or std.mem.eql(u8, x.string, "running") or std.mem.eql(u8, x.string, "closing"));
-}
-fn v527(x: std.json.Value) bool {
-    if (x != .array or x.array.items.len < 0 or x.array.items.len > 4096) return false;
-    for (x.array.items) |value| {
-        if (!v528(value)) return false;
-    }
-    return true;
-}
-fn v528(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("record")) |value| {
-        if (!v529(value)) return false;
-    } else return false;
-    if (x.object.get("state")) |value| {
-        if (!v530(value)) return false;
-    } else return false;
-    return true;
-}
-fn v529(x: std.json.Value) bool {
-    if (x != .object) return false;
-
-    return true;
-}
-fn v530(x: std.json.Value) bool {
-    if (x != .object) return false;
-
-    return true;
-}
-fn v531(x: std.json.Value) bool {
-    if (x != .array or x.array.items.len < 0 or x.array.items.len > 4096) return false;
-    for (x.array.items) |value| {
-        if (!v532(value)) return false;
-    }
-    return true;
-}
-fn v532(x: std.json.Value) bool {
-    if (x != .object) return false;
-
-    return true;
-}
-fn v533(x: std.json.Value) bool {
-    if (x != .string) return false;
-    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
-    _ = length;
-    return pattern(x.string, &.{.{ .chars = "-abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.", .min = 1, .max = 128 }});
-}
-fn v534(x: std.json.Value) bool {
-    if (x != .string) return false;
-    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
-    _ = length;
-    return pattern(x.string, &.{.{ .chars = "-abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.:", .min = 1, .max = 200 }});
-}
-fn v535(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("name")) |value| {
-        if (!v536(value)) return false;
-    } else return false;
-    if (x.object.get("location")) |value| {
-        if (!v537(value)) return false;
-    } else return false;
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "name") or std.mem.eql(u8, key, "location"))) return false;
-    }
-    return true;
-}
-fn v536(x: std.json.Value) bool {
-    return v533(x);
-}
-fn v537(x: std.json.Value) bool {
-    return x == .string and (std.mem.eql(u8, x.string, "hub") or std.mem.eql(u8, x.string, "worker") or std.mem.eql(u8, x.string, "environment"));
-}
-fn v538(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("name")) |value| {
-        if (!v539(value)) return false;
-    } else return false;
-    if (x.object.get("alias")) |value| {
-        if (!v540(value)) return false;
-    } else return false;
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "name") or std.mem.eql(u8, key, "alias"))) return false;
-    }
-    return true;
-}
-fn v539(x: std.json.Value) bool {
-    return v409(x);
-}
-fn v540(x: std.json.Value) bool {
-    return v533(x);
-}
-fn v541(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("profileId")) |value| {
-        if (!v542(value)) return false;
-    } else return false;
-    if (x.object.get("machineId")) |value| {
-        if (!v543(value)) return false;
-    } else return false;
-    if (x.object.get("location")) |value| {
-        if (!v544(value)) return false;
-    } else return false;
-    if (x.object.get("workspace")) |value| {
-        if (!v545(value)) return false;
-    }
-    if (x.object.get("revision")) |value| {
-        if (!v546(value)) return false;
-    } else return false;
-    if (x.object.get("state")) |value| {
-        if (!v547(value)) return false;
-    } else return false;
-    if (x.object.get("tools")) |value| {
-        if (!v548(value)) return false;
-    } else return false;
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "profileId") or std.mem.eql(u8, key, "machineId") or std.mem.eql(u8, key, "location") or std.mem.eql(u8, key, "workspace") or std.mem.eql(u8, key, "revision") or std.mem.eql(u8, key, "state") or std.mem.eql(u8, key, "tools"))) return false;
-    }
-    return true;
-}
-fn v542(x: std.json.Value) bool {
-    return v408(x);
-}
-fn v543(x: std.json.Value) bool {
-    return v15(x);
-}
-fn v544(x: std.json.Value) bool {
-    return x == .string and (std.mem.eql(u8, x.string, "hub") or std.mem.eql(u8, x.string, "worker"));
-}
-fn v545(x: std.json.Value) bool {
-    return x == .string and (std.mem.eql(u8, x.string, "task") or std.mem.eql(u8, x.string, "fixed"));
-}
-fn v546(x: std.json.Value) bool {
-    return v39(x);
-}
-fn v547(x: std.json.Value) bool {
-    return x == .string and (std.mem.eql(u8, x.string, "enabled") or std.mem.eql(u8, x.string, "not_granted") or std.mem.eql(u8, x.string, "unavailable"));
-}
-fn v548(x: std.json.Value) bool {
-    if (x != .array or x.array.items.len < 0 or x.array.items.len > 16) return false;
-    for (x.array.items) |value| {
-        if (!v549(value)) return false;
-    }
-    return true;
-}
-fn v549(x: std.json.Value) bool {
-    return v538(x);
-}
-fn v550(x: std.json.Value) bool {
-    if (x != .string) return false;
-    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
-    if (length < 1 or length > 64) return false;
-    return pattern(x.string, &.{.{ .chars = "abcdefghijklmnopqrstuvwxyz0123456789-", .min = 1, .max = 64 }});
-}
-fn v551(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("name")) |value| {
-        if (!v552(value)) return false;
-    } else return false;
-    if (x.object.get("scope")) |value| {
-        if (!v553(value)) return false;
-    } else return false;
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "name") or std.mem.eql(u8, key, "scope"))) return false;
-    }
-    return true;
-}
-fn v552(x: std.json.Value) bool {
-    return v550(x);
-}
-fn v553(x: std.json.Value) bool {
-    return x == .string and (std.mem.eql(u8, x.string, "local") or std.mem.eql(u8, x.string, "hub"));
-}
-fn v554(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("chatId")) |value| {
-        if (!v555(value)) return false;
-    } else return false;
-    if (x.object.get("hubMachineId")) |value| {
-        if (!v556(value)) return false;
-    }
-    if (x.object.get("workerMachineId")) |value| {
-        if (!v557(value)) return false;
-    }
-    if (x.object.get("loadedSkills")) |value| {
-        if (!v558(value)) return false;
-    }
-    if (x.object.get("agentsMdLoaded")) |value| {
-        if (!v560(value)) return false;
-    }
-    if (x.object.get("builtins")) |value| {
-        if (!v561(value)) return false;
-    } else return false;
-    if (x.object.get("mcp")) |value| {
-        if (!v563(value)) return false;
-    } else return false;
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "chatId") or std.mem.eql(u8, key, "hubMachineId") or std.mem.eql(u8, key, "workerMachineId") or std.mem.eql(u8, key, "loadedSkills") or std.mem.eql(u8, key, "agentsMdLoaded") or std.mem.eql(u8, key, "builtins") or std.mem.eql(u8, key, "mcp"))) return false;
-    }
-    return true;
-}
-fn v555(x: std.json.Value) bool {
-    return v26(x);
-}
-fn v556(x: std.json.Value) bool {
-    return v534(x);
-}
-fn v557(x: std.json.Value) bool {
-    return v534(x);
-}
-fn v558(x: std.json.Value) bool {
-    if (x != .array or x.array.items.len < 0 or x.array.items.len > 64) return false;
-    for (x.array.items) |value| {
-        if (!v559(value)) return false;
-    }
-    return true;
-}
-fn v559(x: std.json.Value) bool {
-    return v551(x);
-}
-fn v560(x: std.json.Value) bool {
-    return x == .bool and x.bool == true;
-}
-fn v561(x: std.json.Value) bool {
-    if (x != .array or x.array.items.len < 0 or x.array.items.len > 128) return false;
-    for (x.array.items) |value| {
-        if (!v562(value)) return false;
-    }
-    return true;
-}
-fn v562(x: std.json.Value) bool {
-    return v535(x);
-}
-fn v563(x: std.json.Value) bool {
-    if (x != .array or x.array.items.len < 0 or x.array.items.len > 16) return false;
-    for (x.array.items) |value| {
-        if (!v564(value)) return false;
-    }
-    return true;
-}
-fn v564(x: std.json.Value) bool {
-    return v541(x);
-}
-fn v565(x: std.json.Value) bool {
-    return x == .string and (std.mem.eql(u8, x.string, "ready") or std.mem.eql(u8, x.string, "unavailable"));
-}
-fn v566(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("toolInventory")) |value| {
-        if (!v567(value)) return false;
-    }
-    if (x.object.get("toolInventoryStatus")) |value| {
-        if (!v568(value)) return false;
-    } else return false;
-    if (x.object.get("authentication")) |value| {
-        if (!v569(value)) return false;
-    }
-    if (x.object.get("machineId")) |value| {
-        if (!v570(value)) return false;
-    }
-    if (x.object.get("implementation")) |value| {
-        if (!v571(value)) return false;
-    }
-    if (x.object.get("hubId")) |value| {
-        if (!v572(value)) return false;
-    } else return false;
-    if (x.object.get("managedChildren")) |value| {
-        if (!v573(value)) return false;
-    }
-    if (x.object.get("hostInventory")) |value| {
-        if (!v574(value)) return false;
-    }
-    if (x.object.get("rexAdopt")) |value| {
-        if (!v575(value)) return false;
-    }
-    if (x.object.get("rexOpen")) |value| {
-        if (!v576(value)) return false;
-    }
-    if (x.object.get("mainChatId")) |value| {
-        if (!v577(value)) return false;
-    } else return false;
-    if (x.object.get("chatId")) |value| {
-        if (!v578(value)) return false;
-    } else return false;
-    if (x.object.get("binding")) |value| {
-        if (!v579(value)) return false;
-    }
-    if (x.object.get("activity")) |value| {
-        if (!v580(value)) return false;
-    }
-    if (x.object.get("provider")) |value| {
-        if (!v581(value)) return false;
-    }
-    if (x.object.get("model")) |value| {
-        if (!v582(value)) return false;
-    }
-    if (x.object.get("tools")) |value| {
-        if (!v583(value)) return false;
-    } else return false;
-    if (x.object.get("rexHereAdopt")) |value| {
-        if (!v584(value)) return false;
-    }
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "toolInventory") or std.mem.eql(u8, key, "toolInventoryStatus") or std.mem.eql(u8, key, "authentication") or std.mem.eql(u8, key, "machineId") or std.mem.eql(u8, key, "implementation") or std.mem.eql(u8, key, "hubId") or std.mem.eql(u8, key, "managedChildren") or std.mem.eql(u8, key, "hostInventory") or std.mem.eql(u8, key, "rexAdopt") or std.mem.eql(u8, key, "rexOpen") or std.mem.eql(u8, key, "mainChatId") or std.mem.eql(u8, key, "chatId") or std.mem.eql(u8, key, "binding") or std.mem.eql(u8, key, "activity") or std.mem.eql(u8, key, "provider") or std.mem.eql(u8, key, "model") or std.mem.eql(u8, key, "tools") or std.mem.eql(u8, key, "rexHereAdopt"))) return false;
-    }
-    return true;
-}
-fn v567(x: std.json.Value) bool {
-    return v554(x);
-}
-fn v568(x: std.json.Value) bool {
-    return v565(x);
-}
-fn v569(x: std.json.Value) bool {
-    return x == .string and (std.mem.eql(u8, x.string, "mock") or std.mem.eql(u8, x.string, "api_key") or std.mem.eql(u8, x.string, "chatgpt_oauth"));
-}
-fn v570(x: std.json.Value) bool {
-    return v514(x);
-}
-fn v571(x: std.json.Value) bool {
-    return v39(x);
-}
-fn v572(x: std.json.Value) bool {
-    return v3(x);
-}
-fn v573(x: std.json.Value) bool {
-    return integer(x, 1, 1);
-}
-fn v574(x: std.json.Value) bool {
-    return integer(x, 0, 1);
-}
-fn v575(x: std.json.Value) bool {
-    return integer(x, 0, 1);
-}
-fn v576(x: std.json.Value) bool {
-    return integer(x, 0, 1);
-}
-fn v577(x: std.json.Value) bool {
-    return v26(x);
-}
-fn v578(x: std.json.Value) bool {
-    return v26(x);
-}
-fn v579(x: std.json.Value) bool {
-    return v508(x);
-}
-fn v580(x: std.json.Value) bool {
-    return v525(x);
-}
-fn v581(x: std.json.Value) bool {
-    return v514(x);
-}
-fn v582(x: std.json.Value) bool {
-    return v522(x);
-}
-fn v583(x: std.json.Value) bool {
-    if (x != .string) return false;
-    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
-    if (length < 1 or length > 32) return false;
-    return true;
-}
-fn v584(x: std.json.Value) bool {
-    return integer(x, 1, 1);
-}
-fn v585(x: std.json.Value) bool {
-    return v387(x);
-}
-fn v586(x: std.json.Value) bool {
-    if (x != .string) return false;
-    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
-    if (length > 200000) return false;
-    return true;
-}
-fn v587(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("requestId")) |value| {
-        if (!v588(value)) return false;
-    } else return false;
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "requestId"))) return false;
-    }
-    return true;
-}
-fn v588(x: std.json.Value) bool {
-    return v585(x);
-}
-fn v589(x: std.json.Value) bool {
-    if (x != .object) return false;
-
-    if (x.object.count() != 0) return false;
-    return true;
-}
-fn v590(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("loginId")) |value| {
-        if (!v591(value)) return false;
-    } else return false;
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "loginId"))) return false;
-    }
-    return true;
-}
-fn v591(x: std.json.Value) bool {
-    return v585(x);
-}
-fn v592(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("loginId")) |value| {
-        if (!v593(value)) return false;
-    } else return false;
-    if (x.object.get("promptId")) |value| {
-        if (!v594(value)) return false;
-    } else return false;
-    if (x.object.get("answer")) |value| {
-        if (!v595(value)) return false;
-    } else return false;
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "loginId") or std.mem.eql(u8, key, "promptId") or std.mem.eql(u8, key, "answer"))) return false;
-    }
-    return true;
-}
-fn v593(x: std.json.Value) bool {
-    return v585(x);
-}
-fn v594(x: std.json.Value) bool {
-    return v585(x);
-}
-fn v595(x: std.json.Value) bool {
-    return v387(x);
-}
-fn v596(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("accepted")) |value| {
-        if (!v597(value)) return false;
-    } else return false;
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "accepted"))) return false;
-    }
-    return true;
-}
-fn v597(x: std.json.Value) bool {
-    return x == .bool and x.bool == true;
-}
-fn v598(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("cancelled")) |value| {
-        if (!v599(value)) return false;
-    } else return false;
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "cancelled"))) return false;
-    }
-    return true;
-}
-fn v599(x: std.json.Value) bool {
-    return x == .bool and x.bool == true;
-}
-fn v600(x: std.json.Value) bool {
-    if (x != .array or x.array.items.len < 0 or x.array.items.len > 64) return false;
-    for (x.array.items) |value| {
-        if (!v601(value)) return false;
-    }
-    return true;
-}
-fn v601(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("url")) |value| {
-        if (!v602(value)) return false;
-    } else return false;
-    if (x.object.get("label")) |value| {
-        if (!v603(value)) return false;
-    }
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "url") or std.mem.eql(u8, key, "label"))) return false;
-    }
-    return true;
-}
-fn v602(x: std.json.Value) bool {
-    return v387(x);
-}
-fn v603(x: std.json.Value) bool {
-    return v586(x);
-}
-fn v604(x: std.json.Value) bool {
-    if (x != .array or x.array.items.len < 0 or x.array.items.len > 64) return false;
-    for (x.array.items) |value| {
-        if (!v605(value)) return false;
-    }
-    return true;
-}
-fn v605(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("id")) |value| {
-        if (!v606(value)) return false;
-    } else return false;
-    if (x.object.get("label")) |value| {
-        if (!v607(value)) return false;
-    } else return false;
-    if (x.object.get("description")) |value| {
-        if (!v608(value)) return false;
-    }
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "id") or std.mem.eql(u8, key, "label") or std.mem.eql(u8, key, "description"))) return false;
-    }
-    return true;
-}
-fn v606(x: std.json.Value) bool {
-    return v585(x);
-}
-fn v607(x: std.json.Value) bool {
-    return v586(x);
-}
-fn v608(x: std.json.Value) bool {
-    return v586(x);
-}
-fn v609(x: std.json.Value) bool {
-    return v610(x) or v614(x) or v618(x) or v624(x);
-}
-fn v610(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("type")) |value| {
-        if (!v611(value)) return false;
-    } else return false;
-    if (x.object.get("message")) |value| {
-        if (!v612(value)) return false;
-    } else return false;
-    if (x.object.get("links")) |value| {
-        if (!v613(value)) return false;
-    }
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "type") or std.mem.eql(u8, key, "message") or std.mem.eql(u8, key, "links"))) return false;
-    }
-    return true;
-}
-fn v611(x: std.json.Value) bool {
-    return x == .string and std.mem.eql(u8, x.string, "info");
-}
-fn v612(x: std.json.Value) bool {
-    return v586(x);
-}
-fn v613(x: std.json.Value) bool {
-    return v600(x);
-}
-fn v614(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("type")) |value| {
-        if (!v615(value)) return false;
-    } else return false;
-    if (x.object.get("url")) |value| {
-        if (!v616(value)) return false;
-    } else return false;
-    if (x.object.get("instructions")) |value| {
-        if (!v617(value)) return false;
-    }
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "type") or std.mem.eql(u8, key, "url") or std.mem.eql(u8, key, "instructions"))) return false;
-    }
-    return true;
-}
-fn v615(x: std.json.Value) bool {
-    return x == .string and std.mem.eql(u8, x.string, "auth_url");
-}
-fn v616(x: std.json.Value) bool {
-    return v387(x);
-}
-fn v617(x: std.json.Value) bool {
-    return v586(x);
-}
-fn v618(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("type")) |value| {
-        if (!v619(value)) return false;
-    } else return false;
-    if (x.object.get("userCode")) |value| {
-        if (!v620(value)) return false;
-    } else return false;
-    if (x.object.get("verificationUri")) |value| {
-        if (!v621(value)) return false;
-    } else return false;
-    if (x.object.get("intervalSeconds")) |value| {
-        if (!v622(value)) return false;
-    }
-    if (x.object.get("expiresInSeconds")) |value| {
-        if (!v623(value)) return false;
-    }
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "type") or std.mem.eql(u8, key, "userCode") or std.mem.eql(u8, key, "verificationUri") or std.mem.eql(u8, key, "intervalSeconds") or std.mem.eql(u8, key, "expiresInSeconds"))) return false;
-    }
-    return true;
-}
-fn v619(x: std.json.Value) bool {
-    return x == .string and std.mem.eql(u8, x.string, "device_code");
-}
-fn v620(x: std.json.Value) bool {
-    return v387(x);
-}
-fn v621(x: std.json.Value) bool {
-    return v387(x);
-}
-fn v622(x: std.json.Value) bool {
-    return integer(x, 0, 9007199254740991);
-}
-fn v623(x: std.json.Value) bool {
-    return integer(x, 0, 9007199254740991);
-}
-fn v624(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("type")) |value| {
-        if (!v625(value)) return false;
-    } else return false;
-    if (x.object.get("message")) |value| {
-        if (!v626(value)) return false;
-    } else return false;
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "type") or std.mem.eql(u8, key, "message"))) return false;
-    }
-    return true;
-}
-fn v625(x: std.json.Value) bool {
-    return x == .string and std.mem.eql(u8, x.string, "progress");
-}
-fn v626(x: std.json.Value) bool {
-    return v586(x);
-}
-fn v627(x: std.json.Value) bool {
-    if (x != .array or x.array.items.len < 0 or x.array.items.len > 16) return false;
-    for (x.array.items) |value| {
-        if (!v628(value)) return false;
-    }
-    return true;
-}
-fn v628(x: std.json.Value) bool {
-    return v609(x);
-}
-fn v629(x: std.json.Value) bool {
-    return v630(x) or v634(x) or v638(x) or v642(x);
-}
-fn v630(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("type")) |value| {
-        if (!v631(value)) return false;
-    } else return false;
-    if (x.object.get("id")) |value| {
-        if (!v632(value)) return false;
-    } else return false;
-    if (x.object.get("message")) |value| {
-        if (!v633(value)) return false;
-    } else return false;
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "type") or std.mem.eql(u8, key, "id") or std.mem.eql(u8, key, "message"))) return false;
-    }
-    return true;
-}
-fn v631(x: std.json.Value) bool {
-    return x == .string and std.mem.eql(u8, x.string, "text");
-}
-fn v632(x: std.json.Value) bool {
-    return v585(x);
-}
-fn v633(x: std.json.Value) bool {
-    return v586(x);
-}
-fn v634(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("type")) |value| {
-        if (!v635(value)) return false;
-    } else return false;
-    if (x.object.get("id")) |value| {
-        if (!v636(value)) return false;
-    } else return false;
-    if (x.object.get("message")) |value| {
-        if (!v637(value)) return false;
-    } else return false;
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "type") or std.mem.eql(u8, key, "id") or std.mem.eql(u8, key, "message"))) return false;
-    }
-    return true;
-}
-fn v635(x: std.json.Value) bool {
-    return x == .string and std.mem.eql(u8, x.string, "secret");
-}
-fn v636(x: std.json.Value) bool {
-    return v585(x);
-}
-fn v637(x: std.json.Value) bool {
-    return v586(x);
-}
-fn v638(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("type")) |value| {
-        if (!v639(value)) return false;
-    } else return false;
-    if (x.object.get("id")) |value| {
-        if (!v640(value)) return false;
-    } else return false;
-    if (x.object.get("message")) |value| {
-        if (!v641(value)) return false;
-    } else return false;
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "type") or std.mem.eql(u8, key, "id") or std.mem.eql(u8, key, "message"))) return false;
-    }
-    return true;
-}
-fn v639(x: std.json.Value) bool {
-    return x == .string and std.mem.eql(u8, x.string, "manual_code");
-}
-fn v640(x: std.json.Value) bool {
-    return v585(x);
-}
-fn v641(x: std.json.Value) bool {
-    return v586(x);
-}
-fn v642(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("type")) |value| {
-        if (!v643(value)) return false;
-    } else return false;
-    if (x.object.get("id")) |value| {
-        if (!v644(value)) return false;
-    } else return false;
-    if (x.object.get("message")) |value| {
-        if (!v645(value)) return false;
-    } else return false;
-    if (x.object.get("options")) |value| {
-        if (!v646(value)) return false;
-    } else return false;
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "type") or std.mem.eql(u8, key, "id") or std.mem.eql(u8, key, "message") or std.mem.eql(u8, key, "options"))) return false;
-    }
-    return true;
-}
-fn v643(x: std.json.Value) bool {
-    return x == .string and std.mem.eql(u8, x.string, "select");
-}
-fn v644(x: std.json.Value) bool {
-    return v585(x);
-}
-fn v645(x: std.json.Value) bool {
-    return v586(x);
-}
-fn v646(x: std.json.Value) bool {
-    return v604(x);
-}
-fn v647(x: std.json.Value) bool {
-    return v648(x) or v650(x) or v652(x) or v657(x) or v661(x) or v665(x);
-}
-fn v648(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("status")) |value| {
-        if (!v649(value)) return false;
-    } else return false;
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "status"))) return false;
-    }
-    return true;
-}
-fn v649(x: std.json.Value) bool {
-    return x == .string and std.mem.eql(u8, x.string, "idle");
-}
-fn v650(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("status")) |value| {
-        if (!v651(value)) return false;
-    } else return false;
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "status"))) return false;
-    }
-    return true;
-}
-fn v651(x: std.json.Value) bool {
-    return x == .string and std.mem.eql(u8, x.string, "unsupported");
-}
-fn v652(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("status")) |value| {
-        if (!v653(value)) return false;
-    } else return false;
-    if (x.object.get("id")) |value| {
-        if (!v654(value)) return false;
-    } else return false;
-    if (x.object.get("events")) |value| {
-        if (!v655(value)) return false;
-    } else return false;
-    if (x.object.get("prompt")) |value| {
-        if (!v656(value)) return false;
-    }
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "status") or std.mem.eql(u8, key, "id") or std.mem.eql(u8, key, "events") or std.mem.eql(u8, key, "prompt"))) return false;
-    }
-    return true;
-}
-fn v653(x: std.json.Value) bool {
-    return x == .string and std.mem.eql(u8, x.string, "pending");
-}
-fn v654(x: std.json.Value) bool {
-    return v585(x);
-}
-fn v655(x: std.json.Value) bool {
-    return v627(x);
-}
-fn v656(x: std.json.Value) bool {
-    return v629(x);
-}
-fn v657(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("status")) |value| {
-        if (!v658(value)) return false;
-    } else return false;
-    if (x.object.get("id")) |value| {
-        if (!v659(value)) return false;
-    } else return false;
-    if (x.object.get("events")) |value| {
-        if (!v660(value)) return false;
-    } else return false;
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "status") or std.mem.eql(u8, key, "id") or std.mem.eql(u8, key, "events"))) return false;
-    }
-    return true;
-}
-fn v658(x: std.json.Value) bool {
-    return x == .string and std.mem.eql(u8, x.string, "done");
-}
-fn v659(x: std.json.Value) bool {
-    return v585(x);
-}
-fn v660(x: std.json.Value) bool {
-    return v627(x);
-}
-fn v661(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("status")) |value| {
-        if (!v662(value)) return false;
-    } else return false;
-    if (x.object.get("id")) |value| {
-        if (!v663(value)) return false;
-    } else return false;
-    if (x.object.get("events")) |value| {
-        if (!v664(value)) return false;
-    } else return false;
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "status") or std.mem.eql(u8, key, "id") or std.mem.eql(u8, key, "events"))) return false;
-    }
-    return true;
-}
-fn v662(x: std.json.Value) bool {
-    return x == .string and std.mem.eql(u8, x.string, "failed");
-}
-fn v663(x: std.json.Value) bool {
-    return v585(x);
-}
-fn v664(x: std.json.Value) bool {
-    return v627(x);
-}
-fn v665(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("status")) |value| {
-        if (!v666(value)) return false;
-    } else return false;
-    if (x.object.get("id")) |value| {
-        if (!v667(value)) return false;
-    } else return false;
-    if (x.object.get("events")) |value| {
-        if (!v668(value)) return false;
-    } else return false;
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "status") or std.mem.eql(u8, key, "id") or std.mem.eql(u8, key, "events"))) return false;
-    }
-    return true;
-}
-fn v666(x: std.json.Value) bool {
-    return x == .string and std.mem.eql(u8, x.string, "cancelled");
-}
-fn v667(x: std.json.Value) bool {
-    return v585(x);
-}
-fn v668(x: std.json.Value) bool {
-    return v627(x);
-}
-fn v669(x: std.json.Value) bool {
-    return x == .string and (std.mem.eql(u8, x.string, "steer") or std.mem.eql(u8, x.string, "followUp"));
-}
-fn v670(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("chatId")) |value| {
-        if (!v671(value)) return false;
-    } else return false;
-    if (x.object.get("requestId")) |value| {
-        if (!v672(value)) return false;
-    } else return false;
-    if (x.object.get("text")) |value| {
-        if (!v673(value)) return false;
-    } else return false;
-    if (x.object.get("mode")) |value| {
-        if (!v674(value)) return false;
-    } else return false;
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "chatId") or std.mem.eql(u8, key, "requestId") or std.mem.eql(u8, key, "text") or std.mem.eql(u8, key, "mode"))) return false;
-    }
-    return true;
-}
-fn v671(x: std.json.Value) bool {
-    return v26(x);
-}
-fn v672(x: std.json.Value) bool {
-    return v505(x);
-}
-fn v673(x: std.json.Value) bool {
-    return v387(x);
-}
-fn v674(x: std.json.Value) bool {
-    return v669(x);
-}
-fn v675(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("requestId")) |value| {
-        if (!v676(value)) return false;
-    } else return false;
-    if (x.object.get("title")) |value| {
-        if (!v677(value)) return false;
-    } else return false;
-    if (x.object.get("machineId")) |value| {
-        if (!v678(value)) return false;
-    } else return false;
-    if (x.object.get("cwd")) |value| {
-        if (!v679(value)) return false;
-    } else return false;
-    if (x.object.get("problem")) |value| {
-        if (!v680(value)) return false;
-    }
-    if (x.object.get("description")) |value| {
-        if (!v681(value)) return false;
-    }
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "requestId") or std.mem.eql(u8, key, "title") or std.mem.eql(u8, key, "machineId") or std.mem.eql(u8, key, "cwd") or std.mem.eql(u8, key, "problem") or std.mem.eql(u8, key, "description"))) return false;
-    }
-    return true;
-}
-fn v676(x: std.json.Value) bool {
-    return v505(x);
-}
-fn v677(x: std.json.Value) bool {
-    return v387(x);
-}
-fn v678(x: std.json.Value) bool {
-    return v387(x);
-}
-fn v679(x: std.json.Value) bool {
-    return v387(x);
-}
-fn v680(x: std.json.Value) bool {
-    if (x != .string) return false;
-    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
-    if (length > 2048) return false;
-    return true;
-}
-fn v681(x: std.json.Value) bool {
-    if (x != .string) return false;
-    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
-    if (length > 8192) return false;
-    return true;
-}
-fn v682(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("requestId")) |value| {
-        if (!v683(value)) return false;
-    } else return false;
-    if (x.object.get("parentChatId")) |value| {
-        if (!v684(value)) return false;
-    } else return false;
-    if (x.object.get("title")) |value| {
-        if (!v685(value)) return false;
-    }
-    if (x.object.get("problem")) |value| {
-        if (!v686(value)) return false;
-    }
-    if (x.object.get("description")) |value| {
-        if (!v687(value)) return false;
-    }
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "requestId") or std.mem.eql(u8, key, "parentChatId") or std.mem.eql(u8, key, "title") or std.mem.eql(u8, key, "problem") or std.mem.eql(u8, key, "description"))) return false;
-    }
-    return true;
-}
-fn v683(x: std.json.Value) bool {
-    return v505(x);
-}
-fn v684(x: std.json.Value) bool {
-    return v26(x);
-}
-fn v685(x: std.json.Value) bool {
-    if (x != .string) return false;
-    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
-    if (length < 1 or length > 200) return false;
-    return true;
-}
-fn v686(x: std.json.Value) bool {
-    if (x != .string) return false;
-    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
-    if (length > 2048) return false;
-    return true;
-}
-fn v687(x: std.json.Value) bool {
-    if (x != .string) return false;
-    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
-    if (length > 8192) return false;
-    return true;
-}
-fn v688(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("chatId")) |value| {
-        if (!v689(value)) return false;
-    } else return false;
-    if (x.object.get("parentChatId")) |value| {
-        if (!v690(value)) return false;
-    } else return false;
-    if (x.object.get("brief")) |value| {
-        if (!v691(value)) return false;
-    } else return false;
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "chatId") or std.mem.eql(u8, key, "parentChatId") or std.mem.eql(u8, key, "brief"))) return false;
-    }
-    return true;
-}
-fn v689(x: std.json.Value) bool {
-    return v26(x);
-}
-fn v690(x: std.json.Value) bool {
-    return v26(x);
-}
-fn v691(x: std.json.Value) bool {
-    return v147(x);
-}
-fn v692(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("source")) |value| {
-        if (!v693(value)) return false;
-    }
-    if (x.object.get("chatId")) |value| {
-        if (!v694(value)) return false;
-    } else return false;
-    if (x.object.get("requestId")) |value| {
-        if (!v695(value)) return false;
-    } else return false;
-    if (x.object.get("machineId")) |value| {
-        if (!v696(value)) return false;
-    } else return false;
-    if (x.object.get("cwd")) |value| {
-        if (!v697(value)) return false;
-    } else return false;
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "source") or std.mem.eql(u8, key, "chatId") or std.mem.eql(u8, key, "requestId") or std.mem.eql(u8, key, "machineId") or std.mem.eql(u8, key, "cwd"))) return false;
-    }
-    return true;
-}
-fn v693(x: std.json.Value) bool {
-    return x == .string and std.mem.eql(u8, x.string, "user");
-}
-fn v694(x: std.json.Value) bool {
-    return v26(x);
-}
-fn v695(x: std.json.Value) bool {
-    return v505(x);
-}
-fn v696(x: std.json.Value) bool {
-    return v387(x);
-}
-fn v697(x: std.json.Value) bool {
-    return v387(x);
-}
-fn v698(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("submissionId")) |value| {
-        if (!v699(value)) return false;
-    } else return false;
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "submissionId"))) return false;
-    }
-    return true;
-}
-fn v699(x: std.json.Value) bool {
-    return v26(x);
-}
-fn v700(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("chatId")) |value| {
-        if (!v701(value)) return false;
-    } else return false;
-    if (x.object.get("brief")) |value| {
-        if (!v702(value)) return false;
-    }
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "chatId") or std.mem.eql(u8, key, "brief"))) return false;
-    }
-    return true;
-}
-fn v701(x: std.json.Value) bool {
-    return v26(x);
-}
-fn v702(x: std.json.Value) bool {
-    return v147(x);
-}
-fn v703(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("chatId")) |value| {
-        if (!v704(value)) return false;
-    } else return false;
-    if (x.object.get("requestId")) |value| {
-        if (!v705(value)) return false;
-    } else return false;
-    if (x.object.get("taskId")) |value| {
-        if (!v706(value)) return false;
-    } else return false;
-    if (x.object.get("admitted")) |value| {
-        if (!v707(value)) return false;
-    } else return false;
-    if (x.object.get("completion")) |value| {
-        if (!v708(value)) return false;
-    } else return false;
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "chatId") or std.mem.eql(u8, key, "requestId") or std.mem.eql(u8, key, "taskId") or std.mem.eql(u8, key, "admitted") or std.mem.eql(u8, key, "completion"))) return false;
-    }
-    return true;
-}
-fn v704(x: std.json.Value) bool {
-    return v26(x);
-}
-fn v705(x: std.json.Value) bool {
-    return v505(x);
-}
-fn v706(x: std.json.Value) bool {
-    return v26(x);
-}
-fn v707(x: std.json.Value) bool {
-    return x == .bool and x.bool == true;
-}
-fn v708(x: std.json.Value) bool {
-    return x == .string and std.mem.eql(u8, x.string, "not_waited");
-}
-fn v709(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("limit")) |value| {
-        if (!v710(value)) return false;
-    }
-    if (x.object.get("after")) |value| {
-        if (!v711(value)) return false;
-    }
-    if (x.object.get("includeObservations")) |value| {
-        if (!v712(value)) return false;
-    }
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "limit") or std.mem.eql(u8, key, "after") or std.mem.eql(u8, key, "includeObservations"))) return false;
-    }
-    return true;
-}
-fn v710(x: std.json.Value) bool {
-    return integer(x, 1, 100);
-}
-fn v711(x: std.json.Value) bool {
-    return v26(x);
-}
-fn v712(x: std.json.Value) bool {
-    return x == .bool;
-}
-fn v713(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("managedParentChatId")) |value| {
-        if (!v714(value)) return false;
-    }
-    if (x.object.get("agentRune")) |value| {
-        if (!v715(value)) return false;
-    }
-    if (x.object.get("agentName")) |value| {
-        if (!v716(value)) return false;
-    }
-    if (x.object.get("agentNameAlgorithm")) |value| {
-        if (!v717(value)) return false;
-    }
-    if (x.object.get("chatId")) |value| {
-        if (!v718(value)) return false;
-    } else return false;
-    if (x.object.get("kind")) |value| {
-        if (!v719(value)) return false;
-    } else return false;
-    if (x.object.get("title")) |value| {
-        if (!v720(value)) return false;
-    } else return false;
-    if (x.object.get("machineId")) |value| {
-        if (!v721(value)) return false;
-    } else return false;
-    if (x.object.get("cwd")) |value| {
-        if (!v722(value)) return false;
-    } else return false;
-    if (x.object.get("parentChatId")) |value| {
-        if (!v723(value)) return false;
-    }
-    if (x.object.get("ownerTaskId")) |value| {
-        if (!v724(value)) return false;
-    }
-    if (x.object.get("brief")) |value| {
-        if (!v725(value)) return false;
-    }
-    if (x.object.get("activity")) |value| {
-        if (!v726(value)) return false;
-    }
-    if (x.object.get("rexState")) |value| {
-        if (!v727(value)) return false;
-    }
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "managedParentChatId") or std.mem.eql(u8, key, "agentRune") or std.mem.eql(u8, key, "agentName") or std.mem.eql(u8, key, "agentNameAlgorithm") or std.mem.eql(u8, key, "chatId") or std.mem.eql(u8, key, "kind") or std.mem.eql(u8, key, "title") or std.mem.eql(u8, key, "machineId") or std.mem.eql(u8, key, "cwd") or std.mem.eql(u8, key, "parentChatId") or std.mem.eql(u8, key, "ownerTaskId") or std.mem.eql(u8, key, "brief") or std.mem.eql(u8, key, "activity") or std.mem.eql(u8, key, "rexState"))) return false;
-    }
-    return true;
-}
-fn v714(x: std.json.Value) bool {
-    return v26(x);
-}
-fn v715(x: std.json.Value) bool {
-    return v119(x);
-}
-fn v716(x: std.json.Value) bool {
-    return v121(x);
-}
-fn v717(x: std.json.Value) bool {
-    return v121(x);
-}
-fn v718(x: std.json.Value) bool {
-    return v26(x);
-}
-fn v719(x: std.json.Value) bool {
-    return v517(x);
-}
-fn v720(x: std.json.Value) bool {
-    return v514(x);
-}
-fn v721(x: std.json.Value) bool {
-    return v514(x);
-}
-fn v722(x: std.json.Value) bool {
-    return v514(x);
-}
-fn v723(x: std.json.Value) bool {
-    return v26(x);
-}
-fn v724(x: std.json.Value) bool {
-    return v26(x);
-}
-fn v725(x: std.json.Value) bool {
-    return v147(x);
-}
-fn v726(x: std.json.Value) bool {
-    return x == .string and (std.mem.eql(u8, x.string, "busy") or std.mem.eql(u8, x.string, "idle") or std.mem.eql(u8, x.string, "unknown"));
-}
-fn v727(x: std.json.Value) bool {
-    if (x != .string) return false;
-    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
-    if (length > 32) return false;
-    return true;
-}
-fn v728(x: std.json.Value) bool {
-    if (x != .array or x.array.items.len < 0 or x.array.items.len > 100) return false;
-    for (x.array.items) |value| {
-        if (!v729(value)) return false;
-    }
-    return true;
-}
-fn v729(x: std.json.Value) bool {
-    return v713(x);
-}
-fn v730(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("items")) |value| {
-        if (!v731(value)) return false;
-    } else return false;
-    if (x.object.get("next")) |value| {
-        if (!v732(value)) return false;
-    }
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "items") or std.mem.eql(u8, key, "next"))) return false;
-    }
-    return true;
-}
-fn v731(x: std.json.Value) bool {
-    return v728(x);
-}
-fn v732(x: std.json.Value) bool {
-    return v26(x);
-}
-fn v733(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("chatId")) |value| {
-        if (!v734(value)) return false;
-    }
-    if (x.object.get("includeAgentStatus")) |value| {
-        if (!v735(value)) return false;
-    }
-    if (x.object.get("includeSubagents")) |value| {
-        if (!v736(value)) return false;
-    }
-    if (x.object.get("includeChildren")) |value| {
-        if (!v737(value)) return false;
-    }
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "chatId") or std.mem.eql(u8, key, "includeAgentStatus") or std.mem.eql(u8, key, "includeSubagents") or std.mem.eql(u8, key, "includeChildren"))) return false;
-    }
-    return true;
-}
-fn v734(x: std.json.Value) bool {
-    return v26(x);
-}
-fn v735(x: std.json.Value) bool {
-    return x == .bool;
-}
-fn v736(x: std.json.Value) bool {
-    return x == .bool;
-}
-fn v737(x: std.json.Value) bool {
-    return x == .bool;
-}
-fn v738(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("chatId")) |value| {
-        if (!v739(value)) return false;
-    }
-    if (x.object.get("taskId")) |value| {
-        if (!v740(value)) return false;
-    }
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "chatId") or std.mem.eql(u8, key, "taskId"))) return false;
-    }
-    return true;
-}
-fn v739(x: std.json.Value) bool {
-    return v26(x);
-}
-fn v740(x: std.json.Value) bool {
-    return v26(x);
-}
-fn v741(x: std.json.Value) bool {
-    return integer(x, 0, 9007199254740991);
-}
-fn v742(x: std.json.Value) bool {
-    return x == .string and (std.mem.eql(u8, x.string, "generating") or std.mem.eql(u8, x.string, "retrying") or std.mem.eql(u8, x.string, "deferred"));
-}
-fn v743(x: std.json.Value) bool {
-    return integer(x, 1, 9007199254740991);
-}
-fn v744(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("attempt")) |value| {
-        if (!v745(value)) return false;
-    } else return false;
-    if (x.object.get("phase")) |value| {
-        if (!v746(value)) return false;
-    } else return false;
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "attempt") or std.mem.eql(u8, key, "phase"))) return false;
-    }
-    return true;
-}
-fn v745(x: std.json.Value) bool {
-    return v743(x);
-}
-fn v746(x: std.json.Value) bool {
-    return v742(x);
-}
-fn v747(x: std.json.Value) bool {
-    return x == .string and (std.mem.eql(u8, x.string, "pending") or std.mem.eql(u8, x.string, "running") or std.mem.eql(u8, x.string, "done"));
-}
-fn v748(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("callId")) |value| {
-        if (!v749(value)) return false;
-    } else return false;
-    if (x.object.get("name")) |value| {
-        if (!v750(value)) return false;
-    } else return false;
-    if (x.object.get("status")) |value| {
-        if (!v751(value)) return false;
-    } else return false;
-    if (x.object.get("taskId")) |value| {
-        if (!v752(value)) return false;
-    }
-    if (x.object.get("nested")) |value| {
-        if (!v753(value)) return false;
-    } else return false;
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "callId") or std.mem.eql(u8, key, "name") or std.mem.eql(u8, key, "status") or std.mem.eql(u8, key, "taskId") or std.mem.eql(u8, key, "nested"))) return false;
-    }
-    return true;
-}
-fn v749(x: std.json.Value) bool {
-    if (x != .string) return false;
-    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
-    if (length > 128) return false;
-    return true;
-}
-fn v750(x: std.json.Value) bool {
-    if (x != .string) return false;
-    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
-    if (length > 80) return false;
-    return true;
-}
-fn v751(x: std.json.Value) bool {
-    return v747(x);
-}
-fn v752(x: std.json.Value) bool {
-    return v26(x);
-}
-fn v753(x: std.json.Value) bool {
-    return x == .bool;
-}
-fn v754(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("state")) |value| {
-        if (!v755(value)) return false;
-    } else return false;
-    if (x.object.get("taskId")) |value| {
-        if (!v756(value)) return false;
-    }
-    if (x.object.get("settledTaskId")) |value| {
-        if (!v757(value)) return false;
-    }
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "state") or std.mem.eql(u8, key, "taskId") or std.mem.eql(u8, key, "settledTaskId"))) return false;
-    }
-    return true;
-}
-fn v755(x: std.json.Value) bool {
-    return x == .string and (std.mem.eql(u8, x.string, "idle") or std.mem.eql(u8, x.string, "working") or std.mem.eql(u8, x.string, "done") or std.mem.eql(u8, x.string, "error"));
-}
-fn v756(x: std.json.Value) bool {
-    return v26(x);
-}
-fn v757(x: std.json.Value) bool {
-    return v26(x);
-}
-fn v758(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("chatId")) |value| {
-        if (!v759(value)) return false;
-    } else return false;
-    if (x.object.get("title")) |value| {
-        if (!v760(value)) return false;
-    } else return false;
-    if (x.object.get("agentName")) |value| {
-        if (!v761(value)) return false;
-    }
-    if (x.object.get("agentRune")) |value| {
-        if (!v762(value)) return false;
-    }
-    if (x.object.get("status")) |value| {
-        if (!v763(value)) return false;
-    }
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "chatId") or std.mem.eql(u8, key, "title") or std.mem.eql(u8, key, "agentName") or std.mem.eql(u8, key, "agentRune") or std.mem.eql(u8, key, "status"))) return false;
-    }
-    return true;
-}
-fn v759(x: std.json.Value) bool {
-    return v26(x);
-}
-fn v760(x: std.json.Value) bool {
-    if (x != .string) return false;
-    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
-    if (length > 160) return false;
-    return true;
-}
-fn v761(x: std.json.Value) bool {
-    return v121(x);
-}
-fn v762(x: std.json.Value) bool {
-    return v119(x);
-}
-fn v763(x: std.json.Value) bool {
-    return v754(x);
-}
-fn v764(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("chatId")) |value| {
-        if (!v765(value)) return false;
-    } else return false;
-    if (x.object.get("items")) |value| {
-        if (!v766(value)) return false;
-    } else return false;
-    if (x.object.get("hasMore")) |value| {
-        if (!v768(value)) return false;
-    } else return false;
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "chatId") or std.mem.eql(u8, key, "items") or std.mem.eql(u8, key, "hasMore"))) return false;
-    }
-    return true;
-}
-fn v765(x: std.json.Value) bool {
-    return v26(x);
-}
-fn v766(x: std.json.Value) bool {
-    if (x != .array or x.array.items.len < 0 or x.array.items.len > 16) return false;
-    for (x.array.items) |value| {
-        if (!v767(value)) return false;
-    }
-    return true;
-}
-fn v767(x: std.json.Value) bool {
-    return v758(x);
-}
-fn v768(x: std.json.Value) bool {
-    return x == .bool;
-}
-fn v769(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("chatId")) |value| {
-        if (!v770(value)) return false;
-    } else return false;
-    if (x.object.get("title")) |value| {
-        if (!v771(value)) return false;
-    } else return false;
-    if (x.object.get("agentName")) |value| {
-        if (!v772(value)) return false;
-    }
-    if (x.object.get("agentRune")) |value| {
-        if (!v773(value)) return false;
-    }
-    if (x.object.get("status")) |value| {
-        if (!v774(value)) return false;
-    }
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "chatId") or std.mem.eql(u8, key, "title") or std.mem.eql(u8, key, "agentName") or std.mem.eql(u8, key, "agentRune") or std.mem.eql(u8, key, "status"))) return false;
-    }
-    return true;
-}
-fn v770(x: std.json.Value) bool {
-    return v26(x);
-}
-fn v771(x: std.json.Value) bool {
-    if (x != .string) return false;
-    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
-    if (length > 160) return false;
-    return true;
-}
-fn v772(x: std.json.Value) bool {
-    return v121(x);
-}
-fn v773(x: std.json.Value) bool {
-    return v119(x);
-}
-fn v774(x: std.json.Value) bool {
-    return v754(x);
-}
-fn v775(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("chatId")) |value| {
-        if (!v776(value)) return false;
-    } else return false;
-    if (x.object.get("items")) |value| {
-        if (!v777(value)) return false;
-    } else return false;
-    if (x.object.get("hasMore")) |value| {
-        if (!v779(value)) return false;
-    } else return false;
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "chatId") or std.mem.eql(u8, key, "items") or std.mem.eql(u8, key, "hasMore"))) return false;
-    }
-    return true;
-}
-fn v776(x: std.json.Value) bool {
-    return v26(x);
-}
-fn v777(x: std.json.Value) bool {
-    if (x != .array or x.array.items.len < 0 or x.array.items.len > 16) return false;
-    for (x.array.items) |value| {
-        if (!v778(value)) return false;
-    }
-    return true;
-}
-fn v778(x: std.json.Value) bool {
-    return v769(x);
-}
-fn v779(x: std.json.Value) bool {
-    return x == .bool;
-}
-fn v780(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("chatId")) |value| {
-        if (!v781(value)) return false;
-    } else return false;
-    if (x.object.get("busy")) |value| {
-        if (!v782(value)) return false;
-    } else return false;
-    if (x.object.get("queued")) |value| {
-        if (!v783(value)) return false;
-    } else return false;
-    if (x.object.get("runTaskId")) |value| {
-        if (!v784(value)) return false;
-    }
-    if (x.object.get("generation")) |value| {
-        if (!v785(value)) return false;
-    }
-    if (x.object.get("tools")) |value| {
-        if (!v786(value)) return false;
-    } else return false;
-    if (x.object.get("omittedTools")) |value| {
-        if (!v788(value)) return false;
-    } else return false;
-    if (x.object.get("compactions")) |value| {
-        if (!v789(value)) return false;
-    } else return false;
-    if (x.object.get("compactionFailed")) |value| {
-        if (!v790(value)) return false;
-    } else return false;
-    if (x.object.get("agentStatus")) |value| {
-        if (!v791(value)) return false;
-    }
-    if (x.object.get("subagents")) |value| {
-        if (!v792(value)) return false;
-    }
-    if (x.object.get("children")) |value| {
-        if (!v793(value)) return false;
-    }
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "chatId") or std.mem.eql(u8, key, "busy") or std.mem.eql(u8, key, "queued") or std.mem.eql(u8, key, "runTaskId") or std.mem.eql(u8, key, "generation") or std.mem.eql(u8, key, "tools") or std.mem.eql(u8, key, "omittedTools") or std.mem.eql(u8, key, "compactions") or std.mem.eql(u8, key, "compactionFailed") or std.mem.eql(u8, key, "agentStatus") or std.mem.eql(u8, key, "subagents") or std.mem.eql(u8, key, "children"))) return false;
-    }
-    return true;
-}
-fn v781(x: std.json.Value) bool {
-    return v26(x);
-}
-fn v782(x: std.json.Value) bool {
-    return x == .bool;
-}
-fn v783(x: std.json.Value) bool {
-    return v741(x);
-}
-fn v784(x: std.json.Value) bool {
-    return v26(x);
-}
-fn v785(x: std.json.Value) bool {
-    return v744(x);
-}
-fn v786(x: std.json.Value) bool {
-    if (x != .array or x.array.items.len < 0 or x.array.items.len > 32) return false;
-    for (x.array.items) |value| {
-        if (!v787(value)) return false;
-    }
-    return true;
-}
-fn v787(x: std.json.Value) bool {
-    return v748(x);
-}
-fn v788(x: std.json.Value) bool {
-    return v741(x);
-}
-fn v789(x: std.json.Value) bool {
-    return v741(x);
-}
-fn v790(x: std.json.Value) bool {
-    return x == .bool;
-}
-fn v791(x: std.json.Value) bool {
-    return v754(x);
-}
-fn v792(x: std.json.Value) bool {
-    return v764(x);
-}
-fn v793(x: std.json.Value) bool {
-    return v775(x);
-}
-fn v794(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("attempt")) |value| {
-        if (!v795(value)) return false;
-    } else return false;
-    if (x.object.get("phase")) |value| {
-        if (!v796(value)) return false;
-    } else return false;
-    if (x.object.get("text")) |value| {
-        if (!v797(value)) return false;
-    } else return false;
-    if (x.object.get("textClipped")) |value| {
-        if (!v798(value)) return false;
-    }
-    if (x.object.get("blocksOmitted")) |value| {
-        if (!v799(value)) return false;
-    }
-    if (x.object.get("nonTextOmitted")) |value| {
-        if (!v800(value)) return false;
-    }
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "attempt") or std.mem.eql(u8, key, "phase") or std.mem.eql(u8, key, "text") or std.mem.eql(u8, key, "textClipped") or std.mem.eql(u8, key, "blocksOmitted") or std.mem.eql(u8, key, "nonTextOmitted"))) return false;
-    }
-    return true;
-}
-fn v795(x: std.json.Value) bool {
-    return v743(x);
-}
-fn v796(x: std.json.Value) bool {
-    return v742(x);
-}
-fn v797(x: std.json.Value) bool {
-    if (x != .string) return false;
-    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
-    if (length > 2048) return false;
-    return true;
-}
-fn v798(x: std.json.Value) bool {
-    return x == .bool and x.bool == true;
-}
-fn v799(x: std.json.Value) bool {
-    return v743(x);
-}
-fn v800(x: std.json.Value) bool {
-    return x == .bool and x.bool == true;
-}
-fn v801(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("taskId")) |value| {
-        if (!v802(value)) return false;
-    } else return false;
-    if (x.object.get("name")) |value| {
-        if (!v803(value)) return false;
-    } else return false;
-    if (x.object.get("text")) |value| {
-        if (!v804(value)) return false;
-    } else return false;
-    if (x.object.get("textClipped")) |value| {
-        if (!v805(value)) return false;
-    }
-    if (x.object.get("lossyUtf8")) |value| {
-        if (!v806(value)) return false;
-    }
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "taskId") or std.mem.eql(u8, key, "name") or std.mem.eql(u8, key, "text") or std.mem.eql(u8, key, "textClipped") or std.mem.eql(u8, key, "lossyUtf8"))) return false;
-    }
-    return true;
-}
-fn v802(x: std.json.Value) bool {
-    return v26(x);
-}
-fn v803(x: std.json.Value) bool {
-    return x == .string and std.mem.eql(u8, x.string, "bash");
-}
-fn v804(x: std.json.Value) bool {
-    if (x != .string) return false;
-    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
-    if (length > 512) return false;
-    return true;
-}
-fn v805(x: std.json.Value) bool {
-    return x == .bool and x.bool == true;
-}
-fn v806(x: std.json.Value) bool {
-    return x == .bool and x.bool == true;
-}
-fn v807(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("version")) |value| {
-        if (!v808(value)) return false;
-    } else return false;
-    if (x.object.get("chatId")) |value| {
-        if (!v809(value)) return false;
-    } else return false;
-    if (x.object.get("provisional")) |value| {
-        if (!v810(value)) return false;
-    } else return false;
-    if (x.object.get("runTaskId")) |value| {
-        if (!v811(value)) return false;
-    }
-    if (x.object.get("generation")) |value| {
-        if (!v812(value)) return false;
-    }
-    if (x.object.get("tools")) |value| {
-        if (!v813(value)) return false;
-    }
-    if (x.object.get("toolSlotsOmitted")) |value| {
-        if (!v815(value)) return false;
-    }
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "version") or std.mem.eql(u8, key, "chatId") or std.mem.eql(u8, key, "provisional") or std.mem.eql(u8, key, "runTaskId") or std.mem.eql(u8, key, "generation") or std.mem.eql(u8, key, "tools") or std.mem.eql(u8, key, "toolSlotsOmitted"))) return false;
-    }
-    return true;
-}
-fn v808(x: std.json.Value) bool {
-    return integer(x, 1, 1);
-}
-fn v809(x: std.json.Value) bool {
-    return v26(x);
-}
-fn v810(x: std.json.Value) bool {
-    return x == .bool and x.bool == true;
-}
-fn v811(x: std.json.Value) bool {
-    return v26(x);
-}
-fn v812(x: std.json.Value) bool {
-    return v794(x);
-}
-fn v813(x: std.json.Value) bool {
-    if (x != .array or x.array.items.len < 0 or x.array.items.len > 4) return false;
-    for (x.array.items) |value| {
-        if (!v814(value)) return false;
-    }
-    return true;
-}
-fn v814(x: std.json.Value) bool {
-    return v801(x);
-}
-fn v815(x: std.json.Value) bool {
-    return x == .bool and x.bool == true;
-}
-fn v816(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("machineId")) |value| {
-        if (!v817(value)) return false;
-    } else return false;
-    if (x.object.get("cwd")) |value| {
-        if (!v818(value)) return false;
-    } else return false;
-    if (x.object.get("path")) |value| {
-        if (!v819(value)) return false;
-    } else return false;
-    if (x.object.get("sha256")) |value| {
-        if (!v820(value)) return false;
-    } else return false;
-    if (x.object.get("bytes")) |value| {
-        if (!v821(value)) return false;
-    } else return false;
-    if (x.object.get("taskId")) |value| {
-        if (!v822(value)) return false;
-    } else return false;
-    if (x.object.get("labelsClipped")) |value| {
-        if (!v823(value)) return false;
-    }
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "machineId") or std.mem.eql(u8, key, "cwd") or std.mem.eql(u8, key, "path") or std.mem.eql(u8, key, "sha256") or std.mem.eql(u8, key, "bytes") or std.mem.eql(u8, key, "taskId") or std.mem.eql(u8, key, "labelsClipped"))) return false;
-    }
-    return true;
-}
-fn v817(x: std.json.Value) bool {
-    if (x != .string) return false;
-    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
-    if (length < 1 or length > 80) return false;
-    return true;
-}
-fn v818(x: std.json.Value) bool {
-    if (x != .string) return false;
-    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
-    if (length < 1 or length > 256) return false;
-    return true;
-}
-fn v819(x: std.json.Value) bool {
-    return x == .string and (std.mem.eql(u8, x.string, "AGENTS.md") or std.mem.eql(u8, x.string, "~/.codex/AGENTS.md"));
-}
-fn v820(x: std.json.Value) bool {
-    return v39(x);
-}
-fn v821(x: std.json.Value) bool {
-    return integer(x, 0, 32768);
-}
-fn v822(x: std.json.Value) bool {
-    return v26(x);
-}
-fn v823(x: std.json.Value) bool {
-    return x == .bool and x.bool == true;
-}
-fn v824(x: std.json.Value) bool {
-    return x == .string and (std.mem.eql(u8, x.string, "pending") or std.mem.eql(u8, x.string, "running") or std.mem.eql(u8, x.string, "waiting") or std.mem.eql(u8, x.string, "sleeping") or std.mem.eql(u8, x.string, "completing") or std.mem.eql(u8, x.string, "terminal"));
-}
-fn v825(x: std.json.Value) bool {
-    return x == .string and (std.mem.eql(u8, x.string, "completed") or std.mem.eql(u8, x.string, "failed") or std.mem.eql(u8, x.string, "aborted") or std.mem.eql(u8, x.string, "orphaned"));
-}
-fn v826(x: std.json.Value) bool {
-    return x == .string and (std.mem.eql(u8, x.string, "offline") or std.mem.eql(u8, x.string, "unavailable") or std.mem.eql(u8, x.string, "read_failed") or std.mem.eql(u8, x.string, "not_found") or std.mem.eql(u8, x.string, "effect_uncertain") or std.mem.eql(u8, x.string, "invalid") or std.mem.eql(u8, x.string, "too_large") or std.mem.eql(u8, x.string, "settings_changed") or std.mem.eql(u8, x.string, "busy"));
-}
-fn v827(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("status")) |value| {
-        if (!v828(value)) return false;
-    } else return false;
-    if (x.object.get("source")) |value| {
-        if (!v829(value)) return false;
-    } else return false;
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "status") or std.mem.eql(u8, key, "source"))) return false;
-    }
-    return true;
-}
-fn v828(x: std.json.Value) bool {
-    return x == .string and std.mem.eql(u8, x.string, "applied");
-}
-fn v829(x: std.json.Value) bool {
-    return v816(x);
-}
-fn v830(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("status")) |value| {
-        if (!v831(value)) return false;
-    } else return false;
-    if (x.object.get("reason")) |value| {
-        if (!v832(value)) return false;
-    } else return false;
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "status") or std.mem.eql(u8, key, "reason"))) return false;
-    }
-    return true;
-}
-fn v831(x: std.json.Value) bool {
-    return x == .string and std.mem.eql(u8, x.string, "rejected");
-}
-fn v832(x: std.json.Value) bool {
-    return v826(x);
-}
-fn v833(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("status")) |value| {
-        if (!v834(value)) return false;
-    } else return false;
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "status"))) return false;
-    }
-    return true;
-}
-fn v834(x: std.json.Value) bool {
-    return x == .string and std.mem.eql(u8, x.string, "aborted");
-}
-fn v835(x: std.json.Value) bool {
-    return v836(x) or v837(x) or v838(x);
-}
-fn v836(x: std.json.Value) bool {
-    return v827(x);
-}
-fn v837(x: std.json.Value) bool {
-    return v830(x);
-}
-fn v838(x: std.json.Value) bool {
-    return v833(x);
-}
-fn v839(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("taskId")) |value| {
-        if (!v840(value)) return false;
-    } else return false;
-    if (x.object.get("state")) |value| {
-        if (!v841(value)) return false;
-    } else return false;
-    if (x.object.get("abortRequested")) |value| {
-        if (!v842(value)) return false;
-    }
-    if (x.object.get("outcome")) |value| {
-        if (!v843(value)) return false;
-    }
-    if (x.object.get("result")) |value| {
-        if (!v844(value)) return false;
-    }
-    if (x.object.get("resultOmitted")) |value| {
-        if (!v845(value)) return false;
-    }
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "taskId") or std.mem.eql(u8, key, "state") or std.mem.eql(u8, key, "abortRequested") or std.mem.eql(u8, key, "outcome") or std.mem.eql(u8, key, "result") or std.mem.eql(u8, key, "resultOmitted"))) return false;
-    }
-    return true;
-}
-fn v840(x: std.json.Value) bool {
-    return v26(x);
-}
-fn v841(x: std.json.Value) bool {
-    return v824(x);
-}
-fn v842(x: std.json.Value) bool {
-    return x == .bool and x.bool == true;
-}
-fn v843(x: std.json.Value) bool {
-    return v825(x);
-}
-fn v844(x: std.json.Value) bool {
-    return v835(x);
-}
-fn v845(x: std.json.Value) bool {
-    return x == .bool and x.bool == true;
-}
-fn v846(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("version")) |value| {
-        if (!v847(value)) return false;
-    } else return false;
-    if (x.object.get("chatId")) |value| {
-        if (!v848(value)) return false;
-    } else return false;
-    if (x.object.get("source")) |value| {
-        if (!v849(value)) return false;
-    } else return false;
-    if (x.object.get("import")) |value| {
-        if (!v852(value)) return false;
-    } else return false;
-    if (x.object.get("sourceOmitted")) |value| {
-        if (!v855(value)) return false;
-    }
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "version") or std.mem.eql(u8, key, "chatId") or std.mem.eql(u8, key, "source") or std.mem.eql(u8, key, "import") or std.mem.eql(u8, key, "sourceOmitted"))) return false;
-    }
-    return true;
-}
-fn v847(x: std.json.Value) bool {
-    return integer(x, 1, 1);
-}
-fn v848(x: std.json.Value) bool {
-    return v26(x);
-}
-fn v849(x: std.json.Value) bool {
-    return v850(x) or v851(x);
-}
-fn v850(x: std.json.Value) bool {
-    return v816(x);
-}
-fn v851(x: std.json.Value) bool {
-    return x == .null;
-}
-fn v852(x: std.json.Value) bool {
-    return v853(x) or v854(x);
-}
-fn v853(x: std.json.Value) bool {
-    return v839(x);
-}
-fn v854(x: std.json.Value) bool {
-    return x == .null;
-}
-fn v855(x: std.json.Value) bool {
-    return x == .bool and x.bool == true;
-}
-fn v856(x: std.json.Value) bool {
-    if (x != .string) return false;
-    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
-    _ = length;
-    return pattern(x.string, &.{.{ .chars = "0123456789", .min = 1, .max = 16 }});
-}
-fn v857(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("chatId")) |value| {
-        if (!v858(value)) return false;
-    } else return false;
-    if (x.object.get("entryId")) |value| {
-        if (!v859(value)) return false;
-    } else return false;
-    if (x.object.get("offset")) |value| {
-        if (!v860(value)) return false;
-    } else return false;
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "chatId") or std.mem.eql(u8, key, "entryId") or std.mem.eql(u8, key, "offset"))) return false;
-    }
-    return true;
-}
-fn v858(x: std.json.Value) bool {
-    return v26(x);
-}
-fn v859(x: std.json.Value) bool {
-    return v26(x);
-}
-fn v860(x: std.json.Value) bool {
-    return integer(x, 0, 16777216);
-}
-fn v861(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("chatId")) |value| {
-        if (!v862(value)) return false;
-    } else return false;
-    if (x.object.get("entryId")) |value| {
-        if (!v863(value)) return false;
-    } else return false;
-    if (x.object.get("offset")) |value| {
-        if (!v864(value)) return false;
-    } else return false;
-    if (x.object.get("totalBytes")) |value| {
-        if (!v865(value)) return false;
-    } else return false;
-    if (x.object.get("sha256")) |value| {
-        if (!v866(value)) return false;
-    } else return false;
-    if (x.object.get("text")) |value| {
-        if (!v867(value)) return false;
-    } else return false;
-    if (x.object.get("next")) |value| {
-        if (!v868(value)) return false;
-    }
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "chatId") or std.mem.eql(u8, key, "entryId") or std.mem.eql(u8, key, "offset") or std.mem.eql(u8, key, "totalBytes") or std.mem.eql(u8, key, "sha256") or std.mem.eql(u8, key, "text") or std.mem.eql(u8, key, "next"))) return false;
-    }
-    return true;
-}
-fn v862(x: std.json.Value) bool {
-    return v26(x);
-}
-fn v863(x: std.json.Value) bool {
-    return v26(x);
-}
-fn v864(x: std.json.Value) bool {
-    return integer(x, 0, 16777216);
-}
-fn v865(x: std.json.Value) bool {
-    return integer(x, 0, 16777216);
-}
-fn v866(x: std.json.Value) bool {
-    return v39(x);
-}
-fn v867(x: std.json.Value) bool {
-    if (x != .string) return false;
-    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
-    if (length > 32768) return false;
-    return true;
-}
-fn v868(x: std.json.Value) bool {
-    return integer(x, 0, 16777216);
-}
-fn v869(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("chatId")) |value| {
-        if (!v870(value)) return false;
-    } else return false;
-    if (x.object.get("limit")) |value| {
-        if (!v871(value)) return false;
-    }
-    if (x.object.get("before")) |value| {
-        if (!v872(value)) return false;
-    }
-    if (x.object.get("after")) |value| {
-        if (!v873(value)) return false;
-    }
-    if (x.object.get("includeActivity")) |value| {
-        if (!v874(value)) return false;
-    }
-    if (x.object.get("includeAgentStatus")) |value| {
-        if (!v875(value)) return false;
-    }
-    if (x.object.get("includeSubagents")) |value| {
-        if (!v876(value)) return false;
-    }
-    if (x.object.get("includeChildren")) |value| {
-        if (!v877(value)) return false;
-    }
-    if (x.object.get("includeProgress")) |value| {
-        if (!v878(value)) return false;
-    }
-    if (x.object.get("includeInstructions")) |value| {
-        if (!v879(value)) return false;
-    }
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "chatId") or std.mem.eql(u8, key, "limit") or std.mem.eql(u8, key, "before") or std.mem.eql(u8, key, "after") or std.mem.eql(u8, key, "includeActivity") or std.mem.eql(u8, key, "includeAgentStatus") or std.mem.eql(u8, key, "includeSubagents") or std.mem.eql(u8, key, "includeChildren") or std.mem.eql(u8, key, "includeProgress") or std.mem.eql(u8, key, "includeInstructions"))) return false;
-    }
-    return true;
-}
-fn v870(x: std.json.Value) bool {
-    return v26(x);
-}
-fn v871(x: std.json.Value) bool {
-    return integer(x, 1, 100);
-}
-fn v872(x: std.json.Value) bool {
-    return v26(x);
-}
-fn v873(x: std.json.Value) bool {
-    return v856(x);
-}
-fn v874(x: std.json.Value) bool {
-    return x == .bool;
-}
-fn v875(x: std.json.Value) bool {
-    return x == .bool;
-}
-fn v876(x: std.json.Value) bool {
-    return x == .bool;
-}
-fn v877(x: std.json.Value) bool {
-    return x == .bool;
-}
-fn v878(x: std.json.Value) bool {
-    return x == .bool;
-}
-fn v879(x: std.json.Value) bool {
-    return x == .bool;
-}
-fn v880(x: std.json.Value) bool {
-    if (x != .string) return false;
-    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
-    if (length > 1048576) return false;
-    return true;
-}
-fn v881(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("text")) |value| {
-        if (!v882(value)) return false;
-    } else return false;
-    if (x.object.get("origin")) |value| {
-        if (!v883(value)) return false;
-    }
-    return true;
-}
-fn v882(x: std.json.Value) bool {
-    return v880(x);
-}
-fn v883(x: std.json.Value) bool {
-    _ = x;
-    return true;
-}
-fn v884(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("rootChatId")) |value| {
-        if (!v885(value)) return false;
-    } else return false;
-    if (x.object.get("rootRequestId")) |value| {
-        if (!v886(value)) return false;
-    } else return false;
-    if (x.object.get("hop")) |value| {
-        if (!v887(value)) return false;
-    } else return false;
-    if (x.object.get("replyToChatId")) |value| {
-        if (!v888(value)) return false;
-    } else return false;
-    if (x.object.get("replyToRequestId")) |value| {
-        if (!v889(value)) return false;
-    } else return false;
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "rootChatId") or std.mem.eql(u8, key, "rootRequestId") or std.mem.eql(u8, key, "hop") or std.mem.eql(u8, key, "replyToChatId") or std.mem.eql(u8, key, "replyToRequestId"))) return false;
-    }
-    return true;
-}
-fn v885(x: std.json.Value) bool {
-    return v26(x);
-}
-fn v886(x: std.json.Value) bool {
-    return v505(x);
-}
-fn v887(x: std.json.Value) bool {
-    return integer(x, 0, 8);
-}
-fn v888(x: std.json.Value) bool {
-    return v26(x);
-}
-fn v889(x: std.json.Value) bool {
-    return v505(x);
-}
-fn v890(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("kind")) |value| {
-        if (!v891(value)) return false;
-    } else return false;
-    if (x.object.get("chatId")) |value| {
-        if (!v892(value)) return false;
-    } else return false;
-    if (x.object.get("taskId")) |value| {
-        if (!v893(value)) return false;
-    } else return false;
-    if (x.object.get("chain")) |value| {
-        if (!v894(value)) return false;
-    }
-    return true;
-}
-fn v891(x: std.json.Value) bool {
-    return x == .string and std.mem.eql(u8, x.string, "task-tool");
-}
-fn v892(x: std.json.Value) bool {
-    return v26(x);
-}
-fn v893(x: std.json.Value) bool {
-    return v26(x);
-}
-fn v894(x: std.json.Value) bool {
-    return v884(x);
-}
-fn v895(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("type")) |value| {
-        if (!v896(value)) return false;
-    } else return false;
-    if (x.object.get("text")) |value| {
-        if (!v897(value)) return false;
-    }
-    if (x.object.get("name")) |value| {
-        if (!v898(value)) return false;
-    }
-    return true;
-}
-fn v896(x: std.json.Value) bool {
-    if (x != .string) return false;
-    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
-    if (length < 1 or length > 1048576) return false;
-    return true;
-}
-fn v897(x: std.json.Value) bool {
-    return v880(x);
-}
-fn v898(x: std.json.Value) bool {
-    return v880(x);
-}
-fn v899(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("content")) |value| {
-        if (!v900(value)) return false;
-    }
-    if (x.object.get("stopReason")) |value| {
-        if (!v902(value)) return false;
-    }
-    if (x.object.get("errorMessage")) |value| {
-        if (!v903(value)) return false;
-    }
-    if (x.object.get("toolName")) |value| {
-        if (!v904(value)) return false;
-    }
-    if (x.object.get("isError")) |value| {
-        if (!v905(value)) return false;
-    }
-    if (x.object.get("details")) |value| {
-        if (!v906(value)) return false;
-    }
-    return true;
-}
-fn v900(x: std.json.Value) bool {
-    if (x != .array or x.array.items.len < 0 or x.array.items.len > 4096) return false;
-    for (x.array.items) |value| {
-        if (!v901(value)) return false;
-    }
-    return true;
-}
-fn v901(x: std.json.Value) bool {
-    return v895(x);
-}
-fn v902(x: std.json.Value) bool {
-    return v880(x);
-}
-fn v903(x: std.json.Value) bool {
-    return v880(x);
-}
-fn v904(x: std.json.Value) bool {
-    return v880(x);
-}
-fn v905(x: std.json.Value) bool {
-    return x == .bool;
-}
-fn v906(x: std.json.Value) bool {
-    _ = x;
-    return true;
-}
-fn v907(x: std.json.Value) bool {
-    if (x != .array or x.array.items.len < 0 or x.array.items.len > 4096) return false;
-    for (x.array.items) |value| {
-        if (!v908(value)) return false;
-    }
-    return true;
-}
-fn v908(x: std.json.Value) bool {
-    return v899(x);
-}
-fn v909(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("id")) |value| {
-        if (!v910(value)) return false;
-    } else return false;
-    if (x.object.get("kind")) |value| {
-        if (!v911(value)) return false;
-    } else return false;
-    if (x.object.get("data")) |value| {
-        if (!v912(value)) return false;
-    }
-    if (x.object.get("model")) |value| {
-        if (!v913(value)) return false;
-    }
-    return true;
-}
-fn v910(x: std.json.Value) bool {
-    return integer(x, 1, 9007199254740991);
-}
-fn v911(x: std.json.Value) bool {
-    if (x != .string) return false;
-    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
-    if (length < 1 or length > 1048576) return false;
-    return true;
-}
-fn v912(x: std.json.Value) bool {
-    _ = x;
-    return true;
-}
-fn v913(x: std.json.Value) bool {
-    _ = x;
-    return true;
-}
-fn v914(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("items")) |value| {
-        if (!v915(value)) return false;
-    } else return false;
-    if (x.object.get("next")) |value| {
-        if (!v917(value)) return false;
-    }
-    if (x.object.get("activity")) |value| {
-        if (!v918(value)) return false;
-    }
-    if (x.object.get("progress")) |value| {
-        if (!v919(value)) return false;
-    }
-    if (x.object.get("instructions")) |value| {
-        if (!v920(value)) return false;
-    }
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "items") or std.mem.eql(u8, key, "next") or std.mem.eql(u8, key, "activity") or std.mem.eql(u8, key, "progress") or std.mem.eql(u8, key, "instructions"))) return false;
-    }
-    return true;
-}
-fn v915(x: std.json.Value) bool {
-    if (x != .array or x.array.items.len < 0 or x.array.items.len > 100) return false;
-    for (x.array.items) |value| {
-        if (!v916(value)) return false;
-    }
-    return true;
-}
-fn v916(x: std.json.Value) bool {
-    return v909(x);
-}
-fn v917(x: std.json.Value) bool {
-    return v26(x);
-}
-fn v918(x: std.json.Value) bool {
-    return v780(x);
-}
-fn v919(x: std.json.Value) bool {
-    return v807(x);
-}
-fn v920(x: std.json.Value) bool {
-    return v846(x);
-}
-fn v921(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("chatId")) |value| {
-        if (!v922(value)) return false;
-    } else return false;
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "chatId"))) return false;
-    }
-    return true;
-}
-fn v922(x: std.json.Value) bool {
-    return v26(x);
-}
-fn v923(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("requested")) |value| {
-        if (!v924(value)) return false;
-    } else return false;
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "requested"))) return false;
-    }
-    return true;
-}
-fn v924(x: std.json.Value) bool {
-    return x == .bool and x.bool == true;
-}
-fn v925(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("chatId")) |value| {
-        if (!v926(value)) return false;
-    } else return false;
-    if (x.object.get("allocationId")) |value| {
-        if (!v927(value)) return false;
-    } else return false;
-    if (x.object.get("blockId")) |value| {
-        if (!v928(value)) return false;
-    } else return false;
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "chatId") or std.mem.eql(u8, key, "allocationId") or std.mem.eql(u8, key, "blockId"))) return false;
-    }
-    return true;
-}
-fn v926(x: std.json.Value) bool {
-    return v26(x);
-}
-fn v927(x: std.json.Value) bool {
-    return v24(x);
-}
-fn v928(x: std.json.Value) bool {
-    return v30(x);
-}
-fn v929(x: std.json.Value) bool {
-    return x == .string and (std.mem.eql(u8, x.string, "unbound") or std.mem.eql(u8, x.string, "matched"));
-}
-fn v930(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("version")) |value| {
-        if (!v931(value)) return false;
-    } else return false;
-    if (x.object.get("chatId")) |value| {
-        if (!v932(value)) return false;
-    } else return false;
-    if (x.object.get("taskId")) |value| {
-        if (!v933(value)) return false;
-    } else return false;
-    if (x.object.get("allocationId")) |value| {
-        if (!v934(value)) return false;
-    } else return false;
-    if (x.object.get("blockId")) |value| {
-        if (!v935(value)) return false;
-    } else return false;
-    if (x.object.get("registered")) |value| {
-        if (!v936(value)) return false;
-    } else return false;
-    if (x.object.get("observation")) |value| {
-        if (!v937(value)) return false;
-    } else return false;
-    if (x.object.get("historical")) |value| {
-        if (!v938(value)) return false;
-    } else return false;
-    if (x.object.get("live")) |value| {
-        if (!v939(value)) return false;
-    } else return false;
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "version") or std.mem.eql(u8, key, "chatId") or std.mem.eql(u8, key, "taskId") or std.mem.eql(u8, key, "allocationId") or std.mem.eql(u8, key, "blockId") or std.mem.eql(u8, key, "registered") or std.mem.eql(u8, key, "observation") or std.mem.eql(u8, key, "historical") or std.mem.eql(u8, key, "live"))) return false;
-    }
-    return true;
-}
-fn v931(x: std.json.Value) bool {
-    return integer(x, 1, 1);
-}
-fn v932(x: std.json.Value) bool {
-    return v26(x);
-}
-fn v933(x: std.json.Value) bool {
-    return v26(x);
-}
-fn v934(x: std.json.Value) bool {
-    return v24(x);
-}
-fn v935(x: std.json.Value) bool {
-    return v30(x);
-}
-fn v936(x: std.json.Value) bool {
-    return x == .bool and x.bool == true;
-}
-fn v937(x: std.json.Value) bool {
-    return v929(x);
-}
-fn v938(x: std.json.Value) bool {
-    return x == .bool and x.bool == true;
-}
-fn v939(x: std.json.Value) bool {
-    return x == .string and std.mem.eql(u8, x.string, "not_checked");
-}
-fn v940(x: std.json.Value) bool {
-    return v941(x) or v942(x);
-}
-fn v941(x: std.json.Value) bool {
-    return v24(x);
-}
-fn v942(x: std.json.Value) bool {
-    return x == .null;
-}
-fn v943(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("executable")) |value| {
-        if (!v944(value)) return false;
-    }
-    if (x.object.get("server")) |value| {
-        if (!v945(value)) return false;
-    }
-    if (x.object.get("hostId")) |value| {
-        if (!v946(value)) return false;
-    }
-    if (x.object.get("instanceId")) |value| {
-        if (!v947(value)) return false;
-    }
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "executable") or std.mem.eql(u8, key, "server") or std.mem.eql(u8, key, "hostId") or std.mem.eql(u8, key, "instanceId"))) return false;
-    }
-    return true;
-}
-fn v944(x: std.json.Value) bool {
-    if (x != .string) return false;
-    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
-    if (length < 1 or length > 4096) return false;
-    return true;
-}
-fn v945(x: std.json.Value) bool {
-    return v101(x);
-}
-fn v946(x: std.json.Value) bool {
-    return v24(x);
-}
-fn v947(x: std.json.Value) bool {
-    return v24(x);
-}
-fn v948(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("chatId")) |value| {
-        if (!v949(value)) return false;
-    } else return false;
-    if (x.object.get("requestId")) |value| {
-        if (!v950(value)) return false;
-    } else return false;
-    if (x.object.get("port")) |value| {
-        if (!v951(value)) return false;
-    } else return false;
-    if (x.object.get("target")) |value| {
-        if (!v952(value)) return false;
-    }
-    if (x.object.get("confirmedOnly")) |value| {
-        if (!v953(value)) return false;
-    }
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "chatId") or std.mem.eql(u8, key, "requestId") or std.mem.eql(u8, key, "port") or std.mem.eql(u8, key, "target") or std.mem.eql(u8, key, "confirmedOnly"))) return false;
-    }
-    return true;
-}
-fn v949(x: std.json.Value) bool {
-    return v26(x);
-}
-fn v950(x: std.json.Value) bool {
-    return v24(x);
-}
-fn v951(x: std.json.Value) bool {
-    return integer(x, 1, 65535);
-}
-fn v952(x: std.json.Value) bool {
-    return v943(x);
-}
-fn v953(x: std.json.Value) bool {
-    return x == .bool;
-}
-fn v954(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("chatId")) |value| {
-        if (!v955(value)) return false;
-    } else return false;
-    if (x.object.get("childId")) |value| {
-        if (!v956(value)) return false;
-    } else return false;
-    if (x.object.get("requestId")) |value| {
-        if (!v957(value)) return false;
-    } else return false;
-    if (x.object.get("port")) |value| {
-        if (!v958(value)) return false;
-    } else return false;
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "chatId") or std.mem.eql(u8, key, "childId") or std.mem.eql(u8, key, "requestId") or std.mem.eql(u8, key, "port"))) return false;
-    }
-    return true;
-}
-fn v955(x: std.json.Value) bool {
-    return v26(x);
-}
-fn v956(x: std.json.Value) bool {
-    return v26(x);
-}
-fn v957(x: std.json.Value) bool {
-    return v24(x);
-}
-fn v958(x: std.json.Value) bool {
-    return integer(x, 1, 65535);
-}
-fn v959(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("parentChatId")) |value| {
-        if (!v960(value)) return false;
-    } else return false;
-    if (x.object.get("childId")) |value| {
-        if (!v961(value)) return false;
-    } else return false;
-    if (x.object.get("ack")) |value| {
-        if (!v962(value)) return false;
-    } else return false;
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "parentChatId") or std.mem.eql(u8, key, "childId") or std.mem.eql(u8, key, "ack"))) return false;
-    }
-    return true;
-}
-fn v960(x: std.json.Value) bool {
-    return v26(x);
-}
-fn v961(x: std.json.Value) bool {
-    return v26(x);
-}
-fn v962(x: std.json.Value) bool {
-    return v154(x);
-}
-fn v963(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("chatId")) |value| {
-        if (!v964(value)) return false;
-    } else return false;
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "chatId"))) return false;
-    }
-    return true;
-}
-fn v964(x: std.json.Value) bool {
-    return v26(x);
-}
-fn v965(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("sessionId")) |value| {
-        if (!v966(value)) return false;
-    } else return false;
-    if (x.object.get("windowId")) |value| {
-        if (!v967(value)) return false;
-    } else return false;
-    if (x.object.get("blockId")) |value| {
-        if (!v968(value)) return false;
-    } else return false;
-    if (x.object.get("pid")) |value| {
-        if (!v969(value)) return false;
-    } else return false;
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "sessionId") or std.mem.eql(u8, key, "windowId") or std.mem.eql(u8, key, "blockId") or std.mem.eql(u8, key, "pid"))) return false;
-    }
-    return true;
-}
-fn v966(x: std.json.Value) bool {
-    return v196(x);
-}
-fn v967(x: std.json.Value) bool {
-    return v198(x);
-}
-fn v968(x: std.json.Value) bool {
-    return v30(x);
-}
-fn v969(x: std.json.Value) bool {
-    return integer(x, 1, 2147483647);
-}
-fn v970(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("version")) |value| {
-        if (!v971(value)) return false;
-    } else return false;
-    if (x.object.get("id")) |value| {
-        if (!v972(value)) return false;
-    } else return false;
-    if (x.object.get("hubId")) |value| {
-        if (!v973(value)) return false;
-    } else return false;
-    if (x.object.get("machineId")) |value| {
-        if (!v974(value)) return false;
-    } else return false;
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "version") or std.mem.eql(u8, key, "id") or std.mem.eql(u8, key, "hubId") or std.mem.eql(u8, key, "machineId"))) return false;
-    }
-    return true;
-}
-fn v971(x: std.json.Value) bool {
-    return integer(x, 1, 1);
-}
-fn v972(x: std.json.Value) bool {
-    return v24(x);
-}
-fn v973(x: std.json.Value) bool {
-    return v24(x);
-}
-fn v974(x: std.json.Value) bool {
-    return v15(x);
-}
-fn v975(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("pid")) |value| {
-        if (!v976(value)) return false;
-    } else return false;
-    if (x.object.get("ppid")) |value| {
-        if (!v977(value)) return false;
-    } else return false;
-    if (x.object.get("pgid")) |value| {
-        if (!v978(value)) return false;
-    } else return false;
-    if (x.object.get("uid")) |value| {
-        if (!v979(value)) return false;
-    } else return false;
-    if (x.object.get("start")) |value| {
-        if (!v980(value)) return false;
-    } else return false;
-    if (x.object.get("tty")) |value| {
-        if (!v981(value)) return false;
-    } else return false;
-    if (x.object.get("executable")) |value| {
-        if (!v982(value)) return false;
-    } else return false;
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "pid") or std.mem.eql(u8, key, "ppid") or std.mem.eql(u8, key, "pgid") or std.mem.eql(u8, key, "uid") or std.mem.eql(u8, key, "start") or std.mem.eql(u8, key, "tty") or std.mem.eql(u8, key, "executable"))) return false;
-    }
-    return true;
-}
-fn v976(x: std.json.Value) bool {
-    return integer(x, 1, 2147483647);
-}
-fn v977(x: std.json.Value) bool {
-    return integer(x, 0, 2147483647);
-}
-fn v978(x: std.json.Value) bool {
-    return integer(x, 1, 2147483647);
-}
-fn v979(x: std.json.Value) bool {
-    return integer(x, 0, 4294967295);
-}
-fn v980(x: std.json.Value) bool {
-    if (x != .string) return false;
-    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
-    if (length < 1 or length > 128) return false;
-    return true;
-}
-fn v981(x: std.json.Value) bool {
-    return v48(x);
-}
-fn v982(x: std.json.Value) bool {
-    return v48(x);
-}
-fn v983(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("chatId")) |value| {
-        if (!v984(value)) return false;
-    } else return false;
-    if (x.object.get("process")) |value| {
-        if (!v985(value)) return false;
-    } else return false;
-    if (x.object.get("terminal")) |value| {
-        if (!v986(value)) return false;
-    } else return false;
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "chatId") or std.mem.eql(u8, key, "process") or std.mem.eql(u8, key, "terminal"))) return false;
-    }
-    return true;
-}
-fn v984(x: std.json.Value) bool {
-    return v26(x);
-}
-fn v985(x: std.json.Value) bool {
-    return v975(x);
-}
-fn v986(x: std.json.Value) bool {
-    return v975(x);
-}
-fn v987(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("hubId")) |value| {
-        if (!v988(value)) return false;
-    } else return false;
-    if (x.object.get("machineId")) |value| {
-        if (!v989(value)) return false;
-    } else return false;
-    if (x.object.get("chatId")) |value| {
-        if (!v990(value)) return false;
-    } else return false;
-    if (x.object.get("cwd")) |value| {
-        if (!v991(value)) return false;
-    } else return false;
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "hubId") or std.mem.eql(u8, key, "machineId") or std.mem.eql(u8, key, "chatId") or std.mem.eql(u8, key, "cwd"))) return false;
-    }
-    return true;
-}
-fn v988(x: std.json.Value) bool {
-    return v24(x);
-}
-fn v989(x: std.json.Value) bool {
-    return v15(x);
-}
-fn v990(x: std.json.Value) bool {
-    return v26(x);
-}
-fn v991(x: std.json.Value) bool {
-    return v48(x);
-}
-fn v992(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("version")) |value| {
-        if (!v993(value)) return false;
-    } else return false;
-    if (x.object.get("id")) |value| {
-        if (!v994(value)) return false;
-    } else return false;
-    if (x.object.get("hubId")) |value| {
-        if (!v995(value)) return false;
-    } else return false;
-    if (x.object.get("machineId")) |value| {
-        if (!v996(value)) return false;
-    } else return false;
-    if (x.object.get("cwd")) |value| {
-        if (!v997(value)) return false;
-    } else return false;
-    if (x.object.get("client")) |value| {
-        if (!v998(value)) return false;
-    } else return false;
-    if (x.object.get("draftRoot")) |value| {
-        if (!v999(value)) return false;
-    } else return false;
-    if (x.object.get("port")) |value| {
-        if (!v1000(value)) return false;
-    } else return false;
-    if (x.object.get("workerSocket")) |value| {
-        if (!v1001(value)) return false;
-    }
-    if (x.object.get("target")) |value| {
-        if (!v1002(value)) return false;
-    } else return false;
-    if (x.object.get("binding")) |value| {
-        if (!v1003(value)) return false;
-    }
-    if (x.object.get("claim")) |value| {
-        if (!v1004(value)) return false;
-    }
-    if (x.object.get("here")) |value| {
-        if (!v1007(value)) return false;
-    }
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "version") or std.mem.eql(u8, key, "id") or std.mem.eql(u8, key, "hubId") or std.mem.eql(u8, key, "machineId") or std.mem.eql(u8, key, "cwd") or std.mem.eql(u8, key, "client") or std.mem.eql(u8, key, "draftRoot") or std.mem.eql(u8, key, "port") or std.mem.eql(u8, key, "workerSocket") or std.mem.eql(u8, key, "target") or std.mem.eql(u8, key, "binding") or std.mem.eql(u8, key, "claim") or std.mem.eql(u8, key, "here"))) return false;
-    }
-    return true;
-}
-fn v993(x: std.json.Value) bool {
-    return integer(x, 1, 1);
-}
-fn v994(x: std.json.Value) bool {
-    return v24(x);
-}
-fn v995(x: std.json.Value) bool {
-    return v24(x);
-}
-fn v996(x: std.json.Value) bool {
-    return v15(x);
-}
-fn v997(x: std.json.Value) bool {
-    return v48(x);
-}
-fn v998(x: std.json.Value) bool {
-    return v48(x);
-}
-fn v999(x: std.json.Value) bool {
-    return v48(x);
-}
-fn v1000(x: std.json.Value) bool {
-    return integer(x, 1, 65535);
-}
-fn v1001(x: std.json.Value) bool {
-    if (x != .string) return false;
-    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
-    if (length < 1 or length > 100) return false;
-    return true;
-}
-fn v1002(x: std.json.Value) bool {
-    return v98(x);
-}
-fn v1003(x: std.json.Value) bool {
-    return v965(x);
-}
-fn v1004(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("chatId")) |value| {
-        if (!v1005(value)) return false;
-    } else return false;
-    if (x.object.get("allocationId")) |value| {
-        if (!v1006(value)) return false;
-    } else return false;
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "chatId") or std.mem.eql(u8, key, "allocationId"))) return false;
-    }
-    return true;
-}
-fn v1005(x: std.json.Value) bool {
-    return v26(x);
-}
-fn v1006(x: std.json.Value) bool {
-    return v24(x);
-}
-fn v1007(x: std.json.Value) bool {
-    return v983(x);
-}
-fn v1008(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("executable")) |value| {
-        if (!v1009(value)) return false;
-    } else return false;
-    if (x.object.get("server")) |value| {
-        if (!v1010(value)) return false;
-    } else return false;
-    if (x.object.get("hostId")) |value| {
-        if (!v1011(value)) return false;
-    } else return false;
-    if (x.object.get("instanceId")) |value| {
-        if (!v1012(value)) return false;
-    } else return false;
-    if (x.object.get("client")) |value| {
-        if (!v1013(value)) return false;
-    } else return false;
-    if (x.object.get("workerSocket")) |value| {
-        if (!v1014(value)) return false;
-    }
-    if (x.object.get("bootstrap")) |value| {
-        if (!v1015(value)) return false;
-    }
-    if (x.object.get("clientState")) |value| {
-        if (!v1016(value)) return false;
-    }
-    if (x.object.get("port")) |value| {
-        if (!v1017(value)) return false;
-    } else return false;
-    if (x.object.get("hubId")) |value| {
-        if (!v1018(value)) return false;
-    } else return false;
-    if (x.object.get("chatId")) |value| {
-        if (!v1019(value)) return false;
-    } else return false;
-    if (x.object.get("label")) |value| {
-        if (!v1020(value)) return false;
-    } else return false;
-    if (x.object.get("allocationId")) |value| {
-        if (!v1021(value)) return false;
-    }
-    if (x.object.get("sessionId")) |value| {
-        if (!v1022(value)) return false;
-    }
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "executable") or std.mem.eql(u8, key, "server") or std.mem.eql(u8, key, "hostId") or std.mem.eql(u8, key, "instanceId") or std.mem.eql(u8, key, "client") or std.mem.eql(u8, key, "workerSocket") or std.mem.eql(u8, key, "bootstrap") or std.mem.eql(u8, key, "clientState") or std.mem.eql(u8, key, "port") or std.mem.eql(u8, key, "hubId") or std.mem.eql(u8, key, "chatId") or std.mem.eql(u8, key, "label") or std.mem.eql(u8, key, "allocationId") or std.mem.eql(u8, key, "sessionId"))) return false;
-    }
-    return true;
-}
-fn v1009(x: std.json.Value) bool {
-    if (x != .string) return false;
-    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
-    if (length < 1 or length > 4096) return false;
-    return true;
-}
-fn v1010(x: std.json.Value) bool {
-    return v101(x);
-}
-fn v1011(x: std.json.Value) bool {
-    return v24(x);
-}
-fn v1012(x: std.json.Value) bool {
-    return v24(x);
-}
-fn v1013(x: std.json.Value) bool {
-    if (x != .string) return false;
-    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
-    if (length < 1 or length > 4096) return false;
-    return true;
-}
-fn v1014(x: std.json.Value) bool {
-    if (x != .string) return false;
-    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
-    if (length < 1 or length > 100) return false;
-    return true;
-}
-fn v1015(x: std.json.Value) bool {
-    return v105(x);
-}
-fn v1016(x: std.json.Value) bool {
-    return v48(x);
-}
-fn v1017(x: std.json.Value) bool {
-    return integer(x, 1, 65535);
-}
-fn v1018(x: std.json.Value) bool {
-    return v24(x);
-}
-fn v1019(x: std.json.Value) bool {
-    return v27(x);
-}
-fn v1020(x: std.json.Value) bool {
+fn v_0c10df51(x: std.json.Value) bool {
     if (x != .string) return false;
     const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
     _ = length;
     return pattern(x.string, &.{.{ .chars = " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~", .min = 1, .max = 120 }});
 }
-fn v1021(x: std.json.Value) bool {
-    return v940(x);
-}
-fn v1022(x: std.json.Value) bool {
-    return v196(x);
-}
-fn v1023(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("version")) |value| {
-        if (!v1024(value)) return false;
-    } else return false;
-    if (x.object.get("server")) |value| {
-        if (!v1025(value)) return false;
-    } else return false;
-    if (x.object.get("hostId")) |value| {
-        if (!v1026(value)) return false;
-    } else return false;
-    if (x.object.get("instanceId")) |value| {
-        if (!v1027(value)) return false;
-    } else return false;
-    if (x.object.get("sessionId")) |value| {
-        if (!v1028(value)) return false;
-    } else return false;
-    if (x.object.get("windowId")) |value| {
-        if (!v1029(value)) return false;
-    } else return false;
-    if (x.object.get("blockId")) |value| {
-        if (!v1030(value)) return false;
-    } else return false;
-    if (x.object.get("chatId")) |value| {
-        if (!v1031(value)) return false;
-    } else return false;
-    if (x.object.get("hubId")) |value| {
-        if (!v1032(value)) return false;
-    } else return false;
-    if (x.object.get("allocationId")) |value| {
-        if (!v1033(value)) return false;
-    }
-    if (x.object.get("readiness")) |value| {
-        if (!v1034(value)) return false;
-    } else return false;
-    return true;
-}
-fn v1024(x: std.json.Value) bool {
-    return integer(x, 1, 1);
-}
-fn v1025(x: std.json.Value) bool {
-    return v101(x);
-}
-fn v1026(x: std.json.Value) bool {
-    return v24(x);
-}
-fn v1027(x: std.json.Value) bool {
-    return v24(x);
-}
-fn v1028(x: std.json.Value) bool {
-    return v196(x);
-}
-fn v1029(x: std.json.Value) bool {
-    return v198(x);
-}
-fn v1030(x: std.json.Value) bool {
-    return v30(x);
-}
-fn v1031(x: std.json.Value) bool {
-    return v27(x);
-}
-fn v1032(x: std.json.Value) bool {
-    return v24(x);
-}
-fn v1033(x: std.json.Value) bool {
-    return v940(x);
-}
-fn v1034(x: std.json.Value) bool {
-    return x == .string and std.mem.eql(u8, x.string, "not_checked");
-}
-fn v1035(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("executable")) |value| {
-        if (!v1036(value)) return false;
-    } else return false;
-    if (x.object.get("scope")) |value| {
-        if (!v1037(value)) return false;
-    } else return false;
-    if (x.object.get("bootstrap")) |value| {
-        if (!v1038(value)) return false;
-    }
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "executable") or std.mem.eql(u8, key, "scope") or std.mem.eql(u8, key, "bootstrap"))) return false;
-    }
-    return true;
-}
-fn v1036(x: std.json.Value) bool {
-    if (x != .string) return false;
-    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
-    if (length < 1 or length > 4096) return false;
-    return true;
-}
-fn v1037(x: std.json.Value) bool {
-    return v227(x);
-}
-fn v1038(x: std.json.Value) bool {
-    return v105(x);
-}
-fn v1039(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("operationId")) |value| {
-        if (!v1040(value)) return false;
-    } else return false;
-    if (x.object.get("request")) |value| {
-        if (!v1041(value)) return false;
-    } else return false;
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "operationId") or std.mem.eql(u8, key, "request"))) return false;
-    }
-    return true;
-}
-fn v1040(x: std.json.Value) bool {
-    return v27(x);
-}
-fn v1041(x: std.json.Value) bool {
-    if (x != .string) return false;
-    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
-    if (length < 1 or length > 131072) return false;
-    return true;
-}
-fn v1042(x: std.json.Value) bool {
-    return x == .string and (std.mem.eql(u8, x.string, "missing") or std.mem.eql(u8, x.string, "accepted") or std.mem.eql(u8, x.string, "allocated") or std.mem.eql(u8, x.string, "not_allocated") or std.mem.eql(u8, x.string, "conflict") or std.mem.eql(u8, x.string, "inconclusive"));
-}
-fn v1043(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("version")) |value| {
-        if (!v1044(value)) return false;
-    } else return false;
-    if (x.object.get("operationId")) |value| {
-        if (!v1045(value)) return false;
-    } else return false;
-    if (x.object.get("requestHash")) |value| {
-        if (!v1046(value)) return false;
-    } else return false;
-    if (x.object.get("state")) |value| {
-        if (!v1047(value)) return false;
-    } else return false;
-    if (x.object.get("creation")) |value| {
-        if (!v1048(value)) return false;
-    } else return false;
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "version") or std.mem.eql(u8, key, "operationId") or std.mem.eql(u8, key, "requestHash") or std.mem.eql(u8, key, "state") or std.mem.eql(u8, key, "creation"))) return false;
-    }
-    return true;
-}
-fn v1044(x: std.json.Value) bool {
-    return integer(x, 1, 1);
-}
-fn v1045(x: std.json.Value) bool {
-    return v27(x);
-}
-fn v1046(x: std.json.Value) bool {
-    return v39(x);
-}
-fn v1047(x: std.json.Value) bool {
-    return v1042(x);
-}
-fn v1048(x: std.json.Value) bool {
-    return v1049(x) or v1050(x);
-}
-fn v1049(x: std.json.Value) bool {
-    return v1023(x);
-}
-fn v1050(x: std.json.Value) bool {
-    return x == .null;
-}
-fn v1051(x: std.json.Value) bool {
-    if (x != .string) return false;
-    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
-    if (length < 1 or length > 64) return false;
-    return pattern(x.string, &.{ .{ .chars = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ", .min = 1, .max = 1 }, .{ .chars = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-", .min = 0, .max = 63 } });
-}
-fn v1052(x: std.json.Value) bool {
-    return x == .string and (std.mem.eql(u8, x.string, "status") or std.mem.eql(u8, x.string, "history") or std.mem.eql(u8, x.string, "activity") or std.mem.eql(u8, x.string, "progress") or std.mem.eql(u8, x.string, "model_settings") or std.mem.eql(u8, x.string, "message_content"));
-}
-fn v1053(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("chatId")) |value| {
-        if (!v1054(value)) return false;
-    } else return false;
-    if (x.object.get("name")) |value| {
-        if (!v1055(value)) return false;
-    }
-    if (x.object.get("childId")) |value| {
-        if (!v1056(value)) return false;
-    }
-    if (x.object.get("operation")) |value| {
-        if (!v1057(value)) return false;
-    } else return false;
-    if (x.object.get("options")) |value| {
-        if (!v1058(value)) return false;
-    }
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "chatId") or std.mem.eql(u8, key, "name") or std.mem.eql(u8, key, "childId") or std.mem.eql(u8, key, "operation") or std.mem.eql(u8, key, "options"))) return false;
-    }
-    return true;
-}
-fn v1054(x: std.json.Value) bool {
-    return v26(x);
-}
-fn v1055(x: std.json.Value) bool {
-    return v1051(x);
-}
-fn v1056(x: std.json.Value) bool {
-    return v26(x);
-}
-fn v1057(x: std.json.Value) bool {
-    return v1052(x);
-}
-fn v1058(x: std.json.Value) bool {
-    _ = x;
-    return true;
-}
-fn v1059(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("hubId")) |value| {
-        if (!v1060(value)) return false;
-    } else return false;
-    if (x.object.get("parentChatId")) |value| {
-        if (!v1061(value)) return false;
-    } else return false;
-    if (x.object.get("childId")) |value| {
-        if (!v1062(value)) return false;
-    } else return false;
-    if (x.object.get("name")) |value| {
-        if (!v1063(value)) return false;
-    }
-    if (x.object.get("operation")) |value| {
-        if (!v1064(value)) return false;
-    } else return false;
-    if (x.object.get("result")) |value| {
-        if (!v1065(value)) return false;
-    } else return false;
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "hubId") or std.mem.eql(u8, key, "parentChatId") or std.mem.eql(u8, key, "childId") or std.mem.eql(u8, key, "name") or std.mem.eql(u8, key, "operation") or std.mem.eql(u8, key, "result"))) return false;
-    }
-    return true;
-}
-fn v1060(x: std.json.Value) bool {
-    return v3(x);
-}
-fn v1061(x: std.json.Value) bool {
-    return v26(x);
-}
-fn v1062(x: std.json.Value) bool {
-    return v26(x);
-}
-fn v1063(x: std.json.Value) bool {
-    return v1051(x);
-}
-fn v1064(x: std.json.Value) bool {
-    return v1052(x);
-}
-fn v1065(x: std.json.Value) bool {
-    _ = x;
-    return true;
-}
-fn v1066(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("managedParentChatId")) |value| {
-        if (!v1067(value)) return false;
-    }
-    if (x.object.get("machineId")) |value| {
-        if (!v1068(value)) return false;
-    }
-    if (x.object.get("cwd")) |value| {
-        if (!v1069(value)) return false;
-    }
-    if (x.object.get("title")) |value| {
-        if (!v1070(value)) return false;
-    } else return false;
-    if (x.object.get("problem")) |value| {
-        if (!v1071(value)) return false;
-    }
-    if (x.object.get("description")) |value| {
-        if (!v1072(value)) return false;
-    }
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "managedParentChatId") or std.mem.eql(u8, key, "machineId") or std.mem.eql(u8, key, "cwd") or std.mem.eql(u8, key, "title") or std.mem.eql(u8, key, "problem") or std.mem.eql(u8, key, "description"))) return false;
-    }
-    return true;
-}
-fn v1067(x: std.json.Value) bool {
-    return v26(x);
-}
-fn v1068(x: std.json.Value) bool {
-    return v15(x);
-}
-fn v1069(x: std.json.Value) bool {
-    return v48(x);
-}
-fn v1070(x: std.json.Value) bool {
-    if (x != .string) return false;
-    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
-    if (length < 1 or length > 200) return false;
-    return true;
-}
-fn v1071(x: std.json.Value) bool {
-    if (x != .string) return false;
-    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
-    if (length > 2048) return false;
-    return true;
-}
-fn v1072(x: std.json.Value) bool {
-    if (x != .string) return false;
-    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
-    if (length > 8192) return false;
-    return true;
-}
-fn v1073(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("machineId")) |value| {
-        if (!v1074(value)) return false;
-    } else return false;
-    if (x.object.get("cwd")) |value| {
-        if (!v1075(value)) return false;
-    } else return false;
-    if (x.object.get("title")) |value| {
-        if (!v1076(value)) return false;
-    } else return false;
-    if (x.object.get("problem")) |value| {
-        if (!v1077(value)) return false;
-    }
-    if (x.object.get("description")) |value| {
-        if (!v1078(value)) return false;
-    }
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "machineId") or std.mem.eql(u8, key, "cwd") or std.mem.eql(u8, key, "title") or std.mem.eql(u8, key, "problem") or std.mem.eql(u8, key, "description"))) return false;
-    }
-    return true;
-}
-fn v1074(x: std.json.Value) bool {
-    return v15(x);
-}
-fn v1075(x: std.json.Value) bool {
-    return v48(x);
-}
-fn v1076(x: std.json.Value) bool {
-    if (x != .string) return false;
-    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
-    if (length < 1 or length > 200) return false;
-    return true;
-}
-fn v1077(x: std.json.Value) bool {
-    if (x != .string) return false;
-    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
-    if (length > 2048) return false;
-    return true;
-}
-fn v1078(x: std.json.Value) bool {
-    if (x != .string) return false;
-    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
-    if (length > 8192) return false;
-    return true;
-}
-fn v1079(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("machineId")) |value| {
-        if (!v1080(value)) return false;
-    } else return false;
-    if (x.object.get("kind")) |value| {
-        if (!v1081(value)) return false;
-    } else return false;
-    if (x.object.get("rex")) |value| {
-        if (!v1082(value)) return false;
-    } else return false;
-    if (x.object.get("connection")) |value| {
-        if (!v1083(value)) return false;
-    } else return false;
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "machineId") or std.mem.eql(u8, key, "kind") or std.mem.eql(u8, key, "rex") or std.mem.eql(u8, key, "connection"))) return false;
-    }
-    return true;
-}
-fn v1080(x: std.json.Value) bool {
-    return v15(x);
-}
-fn v1081(x: std.json.Value) bool {
-    return x == .string and (std.mem.eql(u8, x.string, "local") or std.mem.eql(u8, x.string, "worker"));
-}
-fn v1082(x: std.json.Value) bool {
-    return x == .bool;
-}
-fn v1083(x: std.json.Value) bool {
-    return x == .string and (std.mem.eql(u8, x.string, "local") or std.mem.eql(u8, x.string, "connected") or std.mem.eql(u8, x.string, "offline") or std.mem.eql(u8, x.string, "unknown"));
-}
-fn v1084(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("sampledAtMs")) |value| {
-        if (!v1085(value)) return false;
-    } else return false;
-    if (x.object.get("items")) |value| {
-        if (!v1086(value)) return false;
-    } else return false;
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "sampledAtMs") or std.mem.eql(u8, key, "items"))) return false;
-    }
-    return true;
-}
-fn v1085(x: std.json.Value) bool {
+fn v_0d9863cf(x: std.json.Value) bool {
     return integer(x, 0, 9007199254740991);
 }
-fn v1086(x: std.json.Value) bool {
-    if (x != .array or x.array.items.len < 0 or x.array.items.len > 9) return false;
-    for (x.array.items) |value| {
-        if (!v1087(value)) return false;
-    }
-    return true;
+fn v_0f8a03b0(x: std.json.Value) bool {
+    return x == .string and std.mem.eql(u8, x.string, "pending");
 }
-fn v1087(x: std.json.Value) bool {
-    return v1079(x);
-}
-fn v1088(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("version")) |value| {
-        if (!v1089(value)) return false;
-    } else return false;
-    if (x.object.get("bootstrapId")) |value| {
-        if (!v1090(value)) return false;
-    } else return false;
-    if (x.object.get("hubId")) |value| {
-        if (!v1091(value)) return false;
-    } else return false;
-    if (x.object.get("machineId")) |value| {
-        if (!v1092(value)) return false;
-    } else return false;
-    if (x.object.get("cwd")) |value| {
-        if (!v1093(value)) return false;
-    } else return false;
-    if (x.object.get("creationId")) |value| {
-        if (!v1094(value)) return false;
-    } else return false;
-    if (x.object.get("adoptionId")) |value| {
-        if (!v1095(value)) return false;
-    }
-    if (x.object.get("title")) |value| {
-        if (!v1096(value)) return false;
-    } else return false;
-    if (x.object.get("problem")) |value| {
-        if (!v1097(value)) return false;
-    } else return false;
-    if (x.object.get("description")) |value| {
-        if (!v1098(value)) return false;
-    }
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "version") or std.mem.eql(u8, key, "bootstrapId") or std.mem.eql(u8, key, "hubId") or std.mem.eql(u8, key, "machineId") or std.mem.eql(u8, key, "cwd") or std.mem.eql(u8, key, "creationId") or std.mem.eql(u8, key, "adoptionId") or std.mem.eql(u8, key, "title") or std.mem.eql(u8, key, "problem") or std.mem.eql(u8, key, "description"))) return false;
-    }
-    return true;
-}
-fn v1089(x: std.json.Value) bool {
-    return integer(x, 1, 1);
-}
-fn v1090(x: std.json.Value) bool {
-    return v24(x);
-}
-fn v1091(x: std.json.Value) bool {
-    return v24(x);
-}
-fn v1092(x: std.json.Value) bool {
-    return v15(x);
-}
-fn v1093(x: std.json.Value) bool {
-    return v48(x);
-}
-fn v1094(x: std.json.Value) bool {
-    return v24(x);
-}
-fn v1095(x: std.json.Value) bool {
-    return v24(x);
-}
-fn v1096(x: std.json.Value) bool {
-    if (x != .string) return false;
-    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
-    if (length < 1 or length > 200) return false;
-    return true;
-}
-fn v1097(x: std.json.Value) bool {
-    if (x != .string) return false;
-    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
-    if (length < 1 or length > 2048) return false;
-    return true;
-}
-fn v1098(x: std.json.Value) bool {
-    if (x != .string) return false;
-    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
-    if (length > 8192) return false;
-    return true;
-}
-fn v1099(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("version")) |value| {
-        if (!v1100(value)) return false;
-    } else return false;
-    if (x.object.get("id")) |value| {
-        if (!v1101(value)) return false;
-    } else return false;
-    if (x.object.get("action")) |value| {
-        if (!v1102(value)) return false;
-    } else return false;
-    if (x.object.get("problem")) |value| {
-        if (!v1103(value)) return false;
-    }
-    if (x.object.get("description")) |value| {
-        if (!v1104(value)) return false;
-    }
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "version") or std.mem.eql(u8, key, "id") or std.mem.eql(u8, key, "action") or std.mem.eql(u8, key, "problem") or std.mem.eql(u8, key, "description"))) return false;
-    }
-    return true;
-}
-fn v1100(x: std.json.Value) bool {
-    return integer(x, 1, 1);
-}
-fn v1101(x: std.json.Value) bool {
-    return v3(x);
-}
-fn v1102(x: std.json.Value) bool {
-    return x == .string and (std.mem.eql(u8, x.string, "poll") or std.mem.eql(u8, x.string, "create") or std.mem.eql(u8, x.string, "retry") or std.mem.eql(u8, x.string, "discard"));
-}
-fn v1103(x: std.json.Value) bool {
-    if (x != .string) return false;
-    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
-    if (length > 2048) return false;
-    return true;
-}
-fn v1104(x: std.json.Value) bool {
-    if (x != .string) return false;
-    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
-    if (length > 8192) return false;
-    return true;
-}
-fn v1105(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("chatId")) |value| {
-        if (!v1106(value)) return false;
-    } else return false;
-    if (x.object.get("allocationId")) |value| {
-        if (!v1107(value)) return false;
-    } else return false;
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "chatId") or std.mem.eql(u8, key, "allocationId"))) return false;
-    }
-    return true;
-}
-fn v1106(x: std.json.Value) bool {
-    return v26(x);
-}
-fn v1107(x: std.json.Value) bool {
-    return v24(x);
-}
-fn v1108(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("version")) |value| {
-        if (!v1109(value)) return false;
-    } else return false;
-    if (x.object.get("id")) |value| {
-        if (!v1110(value)) return false;
-    } else return false;
-    if (x.object.get("phase")) |value| {
-        if (!v1111(value)) return false;
-    } else return false;
-    if (x.object.get("notice")) |value| {
-        if (!v1112(value)) return false;
-    } else return false;
-    if (x.object.get("saved")) |value| {
-        if (!v1113(value)) return false;
-    } else return false;
-    if (x.object.get("ready")) |value| {
-        if (!v1114(value)) return false;
-    }
-    if (x.object.get("attachment")) |value| {
-        if (!v1115(value)) return false;
-    }
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "version") or std.mem.eql(u8, key, "id") or std.mem.eql(u8, key, "phase") or std.mem.eql(u8, key, "notice") or std.mem.eql(u8, key, "saved") or std.mem.eql(u8, key, "ready") or std.mem.eql(u8, key, "attachment"))) return false;
-    }
-    return true;
-}
-fn v1109(x: std.json.Value) bool {
-    return integer(x, 1, 1);
-}
-fn v1110(x: std.json.Value) bool {
-    return v3(x);
-}
-fn v1111(x: std.json.Value) bool {
-    return x == .string and (std.mem.eql(u8, x.string, "form") or std.mem.eql(u8, x.string, "waiting") or std.mem.eql(u8, x.string, "ready") or std.mem.eql(u8, x.string, "blocked"));
-}
-fn v1112(x: std.json.Value) bool {
-    if (x != .string) return false;
-    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
-    if (length > 1024) return false;
-    return true;
-}
-fn v1113(x: std.json.Value) bool {
-    return x == .bool;
-}
-fn v1114(x: std.json.Value) bool {
-    return v1105(x);
-}
-fn v1115(x: std.json.Value) bool {
-    return v51(x);
-}
-fn v1116(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("version")) |value| {
-        if (!v1117(value)) return false;
-    } else return false;
-    if (x.object.get("id")) |value| {
-        if (!v1118(value)) return false;
-    } else return false;
-    if (x.object.get("before")) |value| {
-        if (!v1119(value)) return false;
-    }
-    if (x.object.get("action")) |value| {
-        if (!v1120(value)) return false;
-    } else return false;
-    if (x.object.get("entryId")) |value| {
-        if (!v1121(value)) return false;
-    }
-    if (x.object.get("offset")) |value| {
-        if (!v1122(value)) return false;
-    }
-    if (x.object.get("chatId")) |value| {
-        if (!v1123(value)) return false;
-    }
-    if (x.object.get("after")) |value| {
-        if (!v1124(value)) return false;
-    }
-    if (x.object.get("configuration")) |value| {
-        if (!v1125(value)) return false;
-    }
-    if (x.object.get("taskTarget")) |value| {
-        if (!v1135(value)) return false;
-    }
-    if (x.object.get("taskForm")) |value| {
-        if (!v1136(value)) return false;
-    }
-    if (x.object.get("text")) |value| {
-        if (!v1137(value)) return false;
-    }
-    if (x.object.get("hold")) |value| {
-        if (!v1138(value)) return false;
-    }
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "version") or std.mem.eql(u8, key, "id") or std.mem.eql(u8, key, "before") or std.mem.eql(u8, key, "action") or std.mem.eql(u8, key, "entryId") or std.mem.eql(u8, key, "offset") or std.mem.eql(u8, key, "chatId") or std.mem.eql(u8, key, "after") or std.mem.eql(u8, key, "configuration") or std.mem.eql(u8, key, "taskTarget") or std.mem.eql(u8, key, "taskForm") or std.mem.eql(u8, key, "text") or std.mem.eql(u8, key, "hold"))) return false;
-    }
-    return true;
-}
-fn v1117(x: std.json.Value) bool {
-    return integer(x, 1, 1);
-}
-fn v1118(x: std.json.Value) bool {
-    return v3(x);
-}
-fn v1119(x: std.json.Value) bool {
-    return v26(x);
-}
-fn v1120(x: std.json.Value) bool {
-    return x == .string and (std.mem.eql(u8, x.string, "poll") or std.mem.eql(u8, x.string, "older") or std.mem.eql(u8, x.string, "newer") or std.mem.eql(u8, x.string, "latest") or std.mem.eql(u8, x.string, "send") or std.mem.eql(u8, x.string, "retry") or std.mem.eql(u8, x.string, "discard") or std.mem.eql(u8, x.string, "stop") or std.mem.eql(u8, x.string, "models") or std.mem.eql(u8, x.string, "configure") or std.mem.eql(u8, x.string, "agentsmd") or std.mem.eql(u8, x.string, "tasks") or std.mem.eql(u8, x.string, "hosts") or std.mem.eql(u8, x.string, "select") or std.mem.eql(u8, x.string, "create") or std.mem.eql(u8, x.string, "newChild") or std.mem.eql(u8, x.string, "childOpen") or std.mem.eql(u8, x.string, "rexStatus") or std.mem.eql(u8, x.string, "rexInspect") or std.mem.eql(u8, x.string, "rexOpen") or std.mem.eql(u8, x.string, "subagent") or std.mem.eql(u8, x.string, "parent") or std.mem.eql(u8, x.string, "messageContent"));
-}
-fn v1121(x: std.json.Value) bool {
-    return v26(x);
-}
-fn v1122(x: std.json.Value) bool {
+fn v_11bc8734(x: std.json.Value) bool {
     return integer(x, 0, 16777216);
 }
-fn v1123(x: std.json.Value) bool {
-    return v26(x);
+fn v_1358a25f(x: std.json.Value) bool {
+    return validRexCreation(x) or v_dc21077a(x);
 }
-fn v1124(x: std.json.Value) bool {
-    return v26(x);
+fn v_14ece987(x: std.json.Value) bool {
+    return validNativeResult(x) or v_dc21077a(x);
 }
-fn v1125(x: std.json.Value) bool {
-    return v1126(x);
-}
-fn v1126(x: std.json.Value) bool {
+fn v_1606056c(x: std.json.Value) bool {
     if (x != .object) return false;
-    if (x.object.get("expected")) |value| {
-        if (!v1127(value)) return false;
+    if (x.object.get("type")) |value| {
+        if (!v_b4af0454(value)) return false;
     } else return false;
-    if (x.object.get("selection")) |value| {
-        if (!v1134(value)) return false;
-    } else return false;
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "expected") or std.mem.eql(u8, key, "selection"))) return false;
-    }
-    return true;
-}
-fn v1127(x: std.json.Value) bool {
-    return v1128(x);
-}
-fn v1128(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("provider")) |value| {
-        if (!v1129(value)) return false;
-    } else return false;
-    if (x.object.get("modelId")) |value| {
-        if (!v1131(value)) return false;
-    } else return false;
-    if (x.object.get("thinkingLevel")) |value| {
-        if (!v1132(value)) return false;
-    } else return false;
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "provider") or std.mem.eql(u8, key, "modelId") or std.mem.eql(u8, key, "thinkingLevel"))) return false;
-    }
-    return true;
-}
-fn v1129(x: std.json.Value) bool {
-    return v1130(x);
-}
-fn v1130(x: std.json.Value) bool {
-    if (x != .string) return false;
-    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
-    if (length < 1 or length > 200) return false;
-    return true;
-}
-fn v1131(x: std.json.Value) bool {
-    return v1130(x);
-}
-fn v1132(x: std.json.Value) bool {
-    return v1133(x);
-}
-fn v1133(x: std.json.Value) bool {
-    return x == .string and (std.mem.eql(u8, x.string, "off") or std.mem.eql(u8, x.string, "minimal") or std.mem.eql(u8, x.string, "low") or std.mem.eql(u8, x.string, "medium") or std.mem.eql(u8, x.string, "high") or std.mem.eql(u8, x.string, "xhigh") or std.mem.eql(u8, x.string, "max"));
-}
-fn v1134(x: std.json.Value) bool {
-    return v1128(x);
-}
-fn v1135(x: std.json.Value) bool {
-    return v1073(x);
-}
-fn v1136(x: std.json.Value) bool {
-    return v1066(x);
-}
-fn v1137(x: std.json.Value) bool {
-    if (x != .string) return false;
-    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
-    if (length > 16384) return false;
-    return true;
-}
-fn v1138(x: std.json.Value) bool {
-    return x == .bool;
-}
-fn v1139(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("kind")) |value| {
-        if (!v1140(value)) return false;
-    } else return false;
-    if (x.object.get("text")) |value| {
-        if (!v1141(value)) return false;
-    } else return false;
-    if (x.object.get("toolName")) |value| {
-        if (!v1142(value)) return false;
-    }
-    if (x.object.get("isError")) |value| {
-        if (!v1143(value)) return false;
-    }
-    if (x.object.get("clipped")) |value| {
-        if (!v1144(value)) return false;
-    }
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "kind") or std.mem.eql(u8, key, "text") or std.mem.eql(u8, key, "toolName") or std.mem.eql(u8, key, "isError") or std.mem.eql(u8, key, "clipped"))) return false;
-    }
-    return true;
-}
-fn v1140(x: std.json.Value) bool {
-    return x == .string and (std.mem.eql(u8, x.string, "text") or std.mem.eql(u8, x.string, "notice") or std.mem.eql(u8, x.string, "tool_request") or std.mem.eql(u8, x.string, "tool"));
-}
-fn v1141(x: std.json.Value) bool {
-    if (x != .string) return false;
-    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
-    if (length > 8192) return false;
-    return true;
-}
-fn v1142(x: std.json.Value) bool {
-    if (x != .string) return false;
-    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
-    if (length > 128) return false;
-    return true;
-}
-fn v1143(x: std.json.Value) bool {
-    return x == .bool;
-}
-fn v1144(x: std.json.Value) bool {
-    return x == .bool;
-}
-fn v1145(x: std.json.Value) bool {
-    if (x != .object) return false;
     if (x.object.get("id")) |value| {
-        if (!v1146(value)) return false;
+        if (!validLoginId(value)) return false;
     } else return false;
-    if (x.object.get("role")) |value| {
-        if (!v1147(value)) return false;
-    } else return false;
-    if (x.object.get("parts")) |value| {
-        if (!v1148(value)) return false;
-    } else return false;
-    if (x.object.get("thinkingTokens")) |value| {
-        if (!v1150(value)) return false;
-    }
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "id") or std.mem.eql(u8, key, "role") or std.mem.eql(u8, key, "parts") or std.mem.eql(u8, key, "thinkingTokens"))) return false;
-    }
-    return true;
-}
-fn v1146(x: std.json.Value) bool {
-    return integer(x, 1, 9007199254740991);
-}
-fn v1147(x: std.json.Value) bool {
-    return x == .string and (std.mem.eql(u8, x.string, "user") or std.mem.eql(u8, x.string, "assistant") or std.mem.eql(u8, x.string, "tool") or std.mem.eql(u8, x.string, "note"));
-}
-fn v1148(x: std.json.Value) bool {
-    if (x != .array or x.array.items.len < 0 or x.array.items.len > 256) return false;
-    for (x.array.items) |value| {
-        if (!v1149(value)) return false;
-    }
-    return true;
-}
-fn v1149(x: std.json.Value) bool {
-    return v1139(x);
-}
-fn v1150(x: std.json.Value) bool {
-    return integer(x, 1, 9007199254740991);
-}
-fn v1151(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("requestId")) |value| {
-        if (!v1152(value)) return false;
-    } else return false;
-    if (x.object.get("text")) |value| {
-        if (!v1153(value)) return false;
+    if (x.object.get("message")) |value| {
+        if (!validLoginText(value)) return false;
     } else return false;
     for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "requestId") or std.mem.eql(u8, key, "text"))) return false;
+        if (!(std.mem.eql(u8, key, "type") or std.mem.eql(u8, key, "id") or std.mem.eql(u8, key, "message"))) return false;
     }
     return true;
 }
-fn v1152(x: std.json.Value) bool {
-    return v505(x);
-}
-fn v1153(x: std.json.Value) bool {
+fn v_18946630(x: std.json.Value) bool {
     if (x != .string) return false;
     const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
-    if (length > 8192) return false;
+    if (length > 32768) return false;
     return true;
 }
-fn v1154(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("requestId")) |value| {
-        if (!v1155(value)) return false;
-    } else return false;
-    if (x.object.get("kind")) |value| {
-        if (!v1156(value)) return false;
-    } else return false;
-    if (x.object.get("saved")) |value| {
-        if (!v1157(value)) return false;
-    } else return false;
-    if (x.object.get("text")) |value| {
-        if (!v1158(value)) return false;
-    } else return false;
-    if (x.object.get("clipped")) |value| {
-        if (!v1159(value)) return false;
-    } else return false;
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "requestId") or std.mem.eql(u8, key, "kind") or std.mem.eql(u8, key, "saved") or std.mem.eql(u8, key, "text") or std.mem.eql(u8, key, "clipped"))) return false;
-    }
-    return true;
+fn v_1942e274(x: std.json.Value) bool {
+    return x == .string and std.mem.eql(u8, x.string, "manual_code");
 }
-fn v1155(x: std.json.Value) bool {
-    return v505(x);
+fn v_1a49942c(x: std.json.Value) bool {
+    return x == .string and (std.mem.eql(u8, x.string, "prepared") or std.mem.eql(u8, x.string, "committed") or std.mem.eql(u8, x.string, "free_old") or std.mem.eql(u8, x.string, "free_new"));
 }
-fn v1156(x: std.json.Value) bool {
-    return x == .string and (std.mem.eql(u8, x.string, "input") or std.mem.eql(u8, x.string, "task") or std.mem.eql(u8, x.string, "instructions"));
-}
-fn v1157(x: std.json.Value) bool {
-    return x == .bool;
-}
-fn v1158(x: std.json.Value) bool {
-    if (x != .string) return false;
-    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
-    if (length > 16384) return false;
-    return true;
-}
-fn v1159(x: std.json.Value) bool {
-    return x == .bool;
-}
-fn v1160(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("managedParentChatId")) |value| {
-        if (!v1161(value)) return false;
-    }
-    if (x.object.get("agentRune")) |value| {
-        if (!v1162(value)) return false;
-    }
-    if (x.object.get("agentName")) |value| {
-        if (!v1163(value)) return false;
-    }
-    if (x.object.get("chatId")) |value| {
-        if (!v1164(value)) return false;
-    } else return false;
-    if (x.object.get("kind")) |value| {
-        if (!v1165(value)) return false;
-    } else return false;
-    if (x.object.get("title")) |value| {
-        if (!v1166(value)) return false;
-    } else return false;
-    if (x.object.get("machineId")) |value| {
-        if (!v1167(value)) return false;
-    } else return false;
-    if (x.object.get("cwd")) |value| {
-        if (!v1168(value)) return false;
-    } else return false;
-    if (x.object.get("parentChatId")) |value| {
-        if (!v1169(value)) return false;
-    }
-    if (x.object.get("activity")) |value| {
-        if (!v1170(value)) return false;
-    }
-    if (x.object.get("rexState")) |value| {
-        if (!v1171(value)) return false;
-    }
-    if (x.object.get("connection")) |value| {
-        if (!v1172(value)) return false;
-    }
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "managedParentChatId") or std.mem.eql(u8, key, "agentRune") or std.mem.eql(u8, key, "agentName") or std.mem.eql(u8, key, "chatId") or std.mem.eql(u8, key, "kind") or std.mem.eql(u8, key, "title") or std.mem.eql(u8, key, "machineId") or std.mem.eql(u8, key, "cwd") or std.mem.eql(u8, key, "parentChatId") or std.mem.eql(u8, key, "activity") or std.mem.eql(u8, key, "rexState") or std.mem.eql(u8, key, "connection"))) return false;
-    }
-    return true;
-}
-fn v1161(x: std.json.Value) bool {
-    return v26(x);
-}
-fn v1162(x: std.json.Value) bool {
-    return v119(x);
-}
-fn v1163(x: std.json.Value) bool {
-    return v121(x);
-}
-fn v1164(x: std.json.Value) bool {
-    return v26(x);
-}
-fn v1165(x: std.json.Value) bool {
-    return v517(x);
-}
-fn v1166(x: std.json.Value) bool {
-    if (x != .string) return false;
-    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
-    if (length > 160) return false;
-    return true;
-}
-fn v1167(x: std.json.Value) bool {
-    if (x != .string) return false;
-    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
-    if (length > 80) return false;
-    return true;
-}
-fn v1168(x: std.json.Value) bool {
-    if (x != .string) return false;
-    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
-    if (length > 256) return false;
-    return true;
-}
-fn v1169(x: std.json.Value) bool {
-    return v26(x);
-}
-fn v1170(x: std.json.Value) bool {
-    return x == .string and (std.mem.eql(u8, x.string, "busy") or std.mem.eql(u8, x.string, "idle") or std.mem.eql(u8, x.string, "unknown"));
-}
-fn v1171(x: std.json.Value) bool {
-    if (x != .string) return false;
-    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
-    if (length > 32) return false;
-    return true;
-}
-fn v1172(x: std.json.Value) bool {
-    return x == .string and (std.mem.eql(u8, x.string, "local") or std.mem.eql(u8, x.string, "connected") or std.mem.eql(u8, x.string, "offline") or std.mem.eql(u8, x.string, "unknown") or std.mem.eql(u8, x.string, "unregistered"));
-}
-fn v1173(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("items")) |value| {
-        if (!v1174(value)) return false;
-    } else return false;
-    if (x.object.get("after")) |value| {
-        if (!v1176(value)) return false;
-    }
-    if (x.object.get("next")) |value| {
-        if (!v1177(value)) return false;
-    }
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "items") or std.mem.eql(u8, key, "after") or std.mem.eql(u8, key, "next"))) return false;
-    }
-    return true;
-}
-fn v1174(x: std.json.Value) bool {
-    if (x != .array or x.array.items.len < 0 or x.array.items.len > 25) return false;
-    for (x.array.items) |value| {
-        if (!v1175(value)) return false;
-    }
-    return true;
-}
-fn v1175(x: std.json.Value) bool {
-    return v1160(x);
-}
-fn v1176(x: std.json.Value) bool {
-    return v26(x);
-}
-fn v1177(x: std.json.Value) bool {
-    return v26(x);
-}
-fn v1178(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("status")) |value| {
-        if (!v1179(value)) return false;
-    } else return false;
-    if (x.object.get("inspection")) |value| {
-        if (!v1180(value)) return false;
-    }
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "status") or std.mem.eql(u8, key, "inspection"))) return false;
-    }
-    return true;
-}
-fn v1179(x: std.json.Value) bool {
-    return v178(x);
-}
-fn v1180(x: std.json.Value) bool {
-    return v210(x);
-}
-fn v1181(x: std.json.Value) bool {
-    return x == .string and (std.mem.eql(u8, x.string, "hub") or std.mem.eql(u8, x.string, "task"));
-}
-fn v1182(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("newerAfter")) |value| {
-        if (!v1183(value)) return false;
-    }
-    if (x.object.get("newerFound")) |value| {
-        if (!v1184(value)) return false;
-    }
-    if (x.object.get("newerNext")) |value| {
-        if (!v1185(value)) return false;
-    }
-    if (x.object.get("messageContent")) |value| {
-        if (!v1186(value)) return false;
-    }
-    if (x.object.get("managedParentChatId")) |value| {
-        if (!v1187(value)) return false;
-    }
-    if (x.object.get("inspectParentChatId")) |value| {
-        if (!v1188(value)) return false;
-    }
-    if (x.object.get("activeTools")) |value| {
-        if (!v1189(value)) return false;
-    }
-    if (x.object.get("toolInventory")) |value| {
-        if (!v1191(value)) return false;
-    }
-    if (x.object.get("toolInventoryStatus")) |value| {
-        if (!v1192(value)) return false;
-    } else return false;
-    if (x.object.get("agentRune")) |value| {
-        if (!v1193(value)) return false;
-    }
-    if (x.object.get("kind")) |value| {
-        if (!v1194(value)) return false;
-    }
-    if (x.object.get("cwd")) |value| {
-        if (!v1195(value)) return false;
-    }
-    if (x.object.get("gitBranch")) |value| {
-        if (!v1196(value)) return false;
-    }
-    if (x.object.get("agentName")) |value| {
-        if (!v1197(value)) return false;
-    }
-    if (x.object.get("clientMode")) |value| {
-        if (!v1198(value)) return false;
-    } else return false;
-    if (x.object.get("hubChatId")) |value| {
-        if (!v1199(value)) return false;
-    } else return false;
-    if (x.object.get("settingsPending")) |value| {
-        if (!v1200(value)) return false;
-    }
-    if (x.object.get("hosts")) |value| {
-        if (!v1201(value)) return false;
-    }
-    if (x.object.get("brief")) |value| {
-        if (!v1202(value)) return false;
-    }
-    if (x.object.get("tasks")) |value| {
-        if (!v1203(value)) return false;
-    }
-    if (x.object.get("rex")) |value| {
-        if (!v1204(value)) return false;
-    }
-    if (x.object.get("modelSettings")) |value| {
-        if (!v1205(value)) return false;
-    }
-    if (x.object.get("hubId")) |value| {
-        if (!v1223(value)) return false;
-    } else return false;
-    if (x.object.get("chatId")) |value| {
-        if (!v1224(value)) return false;
-    } else return false;
-    if (x.object.get("title")) |value| {
-        if (!v1225(value)) return false;
-    } else return false;
-    if (x.object.get("model")) |value| {
-        if (!v1226(value)) return false;
-    } else return false;
-    if (x.object.get("tools")) |value| {
-        if (!v1227(value)) return false;
-    } else return false;
-    if (x.object.get("agentStatus")) |value| {
-        if (!v1228(value)) return false;
-    }
-    if (x.object.get("subagents")) |value| {
-        if (!v1229(value)) return false;
-    }
-    if (x.object.get("children")) |value| {
-        if (!v1230(value)) return false;
-    }
-    if (x.object.get("activityKnown")) |value| {
-        if (!v1231(value)) return false;
-    } else return false;
-    if (x.object.get("busy")) |value| {
-        if (!v1232(value)) return false;
-    } else return false;
-    if (x.object.get("queued")) |value| {
-        if (!v1233(value)) return false;
-    } else return false;
-    if (x.object.get("entries")) |value| {
-        if (!v1234(value)) return false;
-    } else return false;
-    if (x.object.get("admittedInputs")) |value| {
-        if (!v1236(value)) return false;
-    }
-    if (x.object.get("hasOlder")) |value| {
-        if (!v1238(value)) return false;
-    } else return false;
-    if (x.object.get("historical")) |value| {
-        if (!v1239(value)) return false;
-    } else return false;
-    if (x.object.get("preview")) |value| {
-        if (!v1240(value)) return false;
-    } else return false;
-    if (x.object.get("notice")) |value| {
-        if (!v1241(value)) return false;
-    } else return false;
-    if (x.object.get("draft")) |value| {
-        if (!v1242(value)) return false;
-    } else return false;
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "newerAfter") or std.mem.eql(u8, key, "newerFound") or std.mem.eql(u8, key, "newerNext") or std.mem.eql(u8, key, "messageContent") or std.mem.eql(u8, key, "managedParentChatId") or std.mem.eql(u8, key, "inspectParentChatId") or std.mem.eql(u8, key, "activeTools") or std.mem.eql(u8, key, "toolInventory") or std.mem.eql(u8, key, "toolInventoryStatus") or std.mem.eql(u8, key, "agentRune") or std.mem.eql(u8, key, "kind") or std.mem.eql(u8, key, "cwd") or std.mem.eql(u8, key, "gitBranch") or std.mem.eql(u8, key, "agentName") or std.mem.eql(u8, key, "clientMode") or std.mem.eql(u8, key, "hubChatId") or std.mem.eql(u8, key, "settingsPending") or std.mem.eql(u8, key, "hosts") or std.mem.eql(u8, key, "brief") or std.mem.eql(u8, key, "tasks") or std.mem.eql(u8, key, "rex") or std.mem.eql(u8, key, "modelSettings") or std.mem.eql(u8, key, "hubId") or std.mem.eql(u8, key, "chatId") or std.mem.eql(u8, key, "title") or std.mem.eql(u8, key, "model") or std.mem.eql(u8, key, "tools") or std.mem.eql(u8, key, "agentStatus") or std.mem.eql(u8, key, "subagents") or std.mem.eql(u8, key, "children") or std.mem.eql(u8, key, "activityKnown") or std.mem.eql(u8, key, "busy") or std.mem.eql(u8, key, "queued") or std.mem.eql(u8, key, "entries") or std.mem.eql(u8, key, "admittedInputs") or std.mem.eql(u8, key, "hasOlder") or std.mem.eql(u8, key, "historical") or std.mem.eql(u8, key, "preview") or std.mem.eql(u8, key, "notice") or std.mem.eql(u8, key, "draft"))) return false;
-    }
-    return true;
-}
-fn v1183(x: std.json.Value) bool {
-    return v26(x);
-}
-fn v1184(x: std.json.Value) bool {
-    return x == .bool;
-}
-fn v1185(x: std.json.Value) bool {
-    return v26(x);
-}
-fn v1186(x: std.json.Value) bool {
-    return v861(x);
-}
-fn v1187(x: std.json.Value) bool {
-    return v26(x);
-}
-fn v1188(x: std.json.Value) bool {
-    return v26(x);
-}
-fn v1189(x: std.json.Value) bool {
-    if (x != .array or x.array.items.len < 0 or x.array.items.len > 32) return false;
-    for (x.array.items) |value| {
-        if (!v1190(value)) return false;
-    }
-    return true;
-}
-fn v1190(x: std.json.Value) bool {
-    if (x != .string) return false;
-    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
-    if (length > 80) return false;
-    return true;
-}
-fn v1191(x: std.json.Value) bool {
-    return v554(x);
-}
-fn v1192(x: std.json.Value) bool {
-    return v565(x);
-}
-fn v1193(x: std.json.Value) bool {
-    return v119(x);
-}
-fn v1194(x: std.json.Value) bool {
-    return v517(x);
-}
-fn v1195(x: std.json.Value) bool {
-    if (x != .string) return false;
-    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
-    if (length > 4096) return false;
-    return true;
-}
-fn v1196(x: std.json.Value) bool {
-    if (x != .string) return false;
-    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
-    if (length > 160) return false;
-    return true;
-}
-fn v1197(x: std.json.Value) bool {
-    return v121(x);
-}
-fn v1198(x: std.json.Value) bool {
-    return v1181(x);
-}
-fn v1199(x: std.json.Value) bool {
-    return v26(x);
-}
-fn v1200(x: std.json.Value) bool {
-    return x == .bool;
-}
-fn v1201(x: std.json.Value) bool {
-    return v1084(x);
-}
-fn v1202(x: std.json.Value) bool {
-    return v147(x);
-}
-fn v1203(x: std.json.Value) bool {
-    return v1173(x);
-}
-fn v1204(x: std.json.Value) bool {
-    return v1178(x);
-}
-fn v1205(x: std.json.Value) bool {
-    return v1206(x);
-}
-fn v1206(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("hubId")) |value| {
-        if (!v1207(value)) return false;
-    } else return false;
-    if (x.object.get("chatId")) |value| {
-        if (!v1208(value)) return false;
-    } else return false;
-    if (x.object.get("selection")) |value| {
-        if (!v1209(value)) return false;
-    } else return false;
-    if (x.object.get("defaultModel")) |value| {
-        if (!v1210(value)) return false;
-    } else return false;
-    if (x.object.get("models")) |value| {
-        if (!v1214(value)) return false;
-    } else return false;
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "hubId") or std.mem.eql(u8, key, "chatId") or std.mem.eql(u8, key, "selection") or std.mem.eql(u8, key, "defaultModel") or std.mem.eql(u8, key, "models"))) return false;
-    }
-    return true;
-}
-fn v1207(x: std.json.Value) bool {
-    return v3(x);
-}
-fn v1208(x: std.json.Value) bool {
-    return v26(x);
-}
-fn v1209(x: std.json.Value) bool {
-    return v1128(x);
-}
-fn v1210(x: std.json.Value) bool {
-    return v1211(x);
-}
-fn v1211(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("provider")) |value| {
-        if (!v1212(value)) return false;
-    } else return false;
-    if (x.object.get("modelId")) |value| {
-        if (!v1213(value)) return false;
-    } else return false;
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "provider") or std.mem.eql(u8, key, "modelId"))) return false;
-    }
-    return true;
-}
-fn v1212(x: std.json.Value) bool {
-    return v1130(x);
-}
-fn v1213(x: std.json.Value) bool {
-    return v1130(x);
-}
-fn v1214(x: std.json.Value) bool {
-    if (x != .array or x.array.items.len < 0 or x.array.items.len > 256) return false;
-    for (x.array.items) |value| {
-        if (!v1215(value)) return false;
-    }
-    return true;
-}
-fn v1215(x: std.json.Value) bool {
-    return v1216(x);
-}
-fn v1216(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("provider")) |value| {
-        if (!v1217(value)) return false;
-    } else return false;
-    if (x.object.get("modelId")) |value| {
-        if (!v1218(value)) return false;
-    } else return false;
-    if (x.object.get("name")) |value| {
-        if (!v1219(value)) return false;
-    } else return false;
-    if (x.object.get("thinkingLevels")) |value| {
-        if (!v1220(value)) return false;
-    } else return false;
-    if (x.object.get("defaultThinkingLevel")) |value| {
-        if (!v1222(value)) return false;
-    } else return false;
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "provider") or std.mem.eql(u8, key, "modelId") or std.mem.eql(u8, key, "name") or std.mem.eql(u8, key, "thinkingLevels") or std.mem.eql(u8, key, "defaultThinkingLevel"))) return false;
-    }
-    return true;
-}
-fn v1217(x: std.json.Value) bool {
-    return v1130(x);
-}
-fn v1218(x: std.json.Value) bool {
-    return v1130(x);
-}
-fn v1219(x: std.json.Value) bool {
-    if (x != .string) return false;
-    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
-    if (length > 160) return false;
-    return true;
-}
-fn v1220(x: std.json.Value) bool {
-    if (x != .array or x.array.items.len < 1 or x.array.items.len > 7) return false;
-    for (x.array.items) |value| {
-        if (!v1221(value)) return false;
-    }
-    return true;
-}
-fn v1221(x: std.json.Value) bool {
-    return v1133(x);
-}
-fn v1222(x: std.json.Value) bool {
-    return v1133(x);
-}
-fn v1223(x: std.json.Value) bool {
-    return v3(x);
-}
-fn v1224(x: std.json.Value) bool {
-    return v26(x);
-}
-fn v1225(x: std.json.Value) bool {
-    if (x != .string) return false;
-    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
-    if (length > 160) return false;
-    return true;
-}
-fn v1226(x: std.json.Value) bool {
-    if (x != .string) return false;
-    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
-    if (length > 160) return false;
-    return true;
-}
-fn v1227(x: std.json.Value) bool {
-    if (x != .string) return false;
-    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
-    if (length > 80) return false;
-    return true;
-}
-fn v1228(x: std.json.Value) bool {
-    return v754(x);
-}
-fn v1229(x: std.json.Value) bool {
-    return v764(x);
-}
-fn v1230(x: std.json.Value) bool {
-    return v775(x);
-}
-fn v1231(x: std.json.Value) bool {
-    return x == .bool;
-}
-fn v1232(x: std.json.Value) bool {
-    return x == .bool;
-}
-fn v1233(x: std.json.Value) bool {
-    return integer(x, 0, 9007199254740991);
-}
-fn v1234(x: std.json.Value) bool {
-    if (x != .array or x.array.items.len < 0 or x.array.items.len > 80) return false;
-    for (x.array.items) |value| {
-        if (!v1235(value)) return false;
-    }
-    return true;
-}
-fn v1235(x: std.json.Value) bool {
-    return v1145(x);
-}
-fn v1236(x: std.json.Value) bool {
-    if (x != .array or x.array.items.len < 0 or x.array.items.len > 16) return false;
-    for (x.array.items) |value| {
-        if (!v1237(value)) return false;
-    }
-    return true;
-}
-fn v1237(x: std.json.Value) bool {
-    return v1151(x);
-}
-fn v1238(x: std.json.Value) bool {
-    return x == .bool;
-}
-fn v1239(x: std.json.Value) bool {
-    return x == .bool;
-}
-fn v1240(x: std.json.Value) bool {
-    if (x != .string) return false;
-    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
-    if (length > 4096) return false;
-    return true;
-}
-fn v1241(x: std.json.Value) bool {
-    if (x != .string) return false;
-    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
-    if (length > 1024) return false;
-    return true;
-}
-fn v1242(x: std.json.Value) bool {
-    return v1243(x) or v1244(x);
-}
-fn v1243(x: std.json.Value) bool {
-    return v1154(x);
-}
-fn v1244(x: std.json.Value) bool {
-    return x == .null;
-}
-fn v1245(x: std.json.Value) bool {
-    return v1246(x) or v1251(x);
-}
-fn v1246(x: std.json.Value) bool {
+fn v_1f8ea4c8(x: std.json.Value) bool {
     if (x != .object) return false;
     if (x.object.get("version")) |value| {
-        if (!v1247(value)) return false;
+        if (!v_bad1f32a(value)) return false;
     } else return false;
     if (x.object.get("id")) |value| {
-        if (!v1248(value)) return false;
+        if (!validTransportId(value)) return false;
     } else return false;
     if (x.object.get("ok")) |value| {
-        if (!v1249(value)) return false;
-    } else return false;
-    if (x.object.get("snapshot")) |value| {
-        if (!v1250(value)) return false;
-    } else return false;
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "version") or std.mem.eql(u8, key, "id") or std.mem.eql(u8, key, "ok") or std.mem.eql(u8, key, "snapshot"))) return false;
-    }
-    return true;
-}
-fn v1247(x: std.json.Value) bool {
-    return integer(x, 1, 1);
-}
-fn v1248(x: std.json.Value) bool {
-    return v3(x);
-}
-fn v1249(x: std.json.Value) bool {
-    return x == .bool and x.bool == true;
-}
-fn v1250(x: std.json.Value) bool {
-    return v1182(x);
-}
-fn v1251(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("version")) |value| {
-        if (!v1252(value)) return false;
-    } else return false;
-    if (x.object.get("id")) |value| {
-        if (!v1253(value)) return false;
-    } else return false;
-    if (x.object.get("ok")) |value| {
-        if (!v1254(value)) return false;
+        if (!v_271d3345(value)) return false;
     } else return false;
     if (x.object.get("notSent")) |value| {
-        if (!v1255(value)) return false;
+        if (!v_f61614a5(value)) return false;
     }
     if (x.object.get("error")) |value| {
-        if (!v1256(value)) return false;
+        if (!v_2e4c238e(value)) return false;
     } else return false;
     for (x.object.keys()) |key| {
         if (!(std.mem.eql(u8, key, "version") or std.mem.eql(u8, key, "id") or std.mem.eql(u8, key, "ok") or std.mem.eql(u8, key, "notSent") or std.mem.eql(u8, key, "error"))) return false;
     }
     return true;
 }
-fn v1252(x: std.json.Value) bool {
-    return integer(x, 1, 1);
+fn v_20839019(x: std.json.Value) bool {
+    if (x != .string) return false;
+    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
+    if (length > 256) return false;
+    return true;
 }
-fn v1253(x: std.json.Value) bool {
-    return v3(x);
+fn v_20922b66(x: std.json.Value) bool {
+    if (x != .string) return false;
+    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
+    _ = length;
+    return pattern(x.string, &.{ .{ .chars = "abcdefghijklmnopqrstuvwxyz", .min = 1, .max = 1 }, .{ .chars = "abcdefghijklmnopqrstuvwxyz0123456789_", .min = 0, .max = 79 } });
 }
-fn v1254(x: std.json.Value) bool {
+fn v_2196c96b(x: std.json.Value) bool {
+    return x == .string and std.mem.eql(u8, x.string, "rejected");
+}
+fn v_22c4fa55(x: std.json.Value) bool {
+    return x == .string and (std.mem.eql(u8, x.string, "prepare") or std.mem.eql(u8, x.string, "commit") or std.mem.eql(u8, x.string, "finish") or std.mem.eql(u8, x.string, "cancel"));
+}
+fn v_23908d78(x: std.json.Value) bool {
+    if (x != .object) return false;
+    if (x.object.get("type")) |value| {
+        if (!v_36838ad2(value)) return false;
+    } else return false;
+    if (x.object.get("userCode")) |value| {
+        if (!validCommandString(value)) return false;
+    } else return false;
+    if (x.object.get("verificationUri")) |value| {
+        if (!validCommandString(value)) return false;
+    } else return false;
+    if (x.object.get("intervalSeconds")) |value| {
+        if (!v_0d9863cf(value)) return false;
+    }
+    if (x.object.get("expiresInSeconds")) |value| {
+        if (!v_0d9863cf(value)) return false;
+    }
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "type") or std.mem.eql(u8, key, "userCode") or std.mem.eql(u8, key, "verificationUri") or std.mem.eql(u8, key, "intervalSeconds") or std.mem.eql(u8, key, "expiresInSeconds"))) return false;
+    }
+    return true;
+}
+fn v_243c12a9(x: std.json.Value) bool {
+    return integer(x, -2147483648, 2147483647);
+}
+fn v_271d3345(x: std.json.Value) bool {
     return x == .bool and x.bool == false;
 }
-fn v1255(x: std.json.Value) bool {
-    return x == .bool and x.bool == true;
+fn v_279924df(x: std.json.Value) bool {
+    _ = x;
+    return true;
 }
-fn v1256(x: std.json.Value) bool {
+fn v_29030d69(x: std.json.Value) bool {
+    return x == .string and (std.mem.eql(u8, x.string, "idle") or std.mem.eql(u8, x.string, "working") or std.mem.eql(u8, x.string, "done") or std.mem.eql(u8, x.string, "error"));
+}
+fn v_2967569a(x: std.json.Value) bool {
+    if (x != .object) return false;
+    if (x.object.get("version")) |value| {
+        if (!v_bad1f32a(value)) return false;
+    } else return false;
+    if (x.object.get("id")) |value| {
+        if (!validRexUuid(value)) return false;
+    } else return false;
+    if (x.object.get("command")) |value| {
+        if (!v_62576cff(value)) return false;
+    } else return false;
+    if (x.object.get("args")) |value| {
+        if (!v_f710ba34(value)) return false;
+    } else return false;
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "version") or std.mem.eql(u8, key, "id") or std.mem.eql(u8, key, "command") or std.mem.eql(u8, key, "args"))) return false;
+    }
+    return true;
+}
+fn v_2a1f313e(x: std.json.Value) bool {
+    return x == .string and (std.mem.eql(u8, x.string, "poll") or std.mem.eql(u8, x.string, "create") or std.mem.eql(u8, x.string, "retry") or std.mem.eql(u8, x.string, "discard"));
+}
+fn v_2be5d1a6(x: std.json.Value) bool {
+    if (x != .string) return false;
+    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
+    if (length > 1024) return false;
+    return true;
+}
+fn v_2bee117b(x: std.json.Value) bool {
+    if (x != .string) return false;
+    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
+    _ = length;
+    return true;
+}
+fn v_2d73ad99(x: std.json.Value) bool {
+    if (x != .object) return false;
+    if (x.object.get("requestId")) |value| {
+        if (!validRexUuid(value)) return false;
+    } else return false;
+    if (x.object.get("chatId")) |value| {
+        if (!validPiId(value)) return false;
+    } else return false;
+    if (x.object.get("confirmedOnly")) |value| {
+        if (!v_70d665be(value)) return false;
+    }
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "requestId") or std.mem.eql(u8, key, "chatId") or std.mem.eql(u8, key, "confirmedOnly"))) return false;
+    }
+    return true;
+}
+fn v_2e4c238e(x: std.json.Value) bool {
     if (x != .string) return false;
     const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
     if (length < 1 or length > 1024) return false;
     return true;
 }
-fn v1257(x: std.json.Value) bool {
+fn v_2e5657ce(x: std.json.Value) bool {
+    if (x != .string) return false;
+    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
+    if (length < 1 or length > 32) return false;
+    return true;
+}
+fn v_2ebc66ce(x: std.json.Value) bool {
+    return x == .string and std.mem.eql(u8, x.string, "launch_task");
+}
+fn v_2f785da6(x: std.json.Value) bool {
+    return x == .string and std.mem.eql(u8, x.string, "applied");
+}
+fn v_315768ed(x: std.json.Value) bool {
+    return x == .string and std.mem.eql(u8, x.string, "idle");
+}
+fn v_3210029f(x: std.json.Value) bool {
+    if (x != .array or x.array.items.len < 0 or x.array.items.len > 4096) return false;
+    for (x.array.items) |value| {
+        if (!validHistoryContentPart(value)) return false;
+    }
+    return true;
+}
+fn v_33555068(x: std.json.Value) bool {
+    return x == .string and (std.mem.eql(u8, x.string, "requested") or std.mem.eql(u8, x.string, "prepared") or std.mem.eql(u8, x.string, "committed") or std.mem.eql(u8, x.string, "deferred"));
+}
+fn v_35784d96(x: std.json.Value) bool {
+    return x == .string and std.mem.eql(u8, x.string, "progress");
+}
+fn v_36838ad2(x: std.json.Value) bool {
+    return x == .string and std.mem.eql(u8, x.string, "device_code");
+}
+fn v_37b35047(x: std.json.Value) bool {
+    return validRexInspectionObservation(x) or v_dc21077a(x);
+}
+fn v_39b88390(x: std.json.Value) bool {
+    if (x != .array or x.array.items.len < 0 or x.array.items.len > 25) return false;
+    for (x.array.items) |value| {
+        if (!validTuiChat(value)) return false;
+    }
+    return true;
+}
+fn v_3a36a6e0(x: std.json.Value) bool {
+    if (x != .array or x.array.items.len < 0 or x.array.items.len > 64) return false;
+    for (x.array.items) |value| {
+        if (!validLoadedSkill(value)) return false;
+    }
+    return true;
+}
+fn v_3b367fff(x: std.json.Value) bool {
+    return x == .string and (std.mem.eql(u8, x.string, "text") or std.mem.eql(u8, x.string, "notice") or std.mem.eql(u8, x.string, "tool_request") or std.mem.eql(u8, x.string, "tool"));
+}
+fn v_3ccfaf80(x: std.json.Value) bool {
+    return x == .string and (std.mem.eql(u8, x.string, "paused") or std.mem.eql(u8, x.string, "running") or std.mem.eql(u8, x.string, "closing"));
+}
+fn v_3e2a223c(x: std.json.Value) bool {
+    if (x != .string) return false;
+    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
+    if (length < 1 or length > 200000) return false;
+    return true;
+}
+fn v_42823f6a(x: std.json.Value) bool {
+    if (x != .array or x.array.items.len < 0 or x.array.items.len > 4) return false;
+    for (x.array.items) |value| {
+        if (!validProgressTool(value)) return false;
+    }
+    return true;
+}
+fn v_447c09db(x: std.json.Value) bool {
+    if (x != .string) return false;
+    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
+    if (length < 1 or length > 256) return false;
+    return true;
+}
+fn v_455ef9d0(x: std.json.Value) bool {
+    return x == .string and (std.mem.eql(u8, x.string, "mock") or std.mem.eql(u8, x.string, "api_key") or std.mem.eql(u8, x.string, "chatgpt_oauth"));
+}
+fn v_45de8c5a(x: std.json.Value) bool {
+    if (x != .array or x.array.items.len < 0 or x.array.items.len > 16) return false;
+    for (x.array.items) |value| {
+        if (!validInventoryMcpTool(value)) return false;
+    }
+    return true;
+}
+fn v_48c12768(x: std.json.Value) bool {
+    return x == .string and std.mem.eql(u8, x.string, "register");
+}
+fn v_494b4f6a(x: std.json.Value) bool {
+    if (x != .string) return false;
+    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
+    if (length < 1 or length > 200) return false;
+    return true;
+}
+fn v_4a536986(x: std.json.Value) bool {
+    if (x != .object) return false;
+    if (x.object.get("status")) |value| {
+        if (!v_5754c326(value)) return false;
+    } else return false;
+    if (x.object.get("id")) |value| {
+        if (!validLoginId(value)) return false;
+    } else return false;
+    if (x.object.get("events")) |value| {
+        if (!validLoginEvents(value)) return false;
+    } else return false;
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "status") or std.mem.eql(u8, key, "id") or std.mem.eql(u8, key, "events"))) return false;
+    }
+    return true;
+}
+fn v_4c0a62c4(x: std.json.Value) bool {
+    if (x != .string) return false;
+    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
+    if (length > 32) return false;
+    return true;
+}
+fn v_4d90f25e(x: std.json.Value) bool {
+    if (x != .array or x.array.items.len < 0 or x.array.items.len > 4096) return false;
+    for (x.array.items) |value| {
+        if (!v_5122a984(value)) return false;
+    }
+    return true;
+}
+fn v_506d19eb(x: std.json.Value) bool {
+    return integer(x, 1, 100);
+}
+fn v_50e8116f(x: std.json.Value) bool {
     if (x != .object) return false;
     if (x.object.get("chatId")) |value| {
-        if (!v1258(value)) return false;
+        if (!validPiId(value)) return false;
+    } else return false;
+    if (x.object.get("allocationId")) |value| {
+        if (!validRexUuid(value)) return false;
+    } else return false;
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "chatId") or std.mem.eql(u8, key, "allocationId"))) return false;
+    }
+    return true;
+}
+fn v_5122a984(x: std.json.Value) bool {
+    if (x != .object) return false;
+
+    return true;
+}
+fn v_519c66ab(x: std.json.Value) bool {
+    return integer(x, 2, 2);
+}
+fn v_51f2fcfc(x: std.json.Value) bool {
+    if (x != .array or x.array.items.len < 0 or x.array.items.len > 100) return false;
+    for (x.array.items) |value| {
+        if (!validHistoryEntry(value)) return false;
+    }
+    return true;
+}
+fn v_535064f7(x: std.json.Value) bool {
+    if (x != .string) return false;
+    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
+    if (length > 8192) return false;
+    return true;
+}
+fn v_54ed3876(x: std.json.Value) bool {
+    return x == .string and std.mem.eql(u8, x.string, "registered");
+}
+fn v_5660b40d(x: std.json.Value) bool {
+    if (x != .array or x.array.items.len < 0 or x.array.items.len > 32) return false;
+    for (x.array.items) |value| {
+        if (!v_5a27a78b(value)) return false;
+    }
+    return true;
+}
+fn v_5754c326(x: std.json.Value) bool {
+    return x == .string and std.mem.eql(u8, x.string, "done");
+}
+fn v_57952962(x: std.json.Value) bool {
+    return integer(x, 0, 4294967295);
+}
+fn v_5983e1db(x: std.json.Value) bool {
+    if (x != .object) return false;
+    if (x.object.get("type")) |value| {
+        if (!v_705449e5(value)) return false;
+    } else return false;
+    if (x.object.get("message")) |value| {
+        if (!validLoginText(value)) return false;
+    } else return false;
+    if (x.object.get("links")) |value| {
+        if (!validLoginLinks(value)) return false;
+    }
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "type") or std.mem.eql(u8, key, "message") or std.mem.eql(u8, key, "links"))) return false;
+    }
+    return true;
+}
+fn v_5a27a78b(x: std.json.Value) bool {
+    if (x != .string) return false;
+    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
+    if (length > 4096) return false;
+    return true;
+}
+fn v_5bab2cbb(x: std.json.Value) bool {
+    if (x != .array or x.array.items.len < 0 or x.array.items.len > 32) return false;
+    for (x.array.items) |value| {
+        if (!v_f4c81b53(value)) return false;
+    }
+    return true;
+}
+fn v_5f6d8a7d(x: std.json.Value) bool {
+    return x == .string and (std.mem.eql(u8, x.string, "AGENTS.md") or std.mem.eql(u8, x.string, "~/.codex/AGENTS.md"));
+}
+fn v_6132fac8(x: std.json.Value) bool {
+    if (x != .array or x.array.items.len < 0 or x.array.items.len > 32) return false;
+    for (x.array.items) |value| {
+        if (!validActivityTool(value)) return false;
+    }
+    return true;
+}
+fn v_62576cff(x: std.json.Value) bool {
+    return x == .string and std.mem.eql(u8, x.string, "launch_inspect");
+}
+fn v_66276555(x: std.json.Value) bool {
+    return x == .string and std.mem.eql(u8, x.string, "worker_upgrade");
+}
+fn v_686639ab(x: std.json.Value) bool {
+    return x == .string and std.mem.eql(u8, x.string, "aborted");
+}
+fn v_69c6da13(x: std.json.Value) bool {
+    return x == .string and (std.mem.eql(u8, x.string, "local") or std.mem.eql(u8, x.string, "hub"));
+}
+fn v_6a16fab0(x: std.json.Value) bool {
+    if (x != .string) return false;
+    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
+    if (length > 128) return false;
+    return true;
+}
+fn v_6bcc0a7d(x: std.json.Value) bool {
+    if (x != .array or x.array.items.len < 0 or x.array.items.len > 16) return false;
+    for (x.array.items) |value| {
+        if (!validInventoryMcpProfile(value)) return false;
+    }
+    return true;
+}
+fn v_6bf42e9a(x: std.json.Value) bool {
+    return validChatId(x) or v_dc21077a(x);
+}
+fn v_6cd8ac74(x: std.json.Value) bool {
+    if (x != .object) return false;
+    if (x.object.get("type")) |value| {
+        if (!v_6f0cb6f4(value)) return false;
+    } else return false;
+    if (x.object.get("id")) |value| {
+        if (!validLoginId(value)) return false;
+    } else return false;
+    if (x.object.get("message")) |value| {
+        if (!validLoginText(value)) return false;
+    } else return false;
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "type") or std.mem.eql(u8, key, "id") or std.mem.eql(u8, key, "message"))) return false;
+    }
+    return true;
+}
+fn v_6f0cb6f4(x: std.json.Value) bool {
+    return x == .string and std.mem.eql(u8, x.string, "text");
+}
+fn v_6f47fd7c(x: std.json.Value) bool {
+    return validPiId(x) or v_dc21077a(x);
+}
+fn v_705449e5(x: std.json.Value) bool {
+    return x == .string and std.mem.eql(u8, x.string, "info");
+}
+fn v_70d665be(x: std.json.Value) bool {
+    return x == .bool;
+}
+fn v_72672bb0(x: std.json.Value) bool {
+    if (x != .string) return false;
+    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
+    if (length < 1 or length > 64) return false;
+    return true;
+}
+fn v_73f5accd(x: std.json.Value) bool {
+    if (x != .array or x.array.items.len < 1 or x.array.items.len > 7) return false;
+    for (x.array.items) |value| {
+        if (!validThinkingLevel(value)) return false;
+    }
+    return true;
+}
+fn v_74c09114(x: std.json.Value) bool {
+    return integer(x, 0, 32768);
+}
+fn v_754127e2(x: std.json.Value) bool {
+    if (x != .string) return false;
+    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
+    if (length < 1 or length > 80) return false;
+    return true;
+}
+fn v_75849ccd(x: std.json.Value) bool {
+    return integer(x, 1, 65535);
+}
+fn v_768d64b9(x: std.json.Value) bool {
+    return integer(x, 3, 2147483647);
+}
+fn v_79d7403c(x: std.json.Value) bool {
+    return x == .string and std.mem.eql(u8, x.string, "auth_url");
+}
+fn v_7a666683(x: std.json.Value) bool {
+    return x == .string and std.mem.eql(u8, x.string, "here");
+}
+fn v_7bd5a0d3(x: std.json.Value) bool {
+    if (x != .string) return false;
+    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
+    if (length < 1 or length > 64) return false;
+    return pattern(x.string, &.{ .{ .chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZ", .min = 2, .max = 2 }, .{ .chars = "0", .min = 1, .max = 1 }, .{ .chars = "123456789", .min = 1, .max = 1 }, .{ .chars = "0123456789", .min = 1, .max = 1 } });
+}
+fn v_7bf3ccd2(x: std.json.Value) bool {
+    if (x != .string) return false;
+    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
+    if (length < 1 or length > 100) return false;
+    return true;
+}
+fn v_7e90f923(x: std.json.Value) bool {
+    if (x != .array or x.array.items.len < 0 or x.array.items.len > 8) return false;
+    for (x.array.items) |value| {
+        if (!validWorkerHandoffState(value)) return false;
+    }
+    return true;
+}
+fn v_7f991efd(x: std.json.Value) bool {
+    return integer(x, 1, 9007199254740991);
+}
+fn v_8064d0ee(x: std.json.Value) bool {
+    return x == .string and (std.mem.eql(u8, x.string, "probe") or std.mem.eql(u8, x.string, "prepare") or std.mem.eql(u8, x.string, "commit") or std.mem.eql(u8, x.string, "finish"));
+}
+fn v_80fe00cf(x: std.json.Value) bool {
+    if (x != .array or x.array.items.len < 0 or x.array.items.len > 16) return false;
+    for (x.array.items) |value| {
+        if (!validSubagentItem(value)) return false;
+    }
+    return true;
+}
+fn v_82707518(x: std.json.Value) bool {
+    if (x != .object) return false;
+    if (x.object.get("url")) |value| {
+        if (!validCommandString(value)) return false;
+    } else return false;
+    if (x.object.get("label")) |value| {
+        if (!validLoginText(value)) return false;
+    }
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "url") or std.mem.eql(u8, key, "label"))) return false;
+    }
+    return true;
+}
+fn v_8688147e(x: std.json.Value) bool {
+    return x == .string and std.mem.eql(u8, x.string, "mcp");
+}
+fn v_88636461(x: std.json.Value) bool {
+    return integer(x, 0, 9007199254740990);
+}
+fn v_8a6c255b(x: std.json.Value) bool {
+    if (x != .array or x.array.items.len < 0 or x.array.items.len > 25) return false;
+    for (x.array.items) |value| {
+        if (!validLauncherTask(value)) return false;
+    }
+    return true;
+}
+fn v_8b1ee1c4(x: std.json.Value) bool {
+    return x == .string and std.mem.eql(u8, x.string, "failed");
+}
+fn v_8b220777(x: std.json.Value) bool {
+    if (x != .string) return false;
+    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
+    if (length < 1 or length > 64) return false;
+    return pattern(x.string, &.{ .{ .chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZ", .min = 2, .max = 2 }, .{ .chars = "123456789", .min = 1, .max = 1 }, .{ .chars = "0123456789", .min = 2, .max = 61 } });
+}
+fn v_8c6f54ff(x: std.json.Value) bool {
+    return x == .string and (std.mem.eql(u8, x.string, "hub") or std.mem.eql(u8, x.string, "worker"));
+}
+fn v_8caf8b88(x: std.json.Value) bool {
+    if (x != .string) return false;
+    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
+    if (length < 1 or length > 64) return false;
+    return pattern(x.string, &.{ .{ .chars = "abcdefghijklmnopqrstuvwxyz", .min = 1, .max = 1 }, .{ .chars = "abcdefghijklmnopqrstuvwxyz0123456789-", .min = 0, .max = 63 } });
+}
+fn v_8e3a996d(x: std.json.Value) bool {
+    return integer(x, 0, 1);
+}
+fn v_8f227b43(x: std.json.Value) bool {
+    if (x != .string) return false;
+    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
+    if (length > 2048) return false;
+    return true;
+}
+fn v_908433fc(x: std.json.Value) bool {
+    if (x != .string) return false;
+    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
+    if (length > 512) return false;
+    return true;
+}
+fn v_9334501b(x: std.json.Value) bool {
+    if (x != .object) return false;
+    if (x.object.get("version")) |value| {
+        if (!v_bad1f32a(value)) return false;
+    } else return false;
+    if (x.object.get("id")) |value| {
+        if (!validTransportId(value)) return false;
+    } else return false;
+    if (x.object.get("ok")) |value| {
+        if (!v_f61614a5(value)) return false;
+    } else return false;
+    if (x.object.get("snapshot")) |value| {
+        if (!validTuiSnapshot(value)) return false;
+    } else return false;
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "version") or std.mem.eql(u8, key, "id") or std.mem.eql(u8, key, "ok") or std.mem.eql(u8, key, "snapshot"))) return false;
+    }
+    return true;
+}
+fn v_9386f136(x: std.json.Value) bool {
+    if (x != .array or x.array.items.len < 0 or x.array.items.len > 4096) return false;
+    for (x.array.items) |value| {
+        if (!v_05c26c07(value)) return false;
+    }
+    return true;
+}
+fn v_938e78db(x: std.json.Value) bool {
+    return x == .string and (std.mem.eql(u8, x.string, "prepared") or std.mem.eql(u8, x.string, "approved"));
+}
+fn v_94564af7(x: std.json.Value) bool {
+    if (x != .string) return false;
+    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
+    if (length < 1 or length > 131072) return false;
+    return true;
+}
+fn v_99c8d2a5(x: std.json.Value) bool {
+    return x == .string and (std.mem.eql(u8, x.string, "busy") or std.mem.eql(u8, x.string, "idle") or std.mem.eql(u8, x.string, "unknown"));
+}
+fn v_9a03b2ae(x: std.json.Value) bool {
+    if (x != .object) return false;
+    if (x.object.get("status")) |value| {
+        if (!v_8b1ee1c4(value)) return false;
+    } else return false;
+    if (x.object.get("id")) |value| {
+        if (!validLoginId(value)) return false;
+    } else return false;
+    if (x.object.get("events")) |value| {
+        if (!validLoginEvents(value)) return false;
+    } else return false;
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "status") or std.mem.eql(u8, key, "id") or std.mem.eql(u8, key, "events"))) return false;
+    }
+    return true;
+}
+fn v_9d5cd3a7(x: std.json.Value) bool {
+    if (x != .object) return false;
+    if (x.object.get("status")) |value| {
+        if (!v_fc7d630f(value)) return false;
+    } else return false;
+    if (x.object.get("id")) |value| {
+        if (!validLoginId(value)) return false;
+    } else return false;
+    if (x.object.get("events")) |value| {
+        if (!validLoginEvents(value)) return false;
+    } else return false;
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "status") or std.mem.eql(u8, key, "id") or std.mem.eql(u8, key, "events"))) return false;
+    }
+    return true;
+}
+fn v_9da74a50(x: std.json.Value) bool {
+    if (x != .object) return false;
+    if (x.object.get("type")) |value| {
+        if (!v_35784d96(value)) return false;
+    } else return false;
+    if (x.object.get("message")) |value| {
+        if (!validLoginText(value)) return false;
+    } else return false;
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "type") or std.mem.eql(u8, key, "message"))) return false;
+    }
+    return true;
+}
+fn v_9dad02db(x: std.json.Value) bool {
+    if (x != .object) return false;
+    if (x.object.get("status")) |value| {
+        if (!v_0f8a03b0(value)) return false;
+    } else return false;
+    if (x.object.get("id")) |value| {
+        if (!validLoginId(value)) return false;
+    } else return false;
+    if (x.object.get("events")) |value| {
+        if (!validLoginEvents(value)) return false;
+    } else return false;
+    if (x.object.get("prompt")) |value| {
+        if (!validLoginPrompt(value)) return false;
+    }
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "status") or std.mem.eql(u8, key, "id") or std.mem.eql(u8, key, "events") or std.mem.eql(u8, key, "prompt"))) return false;
+    }
+    return true;
+}
+fn v_9e04feb0(x: std.json.Value) bool {
+    return v_d45c82d4(x) or v_dc21077a(x);
+}
+fn v_a2a706ad(x: std.json.Value) bool {
+    if (x != .object) return false;
+    if (x.object.get("version")) |value| {
+        if (!v_bad1f32a(value)) return false;
+    } else return false;
+    if (x.object.get("id")) |value| {
+        if (!validRexUuid(value)) return false;
+    } else return false;
+    if (x.object.get("command")) |value| {
+        if (!v_2ebc66ce(value)) return false;
+    } else return false;
+    if (x.object.get("args")) |value| {
+        if (!validLauncherTaskCommand(value)) return false;
+    } else return false;
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "version") or std.mem.eql(u8, key, "id") or std.mem.eql(u8, key, "command") or std.mem.eql(u8, key, "args"))) return false;
+    }
+    return true;
+}
+fn v_a3592b19(x: std.json.Value) bool {
+    if (x != .array or x.array.items.len < 0 or x.array.items.len > 8) return false;
+    for (x.array.items) |value| {
+        if (!validWorkerRexClient(value)) return false;
+    }
+    return true;
+}
+fn v_a4b35662(x: std.json.Value) bool {
+    if (x != .array or x.array.items.len < 0 or x.array.items.len > 8) return false;
+    for (x.array.items) |value| {
+        if (!validRexWorkerRegistration(value)) return false;
+    }
+    return true;
+}
+fn v_a54ccde0(x: std.json.Value) bool {
+    return x == .string and std.mem.eql(u8, x.string, "not_waited");
+}
+fn v_a564da0d(x: std.json.Value) bool {
+    return x == .string and std.mem.eql(u8, x.string, "not_checked");
+}
+fn v_a70bbf65(x: std.json.Value) bool {
+    if (x != .string) return false;
+    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
+    if (length < 1 or length > 128) return false;
+    return true;
+}
+fn v_a8308bdd(x: std.json.Value) bool {
+    if (x != .string) return false;
+    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
+    if (length < 1 or length > 262144) return false;
+    return true;
+}
+fn v_abe14184(x: std.json.Value) bool {
+    if (x != .string) return false;
+    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
+    _ = length;
+    return pattern(x.string, &.{ .{ .chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZ_", .min = 1, .max = 1 }, .{ .chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_", .min = 0, .max = 63 } });
+}
+fn v_ad14c7eb(x: std.json.Value) bool {
+    return x == .string and std.mem.eql(u8, x.string, "select");
+}
+fn v_aee42af2(x: std.json.Value) bool {
+    if (x != .array or x.array.items.len < 0 or x.array.items.len > 9) return false;
+    for (x.array.items) |value| {
+        if (!validHostItem(value)) return false;
+    }
+    return true;
+}
+fn v_af9f7529(x: std.json.Value) bool {
+    return x == .string and std.mem.eql(u8, x.string, "launch_create");
+}
+fn v_b1e0575e(x: std.json.Value) bool {
+    if (x != .array or x.array.items.len < 8 or x.array.items.len > 8) return false;
+    for (x.array.items) |value| {
+        if (!validRexRuntimeSlot(value)) return false;
+    }
+    return true;
+}
+fn v_b4512261(x: std.json.Value) bool {
+    if (x != .string) return false;
+    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
+    if (length > 16384) return false;
+    return true;
+}
+fn v_b4af0454(x: std.json.Value) bool {
+    return x == .string and std.mem.eql(u8, x.string, "secret");
+}
+fn v_b685fbe1(x: std.json.Value) bool {
+    return x == .string and std.mem.eql(u8, x.string, "bash");
+}
+fn v_b7287435(x: std.json.Value) bool {
+    if (x != .object) return false;
+    if (x.object.get("version")) |value| {
+        if (!v_bad1f32a(value)) return false;
+    } else return false;
+    if (x.object.get("id")) |value| {
+        if (!validRexUuid(value)) return false;
+    } else return false;
+    if (x.object.get("command")) |value| {
+        if (!v_af9f7529(value)) return false;
+    } else return false;
+    if (x.object.get("args")) |value| {
+        if (!validLauncherCreateArgs(value)) return false;
+    } else return false;
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "version") or std.mem.eql(u8, key, "id") or std.mem.eql(u8, key, "command") or std.mem.eql(u8, key, "args"))) return false;
+    }
+    return true;
+}
+fn v_bad1f32a(x: std.json.Value) bool {
+    return integer(x, 1, 1);
+}
+fn v_bbaa985a(x: std.json.Value) bool {
+    if (x != .array or x.array.items.len < 0 or x.array.items.len > 80) return false;
+    for (x.array.items) |value| {
+        if (!validTuiEntry(value)) return false;
+    }
+    return true;
+}
+fn v_c04609c4(x: std.json.Value) bool {
+    return x == .string and (std.mem.eql(u8, x.string, "fix_request") or std.mem.eql(u8, x.string, "retry_read") or std.mem.eql(u8, x.string, "reduce_page") or std.mem.eql(u8, x.string, "retry_saved") or std.mem.eql(u8, x.string, "review_saved") or std.mem.eql(u8, x.string, "inspect_terminal") or std.mem.eql(u8, x.string, "observe_login") or std.mem.eql(u8, x.string, "poll_login") or std.mem.eql(u8, x.string, "explicit_action") or std.mem.eql(u8, x.string, "inspect_outcome"));
+}
+fn v_c3527b3e(x: std.json.Value) bool {
+    if (x != .object) return false;
+    if (x.object.get("type")) |value| {
+        if (!v_79d7403c(value)) return false;
+    } else return false;
+    if (x.object.get("url")) |value| {
+        if (!validCommandString(value)) return false;
+    } else return false;
+    if (x.object.get("instructions")) |value| {
+        if (!validLoginText(value)) return false;
+    }
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "type") or std.mem.eql(u8, key, "url") or std.mem.eql(u8, key, "instructions"))) return false;
+    }
+    return true;
+}
+fn v_c5dccd5a(x: std.json.Value) bool {
+    return x == .string and std.mem.eql(u8, x.string, "launch_open");
+}
+fn v_c70bc16d(x: std.json.Value) bool {
+    if (x != .string) return false;
+    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
+    if (length < 1 or length > 64) return false;
+    return pattern(x.string, &.{ .{ .chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZ", .min = 2, .max = 2 }, .{ .chars = "0", .min = 1, .max = 1 }, .{ .chars = "0", .min = 1, .max = 1 }, .{ .chars = "123456789", .min = 1, .max = 1 } });
+}
+fn v_c8748f94(x: std.json.Value) bool {
+    if (x != .string) return false;
+    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
+    if (length < 1 or length > 1048576) return false;
+    return true;
+}
+fn v_cac6ef3f(x: std.json.Value) bool {
+    return x == .string and (std.mem.eql(u8, x.string, "input") or std.mem.eql(u8, x.string, "task") or std.mem.eql(u8, x.string, "instructions"));
+}
+fn v_cf7c712d(x: std.json.Value) bool {
+    return x == .string and (std.mem.eql(u8, x.string, "enabled") or std.mem.eql(u8, x.string, "not_granted") or std.mem.eql(u8, x.string, "unavailable"));
+}
+fn v_cfd68654(x: std.json.Value) bool {
+    if (x != .string) return false;
+    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
+    if (length < 1 or length > 2048) return false;
+    return true;
+}
+fn v_d0d72e72(x: std.json.Value) bool {
+    return integer(x, 0, 8);
+}
+fn v_d1279c3d(x: std.json.Value) bool {
+    return validInstructionSourceView(x) or v_dc21077a(x);
+}
+fn v_d13eeefe(x: std.json.Value) bool {
+    return x == .string and std.mem.eql(u8, x.string, "unsupported");
+}
+fn v_d201ed28(x: std.json.Value) bool {
+    if (x != .object) return false;
+    if (x.object.get("version")) |value| {
+        if (!v_bad1f32a(value)) return false;
+    } else return false;
+    if (x.object.get("id")) |value| {
+        if (!validRexUuid(value)) return false;
+    } else return false;
+    if (x.object.get("command")) |value| {
+        if (!v_c5dccd5a(value)) return false;
+    } else return false;
+    if (x.object.get("args")) |value| {
+        if (!v_2d73ad99(value)) return false;
+    } else return false;
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "version") or std.mem.eql(u8, key, "id") or std.mem.eql(u8, key, "command") or std.mem.eql(u8, key, "args"))) return false;
+    }
+    return true;
+}
+fn v_d45c82d4(x: std.json.Value) bool {
+    return integer(x, 0, 255);
+}
+fn v_d5f10d73(x: std.json.Value) bool {
+    return x == .string and std.mem.eql(u8, x.string, "ready");
+}
+fn v_d6164b82(x: std.json.Value) bool {
+    if (x != .object) return false;
+    if (x.object.get("after")) |value| {
+        if (!validPiId(value)) return false;
+    }
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "after"))) return false;
+    }
+    return true;
+}
+fn v_d86f3d64(x: std.json.Value) bool {
+    return x == .string and (std.mem.eql(u8, x.string, "not_sent") or std.mem.eql(u8, x.string, "read_only") or std.mem.eql(u8, x.string, "unconfirmed"));
+}
+fn v_daffee5e(x: std.json.Value) bool {
+    return x == .string and (std.mem.eql(u8, x.string, "local") or std.mem.eql(u8, x.string, "worker"));
+}
+fn v_db5893dd(x: std.json.Value) bool {
+    return v_0d9863cf(x) or v_dc21077a(x);
+}
+fn v_dc21077a(x: std.json.Value) bool {
+    return x == .null;
+}
+fn v_dc722dff(x: std.json.Value) bool {
+    if (x != .object) return false;
+    if (x.object.get("type")) |value| {
+        if (!v_ad14c7eb(value)) return false;
+    } else return false;
+    if (x.object.get("id")) |value| {
+        if (!validLoginId(value)) return false;
+    } else return false;
+    if (x.object.get("message")) |value| {
+        if (!validLoginText(value)) return false;
+    } else return false;
+    if (x.object.get("options")) |value| {
+        if (!validLoginOptions(value)) return false;
+    } else return false;
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "type") or std.mem.eql(u8, key, "id") or std.mem.eql(u8, key, "message") or std.mem.eql(u8, key, "options"))) return false;
+    }
+    return true;
+}
+fn v_e025485e(x: std.json.Value) bool {
+    return integer(x, 1, 300);
+}
+fn v_e1a81ba6(x: std.json.Value) bool {
+    return x == .string and (std.mem.eql(u8, x.string, "local") or std.mem.eql(u8, x.string, "connected") or std.mem.eql(u8, x.string, "offline") or std.mem.eql(u8, x.string, "unknown") or std.mem.eql(u8, x.string, "unregistered"));
+}
+fn v_e297eb85(x: std.json.Value) bool {
+    return validRexPublicBinding(x) or v_dc21077a(x);
+}
+fn v_e29e5b7a(x: std.json.Value) bool {
+    if (x != .array or x.array.items.len < 0 or x.array.items.len > 256) return false;
+    for (x.array.items) |value| {
+        if (!validModelOption(value)) return false;
+    }
+    return true;
+}
+fn v_e2a2ba07(x: std.json.Value) bool {
+    if (x != .array or x.array.items.len < 0 or x.array.items.len > 8) return false;
+    for (x.array.items) |value| {
+        if (!validMcpPrivateProfile(value)) return false;
+    }
+    return true;
+}
+fn v_e43ffbd3(x: std.json.Value) bool {
+    if (x != .object) return false;
+    if (x.object.get("type")) |value| {
+        if (!v_1942e274(value)) return false;
+    } else return false;
+    if (x.object.get("id")) |value| {
+        if (!validLoginId(value)) return false;
+    } else return false;
+    if (x.object.get("message")) |value| {
+        if (!validLoginText(value)) return false;
+    } else return false;
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "type") or std.mem.eql(u8, key, "id") or std.mem.eql(u8, key, "message"))) return false;
+    }
+    return true;
+}
+fn v_e747a57a(x: std.json.Value) bool {
+    if (x != .string) return false;
+    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
+    if (length < 1 or length > 4096) return false;
+    return true;
+}
+fn v_e8ac38db(x: std.json.Value) bool {
+    if (x != .array or x.array.items.len < 0 or x.array.items.len > 128) return false;
+    for (x.array.items) |value| {
+        if (!validInventoryBuiltin(value)) return false;
+    }
+    return true;
+}
+fn v_e9620ceb(x: std.json.Value) bool {
+    return integer(x, 1, 2147483647);
+}
+fn v_e9b49829(x: std.json.Value) bool {
+    if (x != .object) return false;
+    if (x.object.get("version")) |value| {
+        if (!v_bad1f32a(value)) return false;
+    } else return false;
+    if (x.object.get("id")) |value| {
+        if (!validRexUuid(value)) return false;
+    } else return false;
+    if (x.object.get("command")) |value| {
+        if (!v_ee7e7091(value)) return false;
+    } else return false;
+    if (x.object.get("args")) |value| {
+        if (!validRexAdoptArgs(value)) return false;
+    } else return false;
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "version") or std.mem.eql(u8, key, "id") or std.mem.eql(u8, key, "command") or std.mem.eql(u8, key, "args"))) return false;
+    }
+    return true;
+}
+fn v_ea3d4f6c(x: std.json.Value) bool {
+    return x == .string and (std.mem.eql(u8, x.string, "poll") or std.mem.eql(u8, x.string, "older") or std.mem.eql(u8, x.string, "newer") or std.mem.eql(u8, x.string, "latest") or std.mem.eql(u8, x.string, "send") or std.mem.eql(u8, x.string, "retry") or std.mem.eql(u8, x.string, "discard") or std.mem.eql(u8, x.string, "stop") or std.mem.eql(u8, x.string, "models") or std.mem.eql(u8, x.string, "configure") or std.mem.eql(u8, x.string, "agentsmd") or std.mem.eql(u8, x.string, "tasks") or std.mem.eql(u8, x.string, "hosts") or std.mem.eql(u8, x.string, "select") or std.mem.eql(u8, x.string, "create") or std.mem.eql(u8, x.string, "newChild") or std.mem.eql(u8, x.string, "childOpen") or std.mem.eql(u8, x.string, "rexStatus") or std.mem.eql(u8, x.string, "rexInspect") or std.mem.eql(u8, x.string, "rexOpen") or std.mem.eql(u8, x.string, "subagent") or std.mem.eql(u8, x.string, "parent") or std.mem.eql(u8, x.string, "messageContent"));
+}
+fn v_ec0dd792(x: std.json.Value) bool {
+    if (x != .object) return false;
+    if (x.object.get("version")) |value| {
+        if (!v_bad1f32a(value)) return false;
+    } else return false;
+    if (x.object.get("id")) |value| {
+        if (!validRexUuid(value)) return false;
+    } else return false;
+    if (x.object.get("command")) |value| {
+        if (!v_f047515e(value)) return false;
+    } else return false;
+    if (x.object.get("args")) |value| {
+        if (!v_d6164b82(value)) return false;
+    } else return false;
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "version") or std.mem.eql(u8, key, "id") or std.mem.eql(u8, key, "command") or std.mem.eql(u8, key, "args"))) return false;
+    }
+    return true;
+}
+fn v_ed85c8bf(x: std.json.Value) bool {
+    if (x != .array or x.array.items.len < 0 or x.array.items.len > 8) return false;
+    for (x.array.items) |value| {
+        if (!validMcpFilePin(value)) return false;
+    }
+    return true;
+}
+fn v_ee7e7091(x: std.json.Value) bool {
+    return x == .string and std.mem.eql(u8, x.string, "launch_adopt");
+}
+fn v_f047515e(x: std.json.Value) bool {
+    return x == .string and std.mem.eql(u8, x.string, "launch_list");
+}
+fn v_f0e0728f(x: std.json.Value) bool {
+    return integer(x, 0, 2147483647);
+}
+fn v_f12b941e(x: std.json.Value) bool {
+    return x == .string and (std.mem.eql(u8, x.string, "task") or std.mem.eql(u8, x.string, "fixed"));
+}
+fn v_f1303414(x: std.json.Value) bool {
+    return x == .string and (std.mem.eql(u8, x.string, "hub") or std.mem.eql(u8, x.string, "worker") or std.mem.eql(u8, x.string, "environment"));
+}
+fn v_f385db0e(x: std.json.Value) bool {
+    return validInstructionTaskView(x) or v_dc21077a(x);
+}
+fn v_f3fb81f6(x: std.json.Value) bool {
+    if (x != .array or x.array.items.len < 0 or x.array.items.len > 8) return false;
+    for (x.array.items) |value| {
+        if (!validMcpProfile(value)) return false;
+    }
+    return true;
+}
+fn v_f4c81b53(x: std.json.Value) bool {
+    if (x != .string) return false;
+    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
+    if (length > 80) return false;
+    return true;
+}
+fn v_f4d68fe1(x: std.json.Value) bool {
+    if (x != .array or x.array.items.len < 0 or x.array.items.len > 16) return false;
+    for (x.array.items) |value| {
+        if (!validMcpEnv(value)) return false;
+    }
+    return true;
+}
+fn v_f5fe2916(x: std.json.Value) bool {
+    return v_243c12a9(x) or v_dc21077a(x);
+}
+fn v_f61614a5(x: std.json.Value) bool {
+    return x == .bool and x.bool == true;
+}
+fn v_f63b4be0(x: std.json.Value) bool {
+    return x == .string and (std.mem.eql(u8, x.string, "user") or std.mem.eql(u8, x.string, "assistant") or std.mem.eql(u8, x.string, "tool") or std.mem.eql(u8, x.string, "note"));
+}
+fn v_f6577120(x: std.json.Value) bool {
+    if (x != .array or x.array.items.len < 0 or x.array.items.len > 16) return false;
+    for (x.array.items) |value| {
+        if (!validTuiAdmittedInput(value)) return false;
+    }
+    return true;
+}
+fn v_f710ba34(x: std.json.Value) bool {
+    if (x != .object) return false;
+    if (x.object.get("chatId")) |value| {
+        if (!validPiId(value)) return false;
     } else return false;
     for (x.object.keys()) |key| {
         if (!(std.mem.eql(u8, key, "chatId"))) return false;
     }
     return true;
 }
-fn v1258(x: std.json.Value) bool {
-    return v26(x);
-}
-fn v1259(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("chatId")) |value| {
-        if (!v1260(value)) return false;
-    } else return false;
-    if (x.object.get("expected")) |value| {
-        if (!v1261(value)) return false;
-    } else return false;
-    if (x.object.get("selection")) |value| {
-        if (!v1262(value)) return false;
-    } else return false;
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "chatId") or std.mem.eql(u8, key, "expected") or std.mem.eql(u8, key, "selection"))) return false;
+fn v_f77e526a(x: std.json.Value) bool {
+    if (x != .array or x.array.items.len < 0 or x.array.items.len > 256) return false;
+    for (x.array.items) |value| {
+        if (!validTuiPart(value)) return false;
     }
     return true;
 }
-fn v1260(x: std.json.Value) bool {
-    return v26(x);
-}
-fn v1261(x: std.json.Value) bool {
-    return v1128(x);
-}
-fn v1262(x: std.json.Value) bool {
-    return v1128(x);
-}
-fn v1263(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("hubId")) |value| {
-        if (!v1264(value)) return false;
-    } else return false;
-    if (x.object.get("chatId")) |value| {
-        if (!v1265(value)) return false;
-    } else return false;
-    if (x.object.get("selection")) |value| {
-        if (!v1266(value)) return false;
-    } else return false;
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "hubId") or std.mem.eql(u8, key, "chatId") or std.mem.eql(u8, key, "selection"))) return false;
+fn v_f8480cfb(x: std.json.Value) bool {
+    if (x != .array or x.array.items.len < 1 or x.array.items.len > 16) return false;
+    for (x.array.items) |value| {
+        if (!validMcpTool(value)) return false;
     }
     return true;
 }
-fn v1264(x: std.json.Value) bool {
-    return v3(x);
+fn v_fa3181f0(x: std.json.Value) bool {
+    return x == .string and std.mem.eql(u8, x.string, "task-tool");
 }
-fn v1265(x: std.json.Value) bool {
-    return v26(x);
+fn v_fab3baf0(x: std.json.Value) bool {
+    return x == .string and std.mem.eql(u8, x.string, "user");
 }
-fn v1266(x: std.json.Value) bool {
-    return v1128(x);
-}
-fn v1267(x: std.json.Value) bool {
-    if (x != .object) return false;
-    if (x.object.get("version")) |value| {
-        if (!v1268(value)) return false;
-    } else return false;
-    if (x.object.get("mode")) |value| {
-        if (!v1269(value)) return false;
-    } else return false;
-    if (x.object.get("id")) |value| {
-        if (!v1270(value)) return false;
-    } else return false;
-    if (x.object.get("hubId")) |value| {
-        if (!v1271(value)) return false;
-    } else return false;
-    if (x.object.get("machineId")) |value| {
-        if (!v1272(value)) return false;
-    } else return false;
-    if (x.object.get("cwd")) |value| {
-        if (!v1273(value)) return false;
-    } else return false;
-    if (x.object.get("client")) |value| {
-        if (!v1274(value)) return false;
-    } else return false;
-    if (x.object.get("draftRoot")) |value| {
-        if (!v1275(value)) return false;
-    } else return false;
-    if (x.object.get("port")) |value| {
-        if (!v1276(value)) return false;
-    } else return false;
-    if (x.object.get("workerSocket")) |value| {
-        if (!v1277(value)) return false;
-    }
-    if (x.object.get("pid")) |value| {
-        if (!v1278(value)) return false;
-    } else return false;
-    for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "version") or std.mem.eql(u8, key, "mode") or std.mem.eql(u8, key, "id") or std.mem.eql(u8, key, "hubId") or std.mem.eql(u8, key, "machineId") or std.mem.eql(u8, key, "cwd") or std.mem.eql(u8, key, "client") or std.mem.eql(u8, key, "draftRoot") or std.mem.eql(u8, key, "port") or std.mem.eql(u8, key, "workerSocket") or std.mem.eql(u8, key, "pid"))) return false;
-    }
-    return true;
-}
-fn v1268(x: std.json.Value) bool {
-    return integer(x, 1, 1);
-}
-fn v1269(x: std.json.Value) bool {
-    return x == .string and std.mem.eql(u8, x.string, "here");
-}
-fn v1270(x: std.json.Value) bool {
-    return v24(x);
-}
-fn v1271(x: std.json.Value) bool {
-    return v24(x);
-}
-fn v1272(x: std.json.Value) bool {
-    return v15(x);
-}
-fn v1273(x: std.json.Value) bool {
-    return v48(x);
-}
-fn v1274(x: std.json.Value) bool {
-    return v48(x);
-}
-fn v1275(x: std.json.Value) bool {
-    return v48(x);
-}
-fn v1276(x: std.json.Value) bool {
-    return integer(x, 1, 65535);
-}
-fn v1277(x: std.json.Value) bool {
+fn v_fbea81ed(x: std.json.Value) bool {
     if (x != .string) return false;
     const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
-    if (length < 1 or length > 100) return false;
+    if (length > 160) return false;
     return true;
 }
-fn v1278(x: std.json.Value) bool {
-    return integer(x, 1, 2147483647);
+fn v_fc049895(x: std.json.Value) bool {
+    return x == .string and (std.mem.eql(u8, x.string, "supported") or std.mem.eql(u8, x.string, "pending") or std.mem.eql(u8, x.string, "deferred") or std.mem.eql(u8, x.string, "prepared") or std.mem.eql(u8, x.string, "committed") or std.mem.eql(u8, x.string, "finished"));
 }
-fn v1279(x: std.json.Value) bool {
+fn v_fc7d630f(x: std.json.Value) bool {
+    return x == .string and std.mem.eql(u8, x.string, "cancelled");
+}
+fn v_fd840567(x: std.json.Value) bool {
     if (x != .object) return false;
-    if (x.object.get("kind")) |value| {
-        if (!v1280(value)) return false;
+    if (x.object.get("id")) |value| {
+        if (!validLoginId(value)) return false;
     } else return false;
-    if (x.object.get("hubId")) |value| {
-        if (!v1281(value)) return false;
+    if (x.object.get("label")) |value| {
+        if (!validLoginText(value)) return false;
     } else return false;
+    if (x.object.get("description")) |value| {
+        if (!validLoginText(value)) return false;
+    }
     for (x.object.keys()) |key| {
-        if (!(std.mem.eql(u8, key, "kind") or std.mem.eql(u8, key, "hubId"))) return false;
+        if (!(std.mem.eql(u8, key, "id") or std.mem.eql(u8, key, "label") or std.mem.eql(u8, key, "description"))) return false;
     }
     return true;
-}
-fn v1280(x: std.json.Value) bool {
-    return x == .string and std.mem.eql(u8, x.string, "ready");
-}
-fn v1281(x: std.json.Value) bool {
-    return v24(x);
 }
