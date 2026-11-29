@@ -158,6 +158,9 @@ let
           node
           python
           zig
+          # The viewer signal tests read process groups with `ps`, and a
+          # build's PATH holds only these inputs on either platform.
+          pkgs.procps
         ];
         __darwinAllowLocalNetworking = true;
       }
