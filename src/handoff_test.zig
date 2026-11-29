@@ -44,7 +44,7 @@ test "live worker quiescence waits for accepted effects without cancelling or ac
     const output = try tcp.duplicate(sockets[1]);
     const control = try Native.pipe();
     var drain: worker.Drain = .{};
-    const thread = try std.Thread.spawn(.{}, worker.serveRemoteMcpTracked, .{ Native.testing(), sockets[1], output, control[0], journal, "local", null, null, &drain });
+    const thread = try std.Thread.spawn(.{}, worker.serveRemoteTracked, .{ Native.testing(), sockets[1], output, control[0], journal, "local", null, &drain });
     var stopped = false;
     defer if (!stopped) {
         Native.close(control[1]);

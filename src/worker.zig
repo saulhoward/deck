@@ -389,8 +389,8 @@ pub fn serveMcp(native: Native, read_fd: std.posix.fd_t, write_fd: std.posix.fd_
     serveImpl(native, read_fd, write_fd, control_fd, journal_path, machine_id, true, false, null, mcp);
 }
 pub const Drain = struct { requested: std.atomic.Value(bool) = .init(false), idle: std.atomic.Value(bool) = .init(false), ready: std.atomic.Value(bool) = .init(false) };
-pub fn serveRemoteMcpTracked(native: Native, read_fd: std.posix.fd_t, write_fd: std.posix.fd_t, control_fd: std.posix.fd_t, journal_path: []const u8, machine_id: []const u8, client: ?contracts.WorkerRexClient, mcp: ?*const @import("mcp_profiles.zig").Profiles, drain: ?*Drain) void {
-    serveImplTracked(native, read_fd, write_fd, control_fd, journal_path, machine_id, client != null, true, client, mcp, drain);
+pub fn serveRemoteTracked(native: Native, read_fd: std.posix.fd_t, write_fd: std.posix.fd_t, control_fd: std.posix.fd_t, journal_path: []const u8, machine_id: []const u8, client: ?contracts.WorkerRexClient, drain: ?*Drain) void {
+    serveImplTracked(native, read_fd, write_fd, control_fd, journal_path, machine_id, client != null, true, client, null, drain);
 }
 fn serveImpl(native: Native, read_fd: std.posix.fd_t, write_fd: std.posix.fd_t, control_fd: std.posix.fd_t, journal_path: []const u8, machine_id: []const u8, allow_rex: bool, network: bool, rex_client: ?contracts.WorkerRexClient, mcp: ?*const @import("mcp_profiles.zig").Profiles) void {
     return serveImplTracked(native, read_fd, write_fd, control_fd, journal_path, machine_id, allow_rex, network, rex_client, mcp, null);

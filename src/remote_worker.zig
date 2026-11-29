@@ -85,14 +85,13 @@ const Controller = struct {
 pub const SessionConfig = struct { hubId: []const u8, machineId: []const u8, rexClient: ?wire.WorkerRexClient = null, launcher: ?bool = null, drain: ?*@import("worker.zig").Drain = null };
 // Only the native Rex owner calls this after authenticated enrollment and an
 // identity-pinned owned tunnel. Broken streams retain the same uncertainty/receipt rules.
-pub fn sessionRex(native: Native, config: SessionConfig, implementation: []const u8, journal: []const u8, tunnel: *@import("rex_forward.zig").Tunnel, stop_flag: *std.atomic.Value(bool), mcp: ?*const @import("mcp_profiles.zig").Profiles) !void {
+pub fn sessionRex(native: Native, config: SessionConfig, implementation: []const u8, journal: []const u8, tunnel: *@import("rex_forward.zig").Tunnel, stop_flag: *std.atomic.Value(bool)) !void {
     if (!try tunnel.alive()) return error.RexForwardUnavailable;
-    return sessionLoopback(native, config, implementation, journal, try std.Io.net.IpAddress.parse("127.0.0.1", tunnel.port), stop_flag, mcp);
+    return sessionLoopback(native, config, implementation, journal, try std.Io.net.IpAddress.parse("127.0.0.1", tunnel.port), stop_flag);
 }
 // The forwarded tunnel's local end. Tests reach the hub link directly here.
-pub fn sessionLoopback(native: Native, config: SessionConfig, implementation: []const u8, journal: []const u8, address: std.Io.net.IpAddress, stop_flag: *std.atomic.Value(bool), mcp: ?*const @import("mcp_profiles.zig").Profiles) !void {
+pub fn sessionLoopback(native: Native, config: SessionConfig, implementation: []const u8, journal: []const u8, address: std.Io.net.IpAddress, stop_flag: *std.atomic.Value(bool)) !void {
     if (config.launcher) |enabled| if (!enabled or config.rexClient == null) return error.InvalidWorkerConfig;
-    if (mcp) |p| if (!std.mem.eql(u8, p.config.machineId, config.machineId)) return error.McpHostMismatch;
     const data = try tcp.connect(address);
     defer Native.close(data);
     try tcp.requireLoopback(data);
@@ -102,7 +101,7 @@ pub fn sessionLoopback(native: Native, config: SessionConfig, implementation: []
     const challenge = try wire.parseRemoteWorkerHello(a, bytes);
     defer challenge.deinit();
     const hello = challenge.value;
-    if (!std.mem.eql(u8, hello.hubId, config.hubId) or !std.mem.eql(u8, hello.machineId, config.machineId) or !std.mem.eql(u8, hello.implementation, implementation) or !std.mem.eql(wire.WorkerCapability, hello.capabilities, configuredCapabilities(config.rexClient, mcp != null, config.launcher orelse false)) or !trust.sameRexClient(hello.rexClient, config.rexClient)) return error.RegistrationMismatch;
+    if (!std.mem.eql(u8, hello.hubId, config.hubId) or !std.mem.eql(u8, hello.machineId, config.machineId) or !std.mem.eql(u8, hello.implementation, implementation) or !std.mem.eql(wire.WorkerCapability, hello.capabilities, configuredCapabilities(config.rexClient, false, config.launcher orelse false)) or !trust.sameRexClient(hello.rexClient, config.rexClient)) return error.RegistrationMismatch;
     try tcp.send(native.io, data, hello);
     var header: wire.RemoteLinkHeader = .{ .version = 1, .channel = .data, .hubId = config.hubId, .machineId = config.machineId, .connectionId = hello.connectionId };
     try ack(native.io, data, header);
@@ -163,8 +162,8 @@ pub fn sessionLoopback(native: Native, config: SessionConfig, implementation: []
     output_owned = false;
     local_owned = false;
     if (config.launcher orelse false) std.Io.File.stderr().writeStreamingAll(native.io, "deck: approved launcher relay enabled (assigned independent tasks only)\n") catch {};
-    std.Io.File.stderr().writeStreamingAll(native.io, if (mcp != null) (if (clients != null) "deck: worker connected (files/bash/MCP/Rex task relay; no Pi runtime)\n" else "deck: worker connected (files/bash/MCP; no Pi runtime)\n") else if (clients != null) "deck: worker connected (files/bash/Rex task relay; no Pi runtime)\n" else "deck: worker connected (files/bash only; no Pi runtime)\n") catch {};
-    @import("worker.zig").serveRemoteMcpTracked(native, input, output, pipe[0], journal, config.machineId, config.rexClient, mcp, config.drain);
+    std.Io.File.stderr().writeStreamingAll(native.io, if (clients != null) "deck: worker connected (files/bash/Rex task relay; no Pi runtime)\n" else "deck: worker connected (files/bash only; no Pi runtime)\n") catch {};
+    @import("worker.zig").serveRemoteTracked(native, input, output, pipe[0], journal, config.machineId, config.rexClient, config.drain);
 }
 pub const LocalListener = struct { server: std.Io.net.Server, inode: std.Io.File.INode };
 pub fn clientListener(native: Native, path: []const u8) !LocalListener {
@@ -195,8 +194,6 @@ pub fn run(native: Native, args: []const []const u8) !void {
         \\deck-worker (also available as deck worker):
         \\  rex --directory ABSOLUTE_DIRECTORY --hub REX_HOST --client ABSOLUTE_DECK [--rex ABSOLUTE_REX] [--port 52800]
         \\    Rex API 14+ transport and automatic registration; foreground native worker.
-        \\deck-worker mcp export --config /private/profiles.json
-        \\deck-worker mcp probe --config /private/profiles.json --profile ID [--workspace ABS]
         \\No Pi store, inference, provider login, inbound TCP listener, or effect replay.
         \\
     );

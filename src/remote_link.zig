@@ -1,5 +1,5 @@
-//! One registered worker, one listener, one generation. Independent native pipes
-//! prevent one unavailable host fencing another. No request is replayed on loss.
+//! One enrolled worker, one loopback listener, one generation. Independent native
+//! pipes prevent one unavailable host fencing another. No request is replayed on loss.
 const std = @import("std");
 const Native = @import("native.zig");
 const wire = @import("generated/contracts.zig");
@@ -8,21 +8,16 @@ const trust = @import("remote_contracts.zig");
 const tcp = @import("remote_io.zig");
 const a = tcp.a;
 const relay = @import("task_relay.zig");
-pub const Verify = *const fn (Native, std.mem.Allocator, []const u8, std.Io.net.IpAddress, *std.atomic.Value(bool)) anyerror!std.json.Parsed(wire.TailPeer);
 pub const Link = struct {
     native: Native,
-    registry: wire.RemoteRegistry = .{ .version = 1, .hubId = "", .hosts = &.{} },
-    index: usize = 0,
-    tailscale: []const u8 = "",
-    // Set only by the native automatic-enrollment owner on a loopback listener.
-    // Rex authenticates the remote tunnel; this is not a TailPeer assertion.
-    rex: ?wire.RexWorkerRegistration = null,
+    // Set by the native automatic-enrollment owner on a loopback listener.
+    // Rex authenticates the remote tunnel.
+    rex: wire.RexWorkerRegistration,
     listener: std.Io.net.Server,
-    verify: Verify = @import("tailscale.zig").verify,
     input: tcp.fd_t,
     output: tcp.fd_t,
     control: tcp.fd_t,
-    clients: ?relay.Pipes = null,
+    clients: relay.Pipes,
     pause: std.atomic.Value(bool) = .init(false),
     quiescent: std.atomic.Value(bool) = .init(false),
     connected: std.atomic.Value(bool) = .init(false),
@@ -47,61 +42,41 @@ pub const Link = struct {
     const Connection = struct {
         data: tcp.fd_t,
         control: tcp.fd_t,
-        clients: ?tcp.fd_t = null,
+        clients: tcp.fd_t,
         ticket: trust.Gate.Ticket,
         fn close(self: @This()) void {
             tcp.shutdown(self.data);
             tcp.shutdown(self.control);
             Native.close(self.data);
             Native.close(self.control);
-            if (self.clients) |fd| {
-                tcp.shutdown(fd);
-                Native.close(fd);
-            }
+            tcp.shutdown(self.clients);
+            Native.close(self.clients);
         }
     };
-    const Host = struct { machineId: []const u8, implementation: ?[]const u8, capabilities: ?[]const wire.WorkerCapability, rexClient: ?wire.WorkerRexClient, peer: ?wire.TailPeer = null };
-    fn host(self: *const Link) Host {
-        if (self.rex) |r| return .{ .machineId = r.machineId, .implementation = r.implementation, .capabilities = r.capabilities, .rexClient = r.rexClient };
-        const r = self.registry.hosts[self.index];
-        return .{ .machineId = r.machineId, .implementation = r.implementation, .capabilities = r.capabilities, .rexClient = r.rexClient, .peer = r.peer };
-    }
-    fn hubId(self: *const Link) []const u8 {
-        return if (self.rex) |r| r.hubId.? else self.registry.hubId;
-    }
-    fn verified(self: *Link, fd: tcp.fd_t) !void {
-        if (self.rex != null) return tcp.requireLoopback(fd);
-        var cancelled = std.atomic.Value(bool).init(false);
-        // The address is obtained from this connected socket, not an intro,
-        // registry address or earlier remote-check sample.
-        const seen = try self.verify(self.native, a, self.tailscale, try tcp.peer(fd), &cancelled);
-        defer seen.deinit();
-        if (!trust.samePeer(seen.value, self.registry.hosts[self.index].peer)) return error.PeerIdentityMismatch;
-    }
     fn handshake(self: *Link, gate: *trust.Gate, fd: tcp.fd_t) !Connection {
         errdefer Native.close(fd);
         try tcp.timeout(fd);
-        try self.verified(fd);
+        try tcp.requireLoopback(fd);
         const bytes = try tcp.receive(self.native.io, fd);
         defer a.free(bytes);
         const intro = try wire.parseRemoteLinkHeader(a, bytes);
         defer intro.deinit();
-        const registered = self.host();
-        if (intro.value.channel != .data or intro.value.connectionId != null or !std.mem.eql(u8, intro.value.hubId, self.hubId()) or !std.mem.eql(u8, intro.value.machineId, registered.machineId)) return error.InvalidHandshake;
-        const ticket = if (self.rex != null) try gate.challengeRex(registered.machineId) else try gate.challenge(registered.peer.?, registered.machineId);
+        const registered = self.rex;
+        if (intro.value.channel != .data or intro.value.connectionId != null or !std.mem.eql(u8, intro.value.hubId, registered.hubId.?) or !std.mem.eql(u8, intro.value.machineId, registered.machineId)) return error.InvalidHandshake;
+        const ticket = try gate.challenge(registered.machineId);
         errdefer _ = gate.disconnect(ticket);
-        const challenge: wire.RemoteWorkerHello = .{ .version = 1, .hubId = self.hubId(), .machineId = registered.machineId, .connectionId = &ticket.connection, .implementation = registered.implementation.?, .capabilities = registered.capabilities.?, .rexClient = registered.rexClient };
+        const challenge: wire.RemoteWorkerHello = .{ .version = 1, .hubId = registered.hubId.?, .machineId = registered.machineId, .connectionId = &ticket.connection, .implementation = registered.implementation, .capabilities = registered.capabilities, .rexClient = registered.rexClient };
         try tcp.send(self.native.io, fd, challenge);
         const answer = try tcp.receive(self.native.io, fd);
         defer a.free(answer);
         const hello = try wire.parseRemoteWorkerHello(a, answer);
         defer hello.deinit();
-        if (self.rex != null) try gate.acceptRex(ticket, hello.value) else try gate.accept(registered.peer.?, ticket, hello.value);
+        try gate.accept(ticket, hello.value);
         try tcp.send(self.native.io, fd, wire.RemoteLinkHeader{ .version = 1, .channel = .data, .hubId = challenge.hubId, .machineId = challenge.machineId, .connectionId = challenge.connectionId });
         const control = try self.pair(.control, ticket);
         errdefer Native.close(control);
-        const clients = if (registered.rexClient != null) try self.pair(.clients, ticket) else null;
-        errdefer if (clients) |socket| Native.close(socket);
+        const clients = try self.pair(.clients, ticket);
+        errdefer Native.close(clients);
         try tcp.nonblock(fd, true);
         return .{ .data = fd, .control = control, .clients = clients, .ticket = ticket };
     }
@@ -111,12 +86,12 @@ pub const Link = struct {
         const fd = try tcp.accept(self.listener.socket.handle);
         errdefer Native.close(fd);
         try tcp.timeout(fd);
-        try self.verified(fd);
+        try tcp.requireLoopback(fd);
         const bytes = try tcp.receive(self.native.io, fd);
         defer a.free(bytes);
         const header = try wire.parseRemoteLinkHeader(a, bytes);
         defer header.deinit();
-        if (header.value.channel != channel or header.value.connectionId == null or !std.mem.eql(u8, header.value.connectionId.?, &ticket.connection) or !std.mem.eql(u8, header.value.hubId, self.hubId()) or !std.mem.eql(u8, header.value.machineId, self.host().machineId)) return error.InvalidHandshake;
+        if (header.value.channel != channel or header.value.connectionId == null or !std.mem.eql(u8, header.value.connectionId.?, &ticket.connection) or !std.mem.eql(u8, header.value.hubId, self.rex.hubId.?) or !std.mem.eql(u8, header.value.machineId, self.rex.machineId)) return error.InvalidHandshake;
         try tcp.send(self.native.io, fd, header.value);
         try tcp.nonblock(fd, true);
         return fd;
@@ -127,10 +102,8 @@ pub const Link = struct {
         defer Native.close(self.input);
         defer Native.close(self.output);
         defer Native.close(self.control);
-        defer if (self.clients) |pipes| {
-            Native.close(pipes.input);
-            Native.close(pipes.output);
-        };
+        defer Native.close(self.clients.input);
+        defer Native.close(self.clients.output);
         self.loop() catch {}; // Only this host's private pipes fence on local failure.
     }
     fn failure(queue: *tcp.Queue, request: wire.NativeRequest, uncertain: bool) !void {
@@ -145,10 +118,10 @@ pub const Link = struct {
     fn loop(self: *Link) !void {
         const io = self.native.io;
         for ([_]tcp.fd_t{ self.input, self.output, self.control, self.listener.socket.handle }) |fd| try tcp.nonblock(fd, true);
-        var gate = if (self.rex) |r| trust.Gate.initRex(io, r) else trust.Gate.init(io, self.registry);
-        var client_relay: ?relay.Hub = if (self.clients) |pipes| try relay.Hub.init(pipes) else null;
-        if (client_relay) |*r| r.launcher = std.mem.indexOfScalar(wire.WorkerCapability, self.host().capabilities.?, .launcher) != null;
-        defer if (client_relay) |*r| r.deinit();
+        var gate = trust.Gate.init(io, self.rex);
+        var client_relay = try relay.Hub.init(self.clients);
+        client_relay.launcher = std.mem.indexOfScalar(wire.WorkerCapability, self.rex.capabilities, .launcher) != null;
+        defer client_relay.deinit();
         var connection: ?Connection = null;
         defer if (connection) |c| c.close();
         var input: tcp.Reader = .{};
@@ -183,10 +156,10 @@ pub const Link = struct {
                 if (!self.quiescent.load(.acquire)) return error.UnfencedReplacement;
                 if (connection) |c| c.close();
                 connection = null;
-                if (client_relay) |*r| r.disconnect();
+                client_relay.disconnect();
                 self.connected.store(false, .release);
                 self.rex = registration;
-                gate = trust.Gate.initRex(io, registration); // Fresh nonce fences every old generation.
+                gate = trust.Gate.init(io, registration); // Fresh nonce fences every old generation.
                 replies.reset();
                 to_worker.clear();
                 control_used = 0;
@@ -194,8 +167,8 @@ pub const Link = struct {
                 self.changed.store(true, .release);
             }
             const paused = self.pause.load(.acquire);
-            self.quiescent.store(paused and pending.items.len == 0 and to_worker.items.items.len == 0 and to_pi.items.items.len == 0 and (if (client_relay) |*r| r.idle() else true), .release);
-            if (client_relay) |*r| r.accepting = !paused;
+            self.quiescent.store(paused and pending.items.len == 0 and to_worker.items.items.len == 0 and to_pi.items.items.len == 0 and client_relay.idle(), .release);
+            client_relay.accepting = !paused;
             var polls = [_]std.posix.pollfd{
                 .{ .fd = self.listener.socket.handle, .events = std.posix.POLL.IN, .revents = 0 },
                 .{ .fd = self.input, .events = if (pending.items.len + to_pi.items.items.len < 20) std.posix.POLL.IN else 0, .revents = 0 },
@@ -203,9 +176,9 @@ pub const Link = struct {
                 .{ .fd = self.output, .events = if (to_pi.items.items.len > 0) std.posix.POLL.OUT else 0, .revents = 0 },
                 .{ .fd = if (connection) |c| c.data else -1, .events = std.posix.POLL.IN | (if (to_worker.items.items.len > 0) @as(i16, std.posix.POLL.OUT) else 0), .revents = 0 },
                 .{ .fd = if (connection) |c| c.control else -1, .events = std.posix.POLL.IN | (if (control_used > 0) @as(i16, std.posix.POLL.OUT) else 0), .revents = 0 },
-                .{ .fd = if (connection) |c| c.clients orelse -1 else -1, .events = std.posix.POLL.IN | (if (client_relay != null and client_relay.?.to_worker.items.items.len > 0) @as(i16, std.posix.POLL.OUT) else 0), .revents = 0 },
-                .{ .fd = if (self.clients) |p| p.input else -1, .events = std.posix.POLL.IN, .revents = 0 },
-                .{ .fd = if (self.clients) |p| p.output else -1, .events = if (client_relay != null and client_relay.?.to_pi.items.items.len > 0) std.posix.POLL.OUT else 0, .revents = 0 },
+                .{ .fd = if (connection) |c| c.clients else -1, .events = std.posix.POLL.IN | (if (client_relay.to_worker.items.items.len > 0) @as(i16, std.posix.POLL.OUT) else 0), .revents = 0 },
+                .{ .fd = self.clients.input, .events = std.posix.POLL.IN, .revents = 0 },
+                .{ .fd = self.clients.output, .events = if (client_relay.to_pi.items.items.len > 0) std.posix.POLL.OUT else 0, .revents = 0 },
             };
             _ = try std.posix.poll(&polls, 100);
             // Always service cancellations independently of data/result pressure.
@@ -228,7 +201,7 @@ pub const Link = struct {
             }
             try to_pi.flush(self.output, null);
             var lost = false;
-            if (client_relay) |*r| r.step(io, if (connection) |c| c.clients else null, if (connection) |c| &c.ticket.connection else null) catch |err| {
+            client_relay.step(io, if (connection) |c| c.clients else null, if (connection) |c| &c.ticket.connection else null) catch |err| {
                 if (err == error.ClientPipeFailed) return err;
                 lost = true;
             };
@@ -293,7 +266,7 @@ pub const Link = struct {
                 }
                 if (lost) {
                     c.close();
-                    if (client_relay) |*r| r.disconnect();
+                    client_relay.disconnect();
                     connection = null;
                     self.connected.store(false, .release);
                     _ = gate.disconnect(c.ticket);
@@ -343,12 +316,12 @@ pub const Link = struct {
                         if (std.mem.eql(u8, p.request.value.id, request.id)) duplicate = true;
                     }
                     if (duplicate) return error.DuplicateRequest;
-                    if (request.operation == .link_status and std.mem.eql(u8, request.machineId, self.host().machineId)) {
+                    if (request.operation == .link_status and std.mem.eql(u8, request.machineId, self.rex.machineId)) {
                         // Hub-local observation only: no worker request, journal or execution.
                         const reply = try std.json.Stringify.valueAlloc(a, .{ .version = 1, .id = request.id, .result = .{ .ok = true, .code = "link_status", .output = if (connection != null) @as([]const u8, "connected") else "offline" } }, .{});
                         defer a.free(reply);
                         try to_pi.append(reply);
-                    } else if (paused or wrong_mcp_host or connection == null or !std.mem.eql(u8, request.machineId, self.host().machineId) or (if (request.operation == .mcp_call) std.mem.indexOfScalar(wire.WorkerCapability, self.host().capabilities.?, .mcp) == null else !supported(request.operation) and self.clients == null)) {
+                    } else if (paused or wrong_mcp_host or connection == null or !std.mem.eql(u8, request.machineId, self.rex.machineId) or (request.operation == .mcp_call and std.mem.indexOfScalar(wire.WorkerCapability, self.rex.capabilities, .mcp) == null)) {
                         try failure(&to_pi, request, false);
                     } else {
                         try to_worker.append(copy);

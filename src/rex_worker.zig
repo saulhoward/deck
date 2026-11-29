@@ -200,5 +200,5 @@ fn connected(native: Native, a: std.mem.Allocator, dir: std.Io.Dir, cwd: []const
     try storage.save(native, a, dir, "rex-connection.json", connection.*);
     var effects_tunnel = try forward.Tunnel.open(native, a, connection.executable, connection.server, sid, @intCast(ack.port), &stopping);
     defer effects_tunnel.close();
-    try worker.sessionRex(native, .{ .hubId = ack.hubId, .machineId = machine, .rexClient = connection.rexClient, .launcher = true, .drain = drain }, implementation, journal, &effects_tunnel, &session_stopping, null);
+    try worker.sessionRex(native, .{ .hubId = ack.hubId, .machineId = machine, .rexClient = connection.rexClient, .launcher = true, .drain = drain }, implementation, journal, &effects_tunnel, &session_stopping);
 }

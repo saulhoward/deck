@@ -83,7 +83,7 @@ const Runner = struct {
     error_seen: ?anyerror = null,
     fn run(self: *Runner) void {
         const link = self.fixture.link;
-        worker.sessionLoopback(Native.testing(), .{ .hubId = link.rex.?.hubId.?, .machineId = machine, .rexClient = self.fixture.client, .launcher = true }, implementation, self.journal, self.fixture.address, &self.stop, null) catch |err| {
+        worker.sessionLoopback(Native.testing(), .{ .hubId = link.rex.hubId.?, .machineId = machine, .rexClient = self.fixture.client, .launcher = true }, implementation, self.journal, self.fixture.address, &self.stop) catch |err| {
             self.error_seen = err;
         };
     }

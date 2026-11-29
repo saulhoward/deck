@@ -13,7 +13,7 @@ import { launcherResponse } from "./launcher-hub.js";
 import { launcherCommand } from "./launcher-client.js";
 import { LauncherDrafts } from "./launcher-drafts.js";
 import { validLaunchRequest,validLaunchResponse } from "./launcher-contracts.js";
-import { validWorkerFrame,validRegistry,validHello } from "./remote-contracts.js";
+import { validWorkerFrame } from "./remote-contracts.js";
 import { taskClientResponse } from "./remote-clients.js";
 import { counterTool } from "./mcp.test.support.js";
 import { profileGrant } from "./mcp-tools.js";
@@ -38,9 +38,6 @@ async function fixture(){
  return {root,client,target,get runtime(){return runtime;},restart:async()=>{await runtime.close();runtime=await DeckRuntime.open(join(root,"pi.sqlite"),options);},send,envelope,plans,calls:()=>calls,close:async()=>{await runtime.close();await rm(root,{recursive:true,force:true});}};
 }
 test("launcher authority is explicit, ordered and exclusive from task scope",()=>{
- const client={executable:"/tools/deck",socket:"/private/client.sock"},host={machineId:machine,peer:{nodeId:"nWorker",userId:"42"},client:false,implementation:"a".repeat(64),capabilities:["files","bash","rex","mcp","launcher"],rexClient:client};
- assert.ok(validRegistry({version:1,hubId:uuid,hosts:[host]}));assert.equal(validRegistry({version:1,hubId:uuid,hosts:[{...host,rexClient:undefined}]}),false);
- const hello={version:1,hubId:uuid,machineId:machine,connectionId:"c".repeat(64),implementation:host.implementation,capabilities:host.capabilities,rexClient:client};assert.ok(validHello(hello));assert.equal(validHello({...hello,capabilities:["files","bash","launcher","rex"]}),false);
  const frame={connectionId:"a".repeat(64),id:"b".repeat(64),body:"{}"};assert.equal(validWorkerFrame(frame),false);assert.ok(validWorkerFrame({...frame,launcher:{hubId:uuid}}));assert.equal(validWorkerFrame({...frame,launcher:{hubId:uuid},scope:{hubId:uuid,chatId:"2",allocationId:uuid,blockId:`block:${uuid}`}}),false);
  for(const command of ["admit","login_start","set_tool_profiles","create_task","rex_startup"])assert.equal(validLaunchRequest({...req("launch_list"),command}),false);
  const create=req("launch_create",{requestId:uuid,title:"exact",cwd:"/workspace",problem:""});assert.ok(validLaunchRequest(create));
