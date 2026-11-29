@@ -48,7 +48,7 @@ const timer = setInterval(() => { if (fs.existsSync(${JSON.stringify(gate)})) { 
 import {spawn} from 'node:child_process';
 const child = spawn(${JSON.stringify(binary)}, ${JSON.stringify([command, f.path])}, {detached:true,stdio:'ignore',env:{...process.env,OPENAI_API_KEY:'PRIVATE',NODE_OPTIONS:'--no-warnings'}});
 child.once('error', (error) => { console.error(String(error)); process.exit(1); });
-child.once('spawn', () => { console.log(child.pid); child.unref(); });
+child.once('spawn', () => { process.stdout.write(child.pid + '\\n'); child.unref(); });
 `], { encoding: "utf8", timeout: 5000 });
     assert.equal(launcher.status, 0, launcher.stderr);
     pid = Number(launcher.stdout.trim()); assert.ok(pid > 0, JSON.stringify({ stdout: launcher.stdout, stderr: launcher.stderr }));
