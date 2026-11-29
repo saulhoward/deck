@@ -110,7 +110,7 @@ Use fake models and disposable MCP servers for deterministic acceptance. Real pr
 
 ## Phase 3 — Route MCP to assigned workers
 
-**Status: passed on the recorded Darwin arm64 pair.** The [fresh acceptance run](HISTORY.md#mcp-two-machine-acceptance) used new disposable state/server/model, actual Tailscale verification and newly reviewed binary/capability pins. Worker and fixed-hub tools, account/workspace isolation, remote TUI detach/reopen/input, cancellation, accepted-null and completed-result recovery, and offline no-fallback behavior passed without replay or silent grant changes. Isolated tests additionally cover MCP without Rex, third-worker forwarding refusal and malformed/stale protocol cases. No historical scopes, live credentials or production services were reused/replaced.
+**Status: superseded.** Worker-hosted MCP was removed with the static worker path; Rex-enrolled workers register without MCP, so MCP tools now run only on the hub. **Earlier status: passed on the recorded Darwin arm64 pair.** The [fresh acceptance run](HISTORY.md#mcp-two-machine-acceptance) used new disposable state/server/model, actual Tailscale verification and newly reviewed binary/capability pins. Worker and fixed-hub tools, account/workspace isolation, remote TUI detach/reopen/input, cancellation, accepted-null and completed-result recovery, and offline no-fallback behavior passed without replay or silent grant changes. Isolated tests additionally cover MCP without Rex, third-worker forwarding refusal and malformed/stale protocol cases. No historical scopes, live credentials or production services were reused/replaced.
 
 **Scope:** reuse Phase 2's native component and receipt contract over the existing verified worker architecture.
 
@@ -126,7 +126,7 @@ Use fake models and disposable MCP servers for deterministic acceptance. Real pr
 
 ## Phase 4 — Add the remote create/open launcher
 
-**Status: passed for the recorded scope on 2026-11-13.** Final source/installed tests and fresh two-machine acceptance cover the explicit launcher authority, normal create/open, exact recovery, lost open/startup ACKs, refusals, central mock generation with selected MCP profiles, and cleanup. This is not deployment or live-provider/service acceptance; see [History](HISTORY.md#phase-4-remote-launcher).
+**Status: superseded.** `--launch-from` read the static worker's `worker.json` and was removed with that path. On a Rex-enrolled worker, `deck agent` lists, creates and opens tasks through the same launcher authority. **Earlier status: passed for the recorded scope on 2026-11-13.** Final source/installed tests and fresh two-machine acceptance cover the explicit launcher authority, normal create/open, exact recovery, lost open/startup ACKs, refusals, central mock generation with selected MCP profiles, and cleanup. This is not deployment or live-provider/service acceptance; see [History](HISTORY.md#phase-4-remote-launcher).
 
 The first launcher is an explicit, plain command surface: `deck agent --launch-from ABS_WORKER_DIRECTORY` lists at most 25 scanned conversations per page; `--new JSON --confirm` creates and separately requests opening, `--open ID --confirm` opens an assigned independent task, and `--inspect ID` observes it. `--drafts`, explicit creation `--retry UUID --confirm`, and `--discard UUID --confirm` handle local uncertainty. No implicit cwd/task selection, login or mutation-on-reconnect is permitted.
 

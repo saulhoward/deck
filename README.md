@@ -2,7 +2,7 @@
 
 Deck is a personal coding-agent tool. It has a Zig hub, command-line client, and terminal user interface (TUI). One TypeScript runtime uses Pi to store conversations and run agents. Zig runs local file and shell tools. Rex can keep task terminals open.
 
-**Deck is a prototype.** Automatic state setup, managed hub sessions, and local/remote task startup through Rex are implemented. The new flow requires **Rex API 14 or newer** and has isolated Darwin tests; actual HTTPS/two-machine acceptance is still outstanding. Earlier [two-machine acceptance](docs/HISTORY.md#phase-0-two-machine-acceptance) covers the separate manually registered API-10 workflow, not the new transport. Tools run with your user permissions; the workspace is not a sandbox.
+**Deck is a prototype.** Automatic state setup, managed hub sessions, and local/remote task startup through Rex are implemented. The new flow requires **Rex API 14 or newer** and has isolated Darwin tests; actual HTTPS/two-machine acceptance is still outstanding. Earlier [two-machine acceptance](docs/HISTORY.md#phase-0-two-machine-acceptance) covered the manually registered Tailscale workflow, which has since been removed, not the new transport. Tools run with your user permissions; the workspace is not a sandbox.
 
 ## Documentation
 
@@ -46,13 +46,13 @@ For a native-only worker without the TUI or Node/Pi runtime, install `github:sau
 - Run the hub under an external service manager and open its control TUI with `deck hub`.
 - Give each task a name, problem statement, description, one primary chat, an explicit execution-machine/cwd binding, and optional Pi-owned subagents. List saved tasks with their children; distinguish connectivity, activity and terminal presence.
 - Let the hub model discover, create and message tasks. Let primary task agents message other tasks and explicitly report to the hub, with provenance and bounded message chains rather than automatic acknowledgement loops.
-- From the hub, inspect tasks read-only and open/reopen their assigned-host Rex sessions. The opt-in remote `deck agent --launch-from ...` launcher selects an existing task or explicitly creates one through the hub before Rex starts its task-locked TUI. It does not create another hub or infer task identity from the current directory.
+- From the hub, inspect tasks read-only and open/reopen their assigned-host Rex sessions. On a worker, `deck agent` selects an existing task or explicitly creates one through the hub before Rex starts its task-locked TUI. It does not create another hub.
 - Keep direct human input and agent-origin messages in the same primary task conversation. Model/thinking changes remain chat-scoped and idle-only in writable clients.
-- Expose approved **native MCP tools**, hosted on the hub or the assigned worker. A task's saved tool profile determines access; attaching a different TUI does not change tools or credentials. Closing a terminal does not stop the agent or its tool host.
+- Expose approved **native MCP tools**, hosted on the hub. A task's saved tool profile determines access; attaching a different TUI does not change tools or credentials. Closing a terminal does not stop the agent or its tool host.
 
 **Native MCP means Deck-owned MCP client transport and process supervision in Zig, with Pi owning durable tool invocations.** It does not mean loading Pi coding-agent extensions, reusing a running Pi session, or running another agent on each worker. MCP server programs are separate, explicitly installed software and may themselves need Node or Python. The native worker does not acquire those runtimes as mandatory dependencies. Service credentials stay with the configured tool host; model credentials stay at the hub. Reusing an MCP server configuration requires explicit Deck setup and approval, not automatic discovery of `.pi` files or arbitrary plugin execution.
 
-Assigned-host task clients have isolated tests and a recorded two-machine Darwin arm64 acceptance run. That run used disposable registrations and mock providers, not a permanent service deployment. **Phase 1 is implemented:** `deck hub`, creation-time task briefs, grouped inspection, registered-host selection and explicit task-to-hub messaging. Native stdio MCP and explicit per-task profiles are implemented, with source/installed tests and [fresh two-machine MCP acceptance](docs/HISTORY.md#mcp-two-machine-acceptance) on the recorded Darwin arm64 pair. The explicitly approved remote bootstrap launcher is implemented, with [fresh Phase 4 acceptance](docs/HISTORY.md#phase-4-remote-launcher). Normal `deck agent` now opens the task creation form, using a local hub or the explicitly selected remote coordinator. Its new API-14 forwarding/adoption flow has separate [validation and limits](docs/HISTORY.md#automatic-startup-and-rex-forwarding); historical two-machine acceptance is not reused as its proof. Explicit direct-client and manual launcher flags remain available.
+Assigned-host task clients have isolated tests. A recorded two-machine Darwin arm64 acceptance run covered them on the static worker path, since removed; it used disposable registrations and mock providers, not a permanent service deployment. **Phase 1 is implemented:** `deck hub`, creation-time task briefs, grouped inspection, registered-host selection and explicit task-to-hub messaging. Native stdio MCP and explicit per-task profiles are implemented on the hub. Worker-hosted MCP, which had [two-machine acceptance](docs/HISTORY.md#mcp-two-machine-acceptance), was removed with the static worker registration. Normal `deck agent` now opens the task creation form, using a local hub or the explicitly selected remote coordinator. Its new API-14 forwarding/adoption flow has separate [validation and limits](docs/HISTORY.md#automatic-startup-and-rex-forwarding); historical two-machine acceptance is not reused as its proof. Explicit direct-client flags remain available.
 
 Interactive child terminals and captured, headless scheduled jobs remain later goals. Jobs will reuse their task/chat, with distinct per-run admission identities and captured file settings; jobs and their children will never allocate Rex terminals. See the [target architecture](docs/DEVELOPER.md#target-interactive-and-scheduled-architecture), [MCP boundary](docs/DEVELOPER.md#target-native-mcp-tools), and [phased plan](docs/ROADMAP.md#next-implementation-sequence). The instructions below describe what works now.
 
@@ -133,7 +133,7 @@ Selection is `--hub` → `DECK_HUB_REX_HOST` → local. Only authenticated host/
 
 The worker, task terminal and cwd stay on the **invoking machine**. Remote startup registers and reuses a compatible detached native worker automatically. It has receipts and private connection metadata, not inference, a provider store or a Pi database. Closing the launcher/TUI does not stop the worker or task. After a client update, `deck agent --hub ...` can negotiate a **live worker upgrade using the installed local package**. When both hub and worker support handoff protocol 1, it pauses admission only for that worker, checks all its canonical work, drains native jobs without cancelling them, and replaces the daemon while retaining its actual writer lock. The hub and other workers stay running. It downloads nothing and never treats the hub's executable hash as a Mac/Linux compatibility test. Busy work, unclaimed forms, unsupported peers or unsafe packages defer the upgrade rather than forcing replacement. See [worker upgrades](#upgrade-an-automatic-worker).
 
-Legacy workers without the handoff endpoint still reuse their verified original client, including its older UI and compiled Rex checks. Keep that package installed; use the checked offline transition once to reach a handoff-capable version. Identity conflicts, unconfirmed session creation, missing/changed packages and unsupported wrappers still refuse. Automatic enrollment has eight pinned worker slots; it is not automatic worker migration/retirement. Worker-local MCP configuration still uses the explicit advanced setup below; automatic enrollment advertises files/bash/Rex/launcher, not MCP.
+Legacy workers without the handoff endpoint still reuse their verified original client, including its older UI and compiled Rex checks. Keep that package installed; use the checked offline transition once to reach a handoff-capable version. Identity conflicts, unconfirmed session creation, missing/changed packages and unsupported wrappers still refuse. Automatic enrollment has eight pinned worker slots; it is not automatic worker migration/retirement. Automatic enrollment advertises files/bash/Rex/launcher, not MCP: workers do not host MCP servers.
 
 The form shows the cwd and requires a nonblank **Problem** (2,048 UTF-8 bytes maximum). **Description** is optional (8,192 bytes); omitted and explicitly empty are distinct. Enter moves between fields/buttons; Shift-Enter or Insert-mode Ctrl-J inserts a newline. Ctrl-E toggles description presence. Choose **Create & open** (**Create & attach here** with `--here`), or press Ctrl-S, to create the task and open its chat. Paste is literal. Problem and description are saved exactly as the task brief; the display title is derived separately. Neither field is sent as a user message or saved as an input draft.
 
@@ -170,7 +170,7 @@ Startup refusals include `deck: native startup reason: CODE` to distinguish the 
 
 Names resolve to authoritative IDs among this worker's independent tasks. Resume reuses a running client or opens after definite exit; it creates no task and replays no initial input. Unconfirmed allocation/opening refuses instead of blindly creating another terminal. Recovery retrieves the original creation and its saved brief without opening a terminal or submitting input. If the original form remains open, choose **Retry** there; otherwise resume the task and send a message when ready. Input drafts left by older clients remain available for explicit `:retry` or `:discard`, but are never sent automatically. Discard only removes local recovery intent/drafts; it does not cancel/delete a task, stop a worker or kill a possible Rex session. Inspect ambiguous terminal creation before discarding its fence.
 
-`--directory STATE` selects local client/worker storage; without it, `DECK_CLIENT_STATE_DIRECTORY` can override the default client root. `--port` selects the coordinator's loopback port (default 52800), not a public listener. Advanced `--rex ABSOLUTE_PATH` / `--server unix:///absolute/socket` select the invoking machine's Rex. Direct `deck agent --tui`, `--task` and the legacy `--launch-from` workflow retain their separate behavior.
+`--directory STATE` selects local client/worker storage; without it, `DECK_CLIENT_STATE_DIRECTORY` can override the default client root. `--port` selects the coordinator's loopback port (default 52800), not a public listener. Advanced `--rex ABSOLUTE_PATH` / `--server unix:///absolute/socket` select the invoking machine's Rex. Direct `deck agent --tui` and `--task` retain their separate behavior.
 
 ## Build and try offline
 
@@ -335,7 +335,7 @@ These restrictions govern Deck coordination APIs, **not a hostile-code sandbox**
 
 ### Native stdio MCP
 
-Deck exposes explicitly approved MCP tools through the existing hub-owned Pi runtime. Zig supervises one isolated stdio server process per invocation/probe, on the assigned worker or hub. **No tools are granted by default.** Ordinary independent tasks start without grants; captured and managed children inherit the parent's selection. Configuration/grant controls are currently an advanced **trusted-local hub API workflow**, not a TUI picker or model tool. Task-scoped clients cannot use them.
+Deck exposes explicitly approved MCP tools through the existing hub-owned Pi runtime. Zig supervises one isolated stdio server process per invocation/probe, on the hub. Workers do not host MCP servers. **No tools are granted by default.** Ordinary independent tasks start without grants; captured and managed children inherit the parent's selection. Configuration/grant controls are currently an advanced **trusted-local hub API workflow**, not a TUI picker or model tool. Task-scoped clients cannot use them.
 
 The supported protocol is **MCP 2025-06-18**, with a strict bounded JSON Schema subset and text/structured tool results. No Pi coding-agent plugins, automatic `.pi` discovery, package installation, HTTP transport or OAuth are provided. Server programs and any Node/Python dependencies are separately installed. The worker package remains native-only. Source/installed checks and [fresh Phase 3 real-machine acceptance](docs/HISTORY.md#mcp-two-machine-acceptance) passed with fake models and disposable servers on one Darwin arm64 pair. This does not imply live-service/provider, HTTP/OAuth or Linux runtime acceptance.
 
@@ -380,11 +380,9 @@ deck serve --directory /private/hub-state \
   --mcp /private/host-profiles.json --mcp-catalog /private/catalog.json
 ```
 
-`$TASK` means the saved task cwd on that exact host. An absolute profile cwd is fixed and never adopts the caller's cwd. A task can receive profiles on its assigned machine and separately approved **fixed-cwd hub services**, not arbitrary third-worker profiles.
+`$TASK` means the saved task cwd on the hub. An absolute profile cwd is fixed and never adopts the caller's cwd. A task on the hub can receive both kinds; a task on a worker can receive only **fixed-cwd hub services**.
 
-For a worker, opt in with `deck-worker init ... --mcp /private/host-profiles.json`. Initialization creates its machine ID; use the new private `worker.json` identity when preparing the host profile file, before `identity`/`run`. For an existing stopped worker, preserve its identity/receipts and explicitly add the `mcp` configuration path. Review its new identity and approve the exact binary digest plus ordered `files,bash,mcp` or `files,bash,rex,mcp` capabilities on the hub. MCP does not require Rex. `deck-worker mcp export|probe` provides the same native diagnostics.
-
-Combine reviewed exports into one hub catalog (`{"version":1,"profiles":[...]}`), preserving exported profile rows unchanged. The catalog is private and at most 256 KiB. Every remote profile must belong to an explicitly MCP-enabled registered route. Catalog-only `serve --mcp-catalog ...` is allowed for remote-only tools; local profiles also need `--mcp`. These flags do not enroll or reconnect workers themselves.
+Combine reviewed exports into one hub catalog (`{"version":1,"profiles":[...]}`), preserving exported profile rows unchanged. The catalog is private and at most 256 KiB. The hub refuses a catalog profile for any other machine. Its profiles also need `--mcp`. These flags do not enroll or reconnect workers.
 
 #### Grant a conversation explicit profiles
 
@@ -521,7 +519,7 @@ Restore keeps identities and workspace bindings. Do not run source and restored 
 
 ### Start without draining: `deck serve --force`
 
-If you want to **lose all unfinished work**, stop the old hub, wait for its writer lock to be released, and take an offline backup. Then run `deck serve --force` once, with your usual `--directory`, provider and worker options. The hub state directory must be owner-only (normally `0700`). You do not need the original build or an online worker. Do **not** leave `--force` in a service restart command: it discards work even when the build matches.
+If you want to **lose all unfinished work**, stop the old hub, wait for its writer lock to be released, and take an offline backup. Then run `deck serve --force` once, with your usual `--directory` and provider options. The hub state directory must be owner-only (normally `0700`). You do not need the original build or an online worker. Do **not** leave `--force` in a service restart command: it discards work even when the build matches.
 
 - All chats are included, even owned children, background tasks, parked runs and queued writes. Tasks become terminal; queued/placed submissions become unanswered. Queued input and live generation/tool previews are discarded. Chat history, already-placed input, request IDs, bindings, credentials and native receipts stay intact. Nothing is resubmitted.
 - The hub releases its saved worker-upgrade admission and routing locks. It keeps the current approved worker pins and enough evidence to recognize a delayed upgrade reply. No worker contact or drain is needed for the **start**. This does not steal an OS lock, stop a worker, erase a client draft or undo a shell, file, MCP or Rex effect. An already-issued operation may still be running. Check the assigned machine before issuing replacement work.
@@ -566,131 +564,13 @@ Transfer directories must already exist, be canonical and owner-only (`0700`); a
 
 After a lost acknowledgement or partial failure, keep services stopped and retry the **same plan/approval**. Hub approval and worker apply are individually durable/idempotent, not a distributed atomic transaction. Do not delete metadata to “start over.” Changes since preparation, an uncertain session, unfinished hub work, unsupported formats or more than eight distinct predecessor client paths refuse. Old hub binaries may reject the new registration metadata: restart the upgraded hub, not an uncoordinated rollback. The offline artifacts remain separate from the live protocol; neither path silently rolls back a partially committed transition.
 
-## Register a files/bash worker
+### Retire a static Tailscale worker
 
-This default configuration enables **files/bash only**. [Rex task clients](#enable-assigned-host-rex-task-clients) require explicit additional approval. Pi, models, history, and credentials stay at the hub. The worker uses its saved machine ID/cwd; disconnection never redirects its work locally. [Phase 0 acceptance](docs/HISTORY.md#phase-0-two-machine-acceptance) exercised real OS Tailscale peers on two Darwin arm64 hosts. The separate isolated TCP suite still uses injected verifier identities; neither proves every platform or deployment.
-
-Both OS hosts need a running Tailscale backend and an explicit absolute Tailscale executable. An embedded Rex service's node identity is **not** automatically the worker OS's identity. Do not expose the loopback chat API or reuse a Rex HTTPS URL as a worker endpoint.
-
-1. Build `nix build path:.#worker --out-link result-worker` for the native-only package. It contains `deck-worker`, with no Node/Pi runtime dependency. The full package also includes it. Use the **same executable** for identity approval and running: `deck worker` is another entry point, but its binary digest differs.
-2. Obtain the existing hub's `hubId` from its status, its direct OS Tailscale IP (`tailscale ip -4`), and its exact peer identity:
-   ```sh
-   deck-worker peer --tailscale /absolute/path/to/tailscale
-   ```
-   On macOS the executable may be `/Applications/Tailscale.app/Contents/MacOS/Tailscale`. Peer user IDs are emitted as strings; do not round-trip them through floating-point JSON numbers.
-3. On the worker, initialize a **new, absolute, dedicated** directory. Its parent must exist:
-   ```sh
-   deck-worker init --directory /absolute/new-worker-state \
-     --hub-id HUB_ID --hub-address HUB_TAILSCALE_IP:52901 \
-     --hub-node HUB_STABLE_NODE_ID --hub-user HUB_DECIMAL_USER_ID
-   deck-worker identity --directory /absolute/new-worker-state \
-     --tailscale /absolute/path/to/tailscale
-   ```
-   Initialization creates a private machine identity and hub pins, not a Pi store or connection. Review the returned machine ID, OS peer, implementation SHA-256, and ordered `files,bash` capabilities independently before approving them.
-4. On the hub, create a private regular registry file (mode `0600`), with this shape. Replace every placeholder with approved values. Each worker needs its own hub-side Tailscale listener port; at most eight workers are enabled:
-   ```json
-   {
-     "version": 1,
-     "hubId": "HUB_ID",
-     "hosts": [{
-       "machineId": "WORKER_32_HEX_MACHINE_ID",
-       "peer": { "nodeId": "WORKER_STABLE_NODE_ID", "userId": "WORKER_DECIMAL_USER_ID" },
-       "client": false,
-       "implementation": "WORKER_BINARY_SHA256",
-       "capabilities": ["files", "bash"],
-       "listen": "HUB_TAILSCALE_IP:52901"
-     }]
-   }
-   ```
-5. After settling all hub work, start the hub with the approved registry (keep its normal provider/model options), then run the worker:
-   ```sh
-   # Hub: separate worker listeners; chat API remains loopback-only.
-   deck serve --directory /absolute/hub-state \
-     --workers /absolute/private/registry.json --tailscale /absolute/path/to/tailscale
-   # Worker: outbound connections; no worker listener or provider login.
-   deck-worker run --directory /absolute/new-worker-state \
-     --tailscale /absolute/path/to/tailscale
-   ```
-
-Registrations are loaded at hub startup, not auto-discovered or hot-reloaded. The worker verifies the hub on both actual sockets; the hub verifies the worker, pins, capabilities, and fresh generation. The connected log is a connection event, not proof of task completion. Reconnect uses backoff and never replays effects. Lost outcomes remain uncertain; an explicit original-identity retry consults retained receipts. Keep the worker configuration and receipts together, and never run divergent copies of its state.
-
-Existing saved bindings use the worker through the native adapter. Files/bash-only workers still refuse Rex. Do not start `deck serve` on the worker to join the hub—that creates another hub.
-
-`deck remote-check` remains a read-only peer/registration diagnostic with `connection: "not_checked"`; it does not enroll or connect anything. See [transport details and limits](docs/DEVELOPER.md#registered-filesbash-workers).
-
-## Enable assigned-host Rex task clients
-
-Rex over Tailscale provides terminal access; Deck adds **no second user login**. A remote task TUI connects to a private Unix socket on its worker. Its task commands travel on a separate bounded channel of the same verified worker link, not through a remotely exposed hub HTTP API. Pi, inference, history, and scheduling remain on the hub.
-
-1. Install the full Deck client and a supported Rex CLI/server on the execution host. Run Rex and the worker as the same OS user so its terminals can access the private client socket. The native-only worker package does not contain the TUI or Node; installing the client separately does not make the worker daemon a Pi runtime. Rex must be reachable through a **worker-local Unix endpoint**, with API **8 or newer**. HTTPS terminal-allocation targets and revisions below 8 are refused; remote coordinator forwarding separately requires API 14+.
-2. For a **new** worker, add `--client /absolute/path/to/deck` to `deck-worker init`. The worker saves that client path and a derived `client.sock` path inside its private state directory (socket path at most 100 UTF-8 bytes). `identity` now emits ordered `files,bash,rex` capabilities plus:
-   ```json
-   {
-     "rexClient": {
-       "executable": "/absolute/path/to/deck",
-       "socket": "/absolute/worker-state/client.sock"
-     }
-   }
-   ```
-   For an existing worker, first settle work and stop it. Preserve its machine ID, hub pins, and receipts; add this exact `rexClient` object to its private `worker.json` rather than reinitializing or copying the directory. The socket must be that directory's `client.sock`.
-3. Review the new `identity` output. Approve the exact client/socket pair and ordered capabilities alongside the existing machine/peer/binary pins in the hub registry. Keep `client:false`: that separate diagnostic role does not grant general remote hub access. Changes require a controlled hub restart, not hot reload. Start the worker normally with `run`.
-4. From the **hub chat**, create an explicitly bound task in the TUI (Esc first):
-   ```text
-   :task-at {"machineId":"WORKER_32_HEX_MACHINE_ID","cwd":"/remote/project with spaces","title":"Remote task"}
-   ```
-   Replace the placeholder with the actual 32-hex machine ID. The TUI command line is limited to 256 UTF-8 bytes and does not accept pasted commands. For a longer target, paste the same JSON into the `:new` **TASK BRIEF** editor. Title, host, cwd, and request ID are saved before creation is sent. Creation ACK clears that draft before the separate best-effort Rex open. If the worker/Rex is unavailable or opening is unconfirmed, the task stays saved; inspect and explicitly `:rex open` it from the hub. **Do not repeat task creation to recover a terminal.** `:task TITLE` still uses the hub's saved workspace, not the most recently opened terminal.
-
-Default Rex discovery runs on the assigned worker. Saved targets bypass discovery. No local fallback, migration, terminal adoption, input replay, or automatic allocation retry occurs.
-
-The client must register its exact hub/task/allocation and native `REX_BLOCK` before participation. The hub independently checks the saved host, cwd, ownership, current allocation, approved client/socket, and block on every relay command and again at mutation admission. Remote task clients cannot list/switch unrelated tasks, log in, access the hub chat, or replace arbitrary terminals. Their narrow exceptions are creating their own direct managed child and opening that child's TUI in the parent's confirmed Rex session. Parent IDs, canonical ownership, relationship, machine/cwd, allocation and revocation are rechecked; generic `create_task` and `rex_open` remain denied. Use the hub for other opening/reopening. Their status omits global Pi inspection. Detaching does not stop work. Reconnect resumes reads only; lost mutation acknowledgements retain drafts for explicit original-identity recovery.
-
-All three sockets (effects, control, clients) independently verify their actual Tailscale peer and bind one fresh generation. Revocation, replacement, or config drift cannot silently attach an old client to another task. Changing an approved client path requires explicitly closing/reopening affected terminals; retain the old immutable build and settle work first. No live hub or remote machine is upgraded by building this feature.
-
-Validation includes isolated sockets/FIFOs with injected peer verification and a separate [real two-machine run](docs/HISTORY.md#phase-0-two-machine-acceptance) with production Tailscale peer verification. The latter exercised managed startup, central task input/history, same-PID reconnect, lost-ACK draft recovery, native effect faults and explicit same-conversation reopen. It used a private Rex API 10/Unix server; the existing API 9 service was used only for operator access, not allocation acceptance. The current minimum-version policy accepts API 9 for advanced allocation, but that does not expand the historical test evidence. No live provider or desktop GUI acceptance is implied.
-
-## Enable the remote launcher
-
-This is a separate, narrow permission—not an extension of a task client's authority. On a **new disposable or explicitly approved worker**, add `--launcher` alongside `--client /absolute/installed/deck` during `deck-worker init`. For an existing worker, stop/drain it, preserve its identity and receipts, and explicitly add `"launcher": true` to its private configuration. Review/reapprove its current binary digest, client/socket and ordered capabilities on the hub: `files,bash,rex,launcher`, or `files,bash,rex,mcp,launcher`. Restart through the controlled upgrade procedure; neither catalogs nor a client request can grant this permission.
-
-Approval covers independent tasks assigned to this **OS machine**, not an individual human login or a sandbox. It grants no hub chat, child-task, other-host, provider-login, configuration or MCP-grant authority. Task-scoped RPC remains allocation-bound. A full Deck client must be installed at the approved path; the standalone worker still has no Node/Pi dependency or model loop.
-
-From that worker:
-
-```sh
-# Explicit worker configuration selects the pinned hub. No cwd/task inference.
-deck agent --launch-from /private/worker-state
-deck agent --launch-from /private/worker-state --list --after 25
-
-# Exact title/cwd and optional immutable brief. --confirm is required.
-deck agent --launch-from /private/worker-state \
-  --new '{"title":"Fix tests","cwd":"/absolute/project","problem":"Failing tests","description":""}' \
-  --confirm
-
-# Existing assigned independent tasks only.
-deck agent --launch-from /private/worker-state --open 11 --confirm
-deck agent --launch-from /private/worker-state --inspect 11
-```
-
-Listing scans at most 25 conversations; follow the returned `next` cursor even if the filtered page is empty. IDs above are examples, not task selection by labels or paths. The launcher cannot select a Rex executable/endpoint: configure a supported local Rex default on the worker. An existing allocation retains its target. Rex API 8+ over a worker-local Unix socket is the supported allocation surface.
-
-Creation follows **save exact private draft → create → validate ACK → clear that draft → separate best-effort Rex open**. Creation starts no generation and grants no MCP profiles. Existing selections remain unchanged; only trusted-local hub controls can grant profiles. An open ACK means admission, not terminal readiness. The assigned worker launches the approved TUI, which must complete pinned hub/task/allocation/block startup before accepting input. Opening does not promise GUI focus or attach the invoking shell.
-
-On an unconfirmed result:
-
-```sh
-deck agent --launch-from /private/worker-state --drafts
-# Creation only: explicit retry recovers the same task, but does NOT open it.
-deck agent --launch-from /private/worker-state --retry CREATION_DRAFT_UUID --confirm
-# Inspect/reconcile an uncertain open first. Open drafts cannot be retried.
-deck agent --launch-from /private/worker-state --inspect CHAT_ID
-deck agent --launch-from /private/worker-state --discard DRAFT_UUID --confirm
-```
-
-Drafts live under the normal client-state root in a private `launcher-drafts` namespace keyed by hub and machine. Pending drafts block new launcher mutations until explicitly recovered/discarded. Discarding is local, not rollback; a new explicit open can create another terminal and supersede the old allocation. A failed open never recreates the acknowledged task. Reconnect/list/inspect never replay mutations, and a missing approval, offline worker or unsupported Rex never selects another host. Bare/local `deck agent`, the hub TUI and task inspection retain their existing behavior.
+`deck serve --workers`, `deck-worker init|identity|run` and `deck agent --launch-from` are gone; Rex enrollment through `deck agent --hub ...` is the only remote worker path. First check the old worker directory's `operations/` for receipts with a null result (accepted, outcome uncertain) and reconcile those effects by hand. Then delete that directory (`worker.json`, `writer.lock`, `operations/`, `client.sock`) and the hub's private `registry.json`. Nothing reads them now.
 
 ## Limits and trust
 
-- The chat API listens only on loopback and trusts local OS users. Worker listeners authenticate registered Tailscale machines, not individual OS users. Task scopes expose allocation-scoped commands; separately approved launchers expose list/create/open/inspect plus explicit current-terminal attachment to independent tasks assigned to that worker. Attachments allow bounded task reads/input/settings/stop/instruction import, not Rex startup/opening, task creation/navigation, login or tool grants. Neither exposes the general HTTP/login/hub command surface.
+- The chat API listens only on loopback and trusts local OS users. Worker links run over Rex-authenticated tunnels to loopback listeners; Rex host access identifies machines, not individual OS users. Task scopes expose allocation-scoped commands; a worker's launcher authority exposes list/create/open/inspect plus explicit current-terminal attachment to independent tasks assigned to that worker. Attachments allow bounded task reads/input/settings/stop/instruction import, not Rex startup/opening, task creation/navigation, login or tool grants. Neither exposes the general HTTP/login/hub command surface.
 - File and shell tools can access paths outside the workspace, use ordinary symlinks, and contact external services.
 - File tools handle regular UTF-8 files up to 128 KiB. Exact edit requires one match. Bash has a 60-second default timeout, a 300-second maximum, and a 64 KiB output tail.
 - Stored chats, receipts, instructions, credentials, drafts, and backups can contain sensitive plaintext. Display sanitization is not secret redaction.
