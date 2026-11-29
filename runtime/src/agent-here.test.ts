@@ -79,7 +79,7 @@ for (const remote of [false, true]) for (const failure of ["lost_ack", "receipt_
     const first = await f.wizard().handle({ version: 1, id: "create", action: "create", problem: "  Exact problem 日本語\n", description: "" });
     assert.equal(first.phase, "blocked"); assert.ok(first.saved);
     const form = (await startupDraft(f.record, f.files))!, bytes = await readFile(join(f.files.directory, "form.json"));
-    assert.equal(form.adoptionId, undefined); assert.equal(form.inputId, undefined); assert.equal(form.description, "");
+    assert.equal(form.adoptionId, undefined); assert.equal(form.description, "");
     assert.equal((await f.runtime.listChats()).items.length, 2, "creation committed before the injected failure");
     const count = f.calls.length, restarted = f.wizard();
     for (let i = 0; i < 3; i++) assert.equal((await restarted.handle(poll)).phase, "blocked");

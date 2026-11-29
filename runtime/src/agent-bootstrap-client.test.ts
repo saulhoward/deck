@@ -13,7 +13,7 @@ import { DraftStore } from "./drafts.js";
 import type { RexBootstrapRecord, TuiRequest, TuiResponse } from "./generated/contracts.js";
 import { encodeFrame, FrameDecoder } from "./protocol.js";
 
-type Options = { legacy?: boolean; attempted?: boolean; startup?: "refused" | "lost_ack" | "wrong_allocation"; form?: "missing" | "invalid" };
+type Options = { savedInput?: boolean; attempted?: boolean; startup?: "refused" | "lost_ack" | "wrong_allocation"; form?: "missing" | "invalid" };
 async function fixture(t: TestContext, options: Options = {}) {
   const local = await clientEnv(), root = local.env.DECK_CLIENT_STATE_DIRECTORY;
   const calls: any[] = [], entries: any[] = [];
@@ -57,12 +57,12 @@ async function fixture(t: TestContext, options: Options = {}) {
   const index = { version: 1, id: record.id, hubId: record.hubId, machineId: record.machineId };
   await indexes.publish(`${record.id}.json`, index); await files.publish("record.json", record);
   const inputId = randomUUID();
-  const form = { version: 1, bootstrapId: record.id, hubId: record.hubId, machineId: record.machineId, cwd: record.cwd, creationId: randomUUID(), adoptionId: randomUUID(), title: "Brief is not input", problem: "  Exact problem 🌍\nnot an automatic prompt  ", description: "Creation metadata only", ...(options.legacy ? { inputId } : {}) };
+  const form = { version: 1, bootstrapId: record.id, hubId: record.hubId, machineId: record.machineId, cwd: record.cwd, creationId: randomUUID(), adoptionId: randomUUID(), title: "Brief is not input", problem: "  Exact problem 🌍\nnot an automatic prompt  ", description: "Creation metadata only" };
   if (options.form !== "missing") await files.publish("form.json", { ...form, ...(options.form === "invalid" ? { bootstrapId: randomUUID() } : {}) });
   if (options.attempted) await files.publish("input-attempt.json", { attempted: true });
   const store = new DraftStore(record.hubId, root);
-  const legacy = { kind: "input" as const, chatId: "2", requestId: inputId, text: form.problem, mode: "steer" as const };
-  if (options.legacy) await store.save(legacy);
+  const saved = { kind: "input" as const, chatId: "2", requestId: inputId, text: form.problem, mode: "steer" as const };
+  if (options.savedInput) await store.save(saved);
   const draftBytes = () => readFile(join(store.directory, `${inputId}.json`));
   const start = () => {
     const child = spawn(process.execPath, [fileURLToPath(new URL("./tui-bridge.js", import.meta.url)), "--port", String(record.port), "--hub-id", record.hubId, "--task", "2", "--rex-allocation", record.claim!.allocationId, "--agent-bootstrap", record.id, "--client-state", root], { env: { ...local.env, REX_BLOCK: record.binding!.blockId } });
@@ -91,12 +91,11 @@ async function fixture(t: TestContext, options: Options = {}) {
     assert.equal(await indexes.read(`${record.id}.json`), undefined);
   };
   const noAdmission = () => assert.deepEqual(calls.filter(c => !["status", "model_settings", "history", "rex_startup"].includes(c.command)), []);
-  return { start, release: () => release.resolve(), pending, completed, noAdmission, calls, files, form, store, legacy, draftBytes, record };
+  return { start, release: () => release.resolve(), pending, completed, noAdmission, calls, files, form, store, saved, draftBytes, record };
 }
 
 test("bootstrap bridge opens a new form as an empty chat; only explicit send admits input", { timeout: 10_000 }, async t => {
   const f = await fixture(t), client = f.start();
-  assert.equal(Object.hasOwn(f.form, "inputId"), false);
   const formBytes = await readFile(join(f.files.directory, "form.json"));
   client.send("poll"); await client.registered();
   await f.pending(); assert.deepEqual(await f.store.list(), []);
@@ -122,18 +121,18 @@ test("bootstrap bridge opens a new form as an empty chat; only explicit send adm
   await client.stop();
 });
 
-for (const attempted of [false, true]) test(`bootstrap bridge retains a legacy input draft${attempted ? " after an earlier attempt" : ""} without automatic admission or retry`, { timeout: 10_000 }, async t => {
-  const f = await fixture(t, { legacy: true, attempted }), bytes = await f.draftBytes();
-  // A fresh bridge after completion must also leave the legacy request alone.
+for (const attempted of [false, true]) test(`bootstrap bridge retains a saved input draft${attempted ? " after an earlier attempt" : ""} without automatic admission or retry`, { timeout: 10_000 }, async t => {
+  const f = await fixture(t, { savedInput: true, attempted }), bytes = await f.draftBytes();
+  // A fresh bridge after completion must also leave the saved request alone.
   for (let launch = 0; launch < 2; launch++) {
     const client = f.start(); client.send("poll");
     if (!launch) { await client.registered(); await f.pending(); assert.deepEqual(await f.draftBytes(), bytes); f.release(); }
     for (let poll = 0; poll < 2; poll++) {
       if (poll) client.send("poll");
       const snapshot = await client.next(); assert.deepEqual(snapshot.entries, []);
-      assert.deepEqual(snapshot.draft, { kind: "input", requestId: f.legacy.requestId, text: f.legacy.text, saved: true, clipped: false });
+      assert.deepEqual(snapshot.draft, { kind: "input", requestId: f.saved.requestId, text: f.saved.text, saved: true, clipped: false });
       await f.completed(); f.noAdmission(); assert.deepEqual(await f.draftBytes(), bytes);
-      assert.deepEqual((await f.store.load(f.legacy.requestId)).request, f.legacy);
+      assert.deepEqual((await f.store.load(f.saved.requestId)).request, f.saved);
     }
     await client.stop();
   }
@@ -142,7 +141,7 @@ for (const attempted of [false, true]) test(`bootstrap bridge retains a legacy i
 });
 
 for (const startup of ["refused", "lost_ack", "wrong_allocation"] as const) test(`bootstrap bridge ${startup} startup neither completes nor admits even queued input`, { timeout: 10_000 }, async t => {
-  const f = await fixture(t, { legacy: true, startup }), bytes = await f.draftBytes(), client = f.start();
+  const f = await fixture(t, { savedInput: true, startup }), bytes = await f.draftBytes(), client = f.start();
   client.send("poll"); client.send("send", { text: "Must not pass failed startup" });
   await client.registered(); await f.pending(); f.release();
   await client.noReply();

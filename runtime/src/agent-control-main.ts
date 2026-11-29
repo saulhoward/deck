@@ -8,8 +8,7 @@ import { LauncherDrafts } from "./launcher-drafts.js";
 import { validStatusSnapshot, type LauncherRequest, type LauncherTask, type ChatListPage } from "./generated/contracts.js";
 import { displayText } from "./tui-session.js";
 import { startupIndexes, bootstrapPath, startupRecord, StartupFiles, finishStartup, missing } from "./agent-storage.js";
-import { AgentWizard, wizardTransport, startupDraft } from "./agent-wizard.js";
-import { DraftStore } from "./drafts.js";
+import { AgentWizard, wizardTransport } from "./agent-wizard.js";
 import { attachedCommand } from "./attached-client.js";
 const [kind, selected, action, root, value, ...extra] = process.argv.slice(2);
 async function main() {
@@ -73,10 +72,6 @@ async function main() {
       const record = await startupRecord(root, id).catch(error => { if (missing(error)) return undefined; throw error; });
       if (record && (record.hubId !== hubId || record.machineId !== machineId || record.draftRoot !== root)) throw new Error("Invalid startup scope");
       await files.publish("discarded.json", { version: 1 }).catch(error => { if (!missing(error)) throw error; });
-      if (record && !("here" in record && record.here)) {
-        const form = await startupDraft(record, files);
-        if (form?.inputId) await new DraftStore(hubId, root).remove(form.inputId);
-      }
       await finishStartup({ id, hubId, machineId, draftRoot: root });
     } else await store.remove(await store.load(value!));
     process.stdout.write("Startup/launcher draft discarded locally; no task or admitted work cancelled.\n"); return;

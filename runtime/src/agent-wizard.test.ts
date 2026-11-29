@@ -56,7 +56,6 @@ for (const remote of [false, true]) test(`${remote ? "worker" : "local"} wizard 
       const saved = (await startupDraft(f.record, f.files))!;
       assert.equal(saved.problem, problem); assert.equal(Object.hasOwn(saved, "description"), description !== undefined);
       assert.equal(saved.description, description);
-      assert.equal(Object.hasOwn(saved, "inputId"), false);
       assert.deepEqual(await new DraftStore(f.record.hubId, f.root).list(), []);
       assert.deepEqual(f.calls.map(c => c.command), ["create_task", "rex_adopt", "rex_status"]);
       assert.equal(f.calls[1]!.args.bootstrap.root, f.root);
@@ -132,24 +131,5 @@ test("pending allocations poll observations only; binding drift fences transitio
     assert.equal((await new DraftStore(f.record.hubId, f.root).list()).length, 0);
     const count = f.calls.length; await f.wizard.handle(req("retry")); assert.equal(f.calls.length, count);
     assert.ok(await f.files.read("form.json")); assert.ok(await f.files.read("discarded.json"));
-  } finally { await f.close(); }
-});
-for (const savedInput of [false, true]) test(`legacy startup recovery/retry never ${savedInput ? "changes" : "recreates"} the problem input draft`, async () => {
-  const f = await fixture();
-  try {
-    const inputId = randomUUID(), form = { version: 1, bootstrapId: f.record.id, hubId: f.record.hubId, machineId: f.record.machineId, cwd: f.record.cwd, creationId: randomUUID(), adoptionId: randomUUID(), inputId, title: "Legacy", problem: " exact legacy problem " };
-    await f.files.publish("form.json", form);
-    const store = new DraftStore(f.record.hubId, f.root);
-    if (savedInput) await store.save({ kind: "input", chatId: "2", requestId: inputId, text: form.problem, mode: "steer" });
-    const before = savedInput ? await readFile(join(store.directory, `${inputId}.json`)) : undefined;
-    assert.equal(await f.wizard.recoverCreation(), "2");
-    assert.deepEqual(f.calls.map(c => c.command), ["create_task"]);
-    assert.equal((await f.wizard.handle(req("retry"))).phase, "ready");
-    assert.deepEqual(f.calls.map(c => c.command), ["create_task", "rex_adopt", "rex_status"]);
-    assert.equal((await store.list()).length, savedInput ? 1 : 0);
-    if (savedInput) assert.deepEqual(await readFile(join(store.directory, `${inputId}.json`)), before);
-    assert.deepEqual(await f.files.read("form.json"), form);
-    await f.wizard.handle(req("discard"));
-    assert.deepEqual(await store.list(), [], "only explicit discard removes the legacy input draft");
   } finally { await f.close(); }
 });

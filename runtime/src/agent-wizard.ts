@@ -1,7 +1,6 @@
 // Creation intent -> durable task ACK -> exact native bootstrap adoption ->
 // allocation verification. The renderer never becomes a hub/task authority.
 import { randomUUID } from "node:crypto";
-import { DraftStore } from "./drafts.js";
 import { hubCommand } from "./hub-client.js";
 import { launcherCommand } from "./launcher-client.js";
 import { StartupFiles, finishStartup, isHere, type StartupRecord } from "./agent-storage.js";
@@ -31,7 +30,7 @@ export async function startupDraft(record: StartupRecord, files: StartupFiles): 
   if (!isHere(record) && record.here) throw new Error("HERE adoption is not a creation form");
   const form = await files.read("form.json");
   if (form === undefined) return;
-  if (!validAgentStartupDraft(form) || (isHere(record) ? form.adoptionId !== undefined || form.inputId !== undefined : !form.adoptionId) || form.bootstrapId !== record.id || form.hubId !== record.hubId || form.machineId !== record.machineId || form.cwd !== record.cwd || !form.problem.trim() || !validBriefBinding(form.title, form.cwd) || !validBrief(briefFields(form))) throw new Error("Invalid exact startup draft; nothing replayed");
+  if (!validAgentStartupDraft(form) || (isHere(record) ? form.adoptionId !== undefined : !form.adoptionId) || form.bootstrapId !== record.id || form.hubId !== record.hubId || form.machineId !== record.machineId || form.cwd !== record.cwd || !form.problem.trim() || !validBriefBinding(form.title, form.cwd) || !validBrief(briefFields(form))) throw new Error("Invalid exact startup draft; nothing replayed");
   return form;
 }
 export type WizardTransport = { hub: (command: string, args: Record<string, unknown>) => Promise<any>; launcher: (request: LauncherRequest) => Promise<any> };
@@ -117,7 +116,7 @@ export class AgentWizard {
     const form = await startupDraft(this.record, this.files);
     if (!form || await this.files.read("discarded.json") !== undefined || await this.files.read("completed.json") !== undefined) throw new Error("No unresolved creation intent");
     const chatId = await this.creation(form);
-    await this.files.publish("recovered.json", { version: 1, chatId, ...(form.inputId === undefined ? {} : { inputId: form.inputId }) });
+    await this.files.publish("recovered.json", { version: 1, chatId });
     await finishStartup(this.record);
     return chatId; // Never adopt/open a terminal or submit the problem.
   }
@@ -139,7 +138,6 @@ export class AgentWizard {
         await this.advance(form); // Same creation/adoption identities only.
       } else if (request.action === "discard") {
         await this.files.publish("discarded.json", { version: 1 });
-        if (form?.inputId) await new DraftStore(form.hubId, this.record.draftRoot).remove(form.inputId);
         await finishStartup(this.record);
         this.phase = "blocked"; this.notice = "Startup request discarded locally; created tasks and admitted work were not cancelled. Detach to inspect.";
       } else if (this.phase === "waiting" && form) {
