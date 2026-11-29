@@ -15,6 +15,7 @@ import signal
 import struct
 import sys
 import termios
+import threading
 import time
 
 sys.dont_write_bytecode = True
@@ -147,8 +148,24 @@ try:
             from urllib.request import urlopen
             assert checkpoint_port is not None, "Checkpoint without a control server"
             url = "http://127.0.0.1:%d/%s" % (int(checkpoint_port), quote(step["checkpoint"], safe=""))
-            with urlopen(url, timeout=6) as reply:
-                assert reply.read() == b"ok"
+            # Keep reading output while the test coordinates: otherwise the
+            # client can fill the terminal and stall before it makes the very
+            # request a checkpoint awaits (macOS PTY buffers are small).
+            outcome = {}
+            def call():
+                try:
+                    with urlopen(url, timeout=6) as reply:
+                        outcome["body"] = reply.read()
+                except BaseException as error:
+                    outcome["error"] = error
+            worker = threading.Thread(target=call, daemon=True)
+            worker.start()
+            while worker.is_alive():
+                pump(.02)
+                worker.join(.001)
+            if "error" in outcome:
+                raise outcome["error"]
+            assert outcome["body"] == b"ok"
         elif "wait" in step or "wait_row" in step:
             target = step["wait"] if "wait" in step else step["wait_row"]["text"]
             def visible():
@@ -197,7 +214,9 @@ try:
             rows, cols = step["resize"]
             fcntl.ioctl(master, termios.TIOCSWINSZ, struct.pack("HHHH", rows, cols, 800, 600))
             os.kill(pid, signal.SIGWINCH)
-            pump(.12, len(output))
+            # A resize always repaints; wait for that frame, not a short cap,
+            # so a later wait cannot pass on the old frame reflowed by pyte.
+            pump(6, len(output))
         elif "read_chunk" in step:
             read_chunk = step["read_chunk"]
             assert read_chunk is None or (type(read_chunk) is int and 1 <= read_chunk <= 65536)
