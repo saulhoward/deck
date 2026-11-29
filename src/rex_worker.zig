@@ -189,7 +189,7 @@ fn connected(native: Native, a: std.mem.Allocator, dir: std.Io.Dir, cwd: []const
     defer registration_tunnel.close();
     const fd = try tcp.connect(try std.Io.net.IpAddress.parse("127.0.0.1", registration_tunnel.port));
     defer Native.close(fd);
-    const registration: wire.RexWorkerRegistration = .{ .version = 1, .hubId = connection.hubId, .machineId = machine, .implementation = implementation, .capabilities = worker.configuredCapabilities(connection.rexClient, false, true), .rexClient = connection.rexClient };
+    const registration: wire.RexWorkerRegistration = .{ .version = 1, .hubId = connection.hubId, .machineId = machine, .implementation = implementation, .capabilities = &worker.capabilities, .rexClient = connection.rexClient };
     try tcp.send(native.io, fd, registration);
     const reply = try tcp.receive(native.io, fd);
     defer tcp.a.free(reply);
@@ -200,5 +200,5 @@ fn connected(native: Native, a: std.mem.Allocator, dir: std.Io.Dir, cwd: []const
     try storage.save(native, a, dir, "rex-connection.json", connection.*);
     var effects_tunnel = try forward.Tunnel.open(native, a, connection.executable, connection.server, sid, @intCast(ack.port), &stopping);
     defer effects_tunnel.close();
-    try worker.sessionRex(native, .{ .hubId = ack.hubId, .machineId = machine, .rexClient = connection.rexClient, .launcher = true, .drain = drain }, implementation, journal, &effects_tunnel, &session_stopping);
+    try worker.sessionRex(native, .{ .hubId = ack.hubId, .machineId = machine, .rexClient = connection.rexClient, .drain = drain }, implementation, journal, &effects_tunnel, &session_stopping);
 }

@@ -81,7 +81,7 @@ Every chat uses the hub. One hub-owned Pi runtime stores conversations and runs 
 
 | Work | Pi execution and history | Workspace and tools | Rex presentation |
 | --- | --- | --- | --- |
-| Interactive task | Hub | Assigned execution machine; explicitly granted hub/worker MCP profiles | One named session on that machine, with the task's TUI |
+| Interactive task | Hub | Assigned execution machine; explicitly granted hub MCP profiles | One named session on that machine, with the task's TUI |
 | Interactive task's subagent | Hub-owned child conversation | Inherited binding and tool grants, never broader authority | Named TUI terminal inside the parent task's session |
 | Scheduled job | Hub background execution; stable job task/chat | Assigned registered host and captured tool-profile references | None |
 | Scheduled job's child agent | Hub-owned child execution | Inherited binding and grants | None |

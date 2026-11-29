@@ -33,7 +33,7 @@ const Fixture = struct {
         const client_requests = try Native.pipe();
         const client_replies = try Native.pipe();
         const link = try a.create(Link);
-        link.* = .{ .native = Native.testing(), .rex = .{ .version = 1, .hubId = hub_id, .machineId = machine, .implementation = implementation, .capabilities = worker.configuredCapabilities(client, false, true), .rexClient = client }, .listener = listener, .input = requests[0], .output = response[1], .control = control[0], .clients = .{ .output = client_requests[1], .input = client_replies[0] } };
+        link.* = .{ .native = Native.testing(), .rex = .{ .version = 1, .hubId = hub_id, .machineId = machine, .implementation = implementation, .capabilities = &worker.capabilities, .rexClient = client }, .listener = listener, .input = requests[0], .output = response[1], .control = control[0], .clients = .{ .output = client_requests[1], .input = client_replies[0] } };
         const thread = try std.Thread.spawn(.{}, Link.serve, .{link});
         try tcp.nonblock(response[0], true);
         try tcp.nonblock(client_requests[0], true);
@@ -83,7 +83,7 @@ const Runner = struct {
     error_seen: ?anyerror = null,
     fn run(self: *Runner) void {
         const link = self.fixture.link;
-        worker.sessionLoopback(Native.testing(), .{ .hubId = link.rex.hubId.?, .machineId = machine, .rexClient = self.fixture.client, .launcher = true }, implementation, self.journal, self.fixture.address, &self.stop) catch |err| {
+        worker.sessionLoopback(Native.testing(), .{ .hubId = link.rex.hubId.?, .machineId = machine, .rexClient = self.fixture.client }, implementation, self.journal, self.fixture.address, &self.stop) catch |err| {
             self.error_seen = err;
         };
     }

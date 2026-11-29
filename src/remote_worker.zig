@@ -5,22 +5,8 @@ const wire = @import("generated/contracts.zig");
 const trust = @import("remote_contracts.zig");
 const tcp = @import("remote_io.zig");
 const a = tcp.a;
-pub const capabilities = [_]wire.WorkerCapability{ .files, .bash };
-const rex_capabilities = [_]wire.WorkerCapability{ .files, .bash, .rex };
-const mcp_capabilities = [_]wire.WorkerCapability{ .files, .bash, .mcp };
-const all_capabilities = [_]wire.WorkerCapability{ .files, .bash, .rex, .mcp };
-const launcher_capabilities = [_]wire.WorkerCapability{ .files, .bash, .rex, .launcher };
-const launcher_mcp_capabilities = [_]wire.WorkerCapability{ .files, .bash, .rex, .mcp, .launcher };
-pub fn configuredCapabilities(client: ?wire.WorkerRexClient, mcp: bool, launcher: bool) []const wire.WorkerCapability {
-    if (launcher and client != null) return if (mcp) &launcher_mcp_capabilities else &launcher_capabilities;
-    return capabilitiesWithMcp(client, mcp);
-}
-pub fn capabilitiesWithMcp(client: ?wire.WorkerRexClient, mcp: bool) []const wire.WorkerCapability {
-    return if (mcp) (if (client != null) &all_capabilities else &mcp_capabilities) else capabilitiesFor(client);
-}
-pub fn capabilitiesFor(client: ?wire.WorkerRexClient) []const wire.WorkerCapability {
-    return if (client != null) &rex_capabilities else &capabilities;
-}
+// Every Rex worker registers exactly this set; there is no partial worker.
+pub const capabilities = [_]wire.WorkerCapability{ .files, .bash, .rex, .launcher };
 pub fn digest(native: Native) ![64]u8 {
     const path = try std.process.executablePathAlloc(native.io, a);
     defer a.free(path);
@@ -82,7 +68,7 @@ const Controller = struct {
         }
     }
 };
-pub const SessionConfig = struct { hubId: []const u8, machineId: []const u8, rexClient: ?wire.WorkerRexClient = null, launcher: ?bool = null, drain: ?*@import("worker.zig").Drain = null };
+pub const SessionConfig = struct { hubId: []const u8, machineId: []const u8, rexClient: wire.WorkerRexClient, drain: ?*@import("worker.zig").Drain = null };
 // Only the native Rex owner calls this after authenticated enrollment and an
 // identity-pinned owned tunnel. Broken streams retain the same uncertainty/receipt rules.
 pub fn sessionRex(native: Native, config: SessionConfig, implementation: []const u8, journal: []const u8, tunnel: *@import("rex_forward.zig").Tunnel, stop_flag: *std.atomic.Value(bool)) !void {
@@ -91,7 +77,6 @@ pub fn sessionRex(native: Native, config: SessionConfig, implementation: []const
 }
 // The forwarded tunnel's local end. Tests reach the hub link directly here.
 pub fn sessionLoopback(native: Native, config: SessionConfig, implementation: []const u8, journal: []const u8, address: std.Io.net.IpAddress, stop_flag: *std.atomic.Value(bool)) !void {
-    if (config.launcher) |enabled| if (!enabled or config.rexClient == null) return error.InvalidWorkerConfig;
     const data = try tcp.connect(address);
     defer Native.close(data);
     try tcp.requireLoopback(data);
@@ -101,7 +86,7 @@ pub fn sessionLoopback(native: Native, config: SessionConfig, implementation: []
     const challenge = try wire.parseRemoteWorkerHello(a, bytes);
     defer challenge.deinit();
     const hello = challenge.value;
-    if (!std.mem.eql(u8, hello.hubId, config.hubId) or !std.mem.eql(u8, hello.machineId, config.machineId) or !std.mem.eql(u8, hello.implementation, implementation) or !std.mem.eql(wire.WorkerCapability, hello.capabilities, configuredCapabilities(config.rexClient, false, config.launcher orelse false)) or !trust.sameRexClient(hello.rexClient, config.rexClient)) return error.RegistrationMismatch;
+    if (!std.mem.eql(u8, hello.hubId, config.hubId) or !std.mem.eql(u8, hello.machineId, config.machineId) or !std.mem.eql(u8, hello.implementation, implementation) or !std.mem.eql(wire.WorkerCapability, hello.capabilities, &capabilities) or !trust.sameRexClient(hello.rexClient, config.rexClient)) return error.RegistrationMismatch;
     try tcp.send(native.io, data, hello);
     var header: wire.RemoteLinkHeader = .{ .version = 1, .channel = .data, .hubId = config.hubId, .machineId = config.machineId, .connectionId = hello.connectionId };
     try ack(native.io, data, header);
@@ -111,19 +96,15 @@ pub fn sessionLoopback(native: Native, config: SessionConfig, implementation: []
     header.channel = .control;
     try tcp.send(native.io, control, header);
     try ack(native.io, control, header);
-    const clients = if (config.rexClient != null) try tcp.connect(address) else null;
-    defer if (clients) |fd| Native.close(fd);
-    if (clients) |fd| {
-        try tcp.requireLoopback(fd);
-        header.channel = .clients;
-        try tcp.send(native.io, fd, header);
-        try ack(native.io, fd, header);
-    }
-    var listener = if (config.rexClient) |client| try clientListener(native, client.socket) else null;
+    const clients = try tcp.connect(address);
+    defer Native.close(clients);
+    try tcp.requireLoopback(clients);
+    header.channel = .clients;
+    try tcp.send(native.io, clients, header);
+    try ack(native.io, clients, header);
+    var listener = try clientListener(native, config.rexClient.socket);
     var listener_owned = true;
-    defer if (listener_owned) {
-        if (listener) |*local| @import("task_relay.zig").closeLocal(native.io, &local.server, config.rexClient.?.socket, local.inode);
-    };
+    defer if (listener_owned) @import("task_relay.zig").closeLocal(native.io, &listener.server, config.rexClient.socket, listener.inode);
     const pipe = try Native.pipe();
     var owned = true;
     defer if (owned) {
@@ -146,23 +127,19 @@ pub fn sessionLoopback(native: Native, config: SessionConfig, implementation: []
         thread.join();
     }
     const Relay = @import("task_relay.zig").Worker;
-    var relay: Relay = undefined;
-    var relay_thread: ?std.Thread = null;
-    if (clients) |fd| {
-        relay = .{ .native = native, .socket = fd, .listener = listener.?.server, .local_path = config.rexClient.?.socket, .local_inode = listener.?.inode, .generation = hello.connectionId, .launcher = config.launcher orelse false, .stopping = &controller.done, .data = data, .control = control };
-        relay_thread = try std.Thread.spawn(.{}, Relay.serve, .{&relay});
-        listener_owned = false;
-    }
+    var relay: Relay = .{ .native = native, .socket = clients, .listener = listener.server, .local_path = config.rexClient.socket, .local_inode = listener.inode, .generation = hello.connectionId, .launcher = true, .stopping = &controller.done, .data = data, .control = control };
+    const relay_thread = try std.Thread.spawn(.{}, Relay.serve, .{&relay});
+    listener_owned = false;
     defer {
         controller.done.store(true, .release);
-        if (clients) |fd| tcp.shutdown(fd);
-        if (relay_thread) |t| t.join();
+        tcp.shutdown(clients);
+        relay_thread.join();
     }
     input_owned = false;
     output_owned = false;
     local_owned = false;
-    if (config.launcher orelse false) std.Io.File.stderr().writeStreamingAll(native.io, "deck: approved launcher relay enabled (assigned independent tasks only)\n") catch {};
-    std.Io.File.stderr().writeStreamingAll(native.io, if (clients != null) "deck: worker connected (files/bash/Rex task relay; no Pi runtime)\n" else "deck: worker connected (files/bash only; no Pi runtime)\n") catch {};
+    std.Io.File.stderr().writeStreamingAll(native.io, "deck: approved launcher relay enabled (assigned independent tasks only)\n") catch {};
+    std.Io.File.stderr().writeStreamingAll(native.io, "deck: worker connected (files/bash/Rex task relay; no Pi runtime)\n") catch {};
     @import("worker.zig").serveRemoteTracked(native, input, output, pipe[0], journal, config.machineId, config.rexClient, config.drain);
 }
 pub const LocalListener = struct { server: std.Io.net.Server, inode: std.Io.File.INode };

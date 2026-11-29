@@ -1,14 +1,5 @@
 const std = @import("std");
 const wire = @import("generated/contracts.zig");
-fn ordered(values: std.json.Value) bool {
-    var previous: usize = 0;
-    for (values.array.items) |value| {
-        const index: usize = if (std.mem.eql(u8, value.string, "files")) 1 else if (std.mem.eql(u8, value.string, "bash")) 2 else if (std.mem.eql(u8, value.string, "rex")) 3 else if (std.mem.eql(u8, value.string, "mcp")) 4 else 5;
-        if (index <= previous) return false;
-        previous = index;
-    }
-    return true;
-}
 pub fn validRexClient(value: std.json.Value) bool {
     if (!wire.validWorkerRexClient(value)) return false;
     for ([_][]const u8{ "executable", "socket" }) |key| {
@@ -22,7 +13,7 @@ pub fn sameRexClient(left: ?wire.WorkerRexClient, right: ?wire.WorkerRexClient) 
     return std.mem.eql(u8, left.?.executable, right.?.executable) and std.mem.eql(u8, left.?.socket, right.?.socket);
 }
 pub fn validRexRegistration(value: std.json.Value) bool {
-    if (!wire.validRexWorkerRegistration(value) or !validRexClient(value.object.get("rexClient").?) or !ordered(value.object.get("capabilities").?)) return false;
+    if (!wire.validRexWorkerRegistration(value) or !validRexClient(value.object.get("rexClient").?)) return false;
     if (value.object.contains("upgradeId") != value.object.contains("upgradeHash")) return false;
     const current = value.object.get("rexClient").?;
     if (value.object.get("previousClients")) |clients| {
@@ -32,9 +23,10 @@ pub fn validRexRegistration(value: std.json.Value) bool {
         }
     }
     const caps = value.object.get("capabilities").?.array.items;
-    if (caps.len != 4 and caps.len != 5) return false;
-    if (!std.mem.eql(u8, caps[0].string, "files") or !std.mem.eql(u8, caps[1].string, "bash") or !std.mem.eql(u8, caps[2].string, "rex") or !std.mem.eql(u8, caps[caps.len - 1].string, "launcher")) return false;
-    return caps.len == 4 or std.mem.eql(u8, caps[3].string, "mcp");
+    const expected = @import("remote_worker.zig").capabilities;
+    if (caps.len != expected.len) return false;
+    for (caps, expected) |cap, want| if (!std.mem.eql(u8, cap.string, @tagName(want))) return false;
+    return true;
 }
 // Hub identity is checked separately against the actual canonical runtime. The
 // optional first-enrollment pin is not part of a worker's implementation pin.

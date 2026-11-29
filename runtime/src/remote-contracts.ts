@@ -3,7 +3,7 @@
 import { isAbsolute } from "node:path";
 import { validRexWorkerRegistration, type RexWorkerRegistration } from "./generated/contracts.js";
 export function validRexRegistration(value: unknown): value is RexWorkerRegistration {
-  return validRexWorkerRegistration(value) && validRexClient(value.rexClient) && /^files,bash,rex(,mcp)?,launcher$/.test(value.capabilities.join(",")) &&
+  return validRexWorkerRegistration(value) && validRexClient(value.rexClient) && value.capabilities.join(",") === "files,bash,rex,launcher" &&
     ((value.upgradeId === undefined) === (value.upgradeHash === undefined)) && (value.previousClients ?? []).every(client => validRexClient(client) && client.socket === value.rexClient.socket && client.executable !== value.rexClient.executable) &&
     new Set((value.previousClients ?? []).map(client => client.executable)).size === (value.previousClients ?? []).length;
 }

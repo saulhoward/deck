@@ -47,7 +47,7 @@ export class RexRoutedFiles extends RoutedFiles {
       for (const slot of routes.slots) {
         const pipe = new PipeFiles(slot.readFd, slot.writeFd, slot.controlFd);
         this.slots.push({ pipe, registration: slot.registration, activated: false });
-        if (slot.registration) this.addTransport(slot.registration.machineId, pipe, slot.registration.rexClient, slot.registration.capabilities.includes("mcp"), true);
+        if (slot.registration) this.addTransport(slot.registration.machineId, pipe, slot.registration.rexClient, true);
       }
     } catch (error) { void this.close(); throw error; }
   }
@@ -81,7 +81,7 @@ export class RexRoutedFiles extends RoutedFiles {
     if (!slot || slot.activated || !validRexRegistration(registration) || !registration.hubId || this.routes.hubId !== undefined && registration.hubId !== this.routes.hubId) throw new Error("Invalid native registration transition");
     if (slot.registration) {
       if (!sameRexRegistration(slot.registration, registration) || slot.registration.hubId !== registration.hubId) throw new Error("Worker registration changed");
-    } else this.addTransport(registration.machineId, slot.pipe, registration.rexClient, registration.capabilities.includes("mcp"), true);
+    } else this.addTransport(registration.machineId, slot.pipe, registration.rexClient, true);
     slot.registration = registration; slot.activated = true;
     if (!this.handoffs.has(registration.machineId)) this.activateTransport(registration.machineId);
   }

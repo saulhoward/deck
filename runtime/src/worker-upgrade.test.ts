@@ -165,7 +165,7 @@ test("hub refuses scope/capability drift and a full predecessor list without dro
       if (change === "machine") host.machineId = "f".repeat(32);
       if (change === "implementation") host.implementation = "f".repeat(64);
       if (change === "socket") host.rexClient.socket = "/different/socket";
-      if (change === "capabilities") host.capabilities = ["files", "bash", "rex", "mcp", "launcher"];
+      if (change === "capabilities") host.capabilities = ["files", "bash", "rex"];
       if (change === "history-limit") host.previousClients = Array.from({ length: 8 }, (_, i) => ({ ...host.rexClient, executable: `/tools/older-${i}` }));
       await put(join(f.hub, "rex-workers.json"), changed); const before = await bytes(join(f.hub, "rex-workers.json"));
       await assert.rejects(f.approve()); assert.equal(await bytes(join(f.hub, "rex-workers.json")), before);

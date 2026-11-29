@@ -121,7 +121,7 @@ pub fn parseMachineIdentity(allocator: std.mem.Allocator, encoded: []const u8) !
     if (!validMachineIdentity(raw.value)) return error.InvalidContract;
     return std.json.parseFromSlice(MachineIdentity, allocator, encoded, .{ .ignore_unknown_fields = true });
 }
-pub const WorkerCapability = enum { files, bash, rex, mcp, launcher };
+pub const WorkerCapability = enum { files, bash, rex, launcher };
 pub fn validWorkerCapability(x: std.json.Value) bool {
     return v16(x);
 }
@@ -5971,7 +5971,7 @@ fn v15(x: std.json.Value) bool {
     return pattern(x.string, &.{.{ .chars = "abcdef0123456789", .min = 32, .max = 32 }});
 }
 fn v16(x: std.json.Value) bool {
-    return x == .string and (std.mem.eql(u8, x.string, "files") or std.mem.eql(u8, x.string, "bash") or std.mem.eql(u8, x.string, "rex") or std.mem.eql(u8, x.string, "mcp") or std.mem.eql(u8, x.string, "launcher"));
+    return x == .string and (std.mem.eql(u8, x.string, "files") or std.mem.eql(u8, x.string, "bash") or std.mem.eql(u8, x.string, "rex") or std.mem.eql(u8, x.string, "launcher"));
 }
 fn v17(x: std.json.Value) bool {
     if (x != .array or x.array.items.len < 1 or x.array.items.len > 5) return false;

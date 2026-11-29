@@ -171,7 +171,7 @@ export class DeckRuntime {
     const baseExtensions = registry.snapshot().installed();
     const catalog: McpCatalog = options.mcpCatalog === undefined ? {version:1,profiles:[]} : structuredClone(options.mcpCatalog);
     if(!validCatalog(catalog) || (catalog.profiles.length && !options.hostFiles)) throw new DeckError("invalid","Invalid MCP catalog or missing native host");
-    const installed = options.hostFiles ? mcpExtensions(catalog, options.hostFiles, current, options.binding.machineId) : [];
+    const installed = options.hostFiles ? mcpExtensions(catalog, options.hostFiles, current) : [];
     for(const extension of installed) registry.install(extension);
     const baseImplementation = bindImplementation(options.implementation ?? await defaultImplementation(), !!options.hostFiles);
     const implementation = catalog.profiles.length ? createHash("sha256").update(JSON.stringify(["deck.mcp.v1",baseImplementation,catalog])).digest("hex") : baseImplementation;

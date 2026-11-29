@@ -26,7 +26,7 @@ export type FailurePolicy = { outcome: "not_sent" | "read_only" | "unconfirmed";
 export const validFailurePolicy = (x: unknown): x is FailurePolicy => v10(x);
 export type MachineIdentity = string;
 export const validMachineIdentity = (x: unknown): x is MachineIdentity => v15(x);
-export type WorkerCapability = "files" | "bash" | "rex" | "mcp" | "launcher";
+export type WorkerCapability = "files" | "bash" | "rex" | "launcher";
 export const validWorkerCapability = (x: unknown): x is WorkerCapability => v16(x);
 export type WorkerCapabilities = (WorkerCapability)[];
 export const validWorkerCapabilities = (x: unknown): x is WorkerCapabilities => v17(x);
@@ -518,7 +518,7 @@ function v12(x: unknown): boolean { return x === "fix_request" || x === "retry_r
 function v13(x: unknown): boolean { return x === true; }
 function v14(x: unknown): boolean { return x === false; }
 function v15(x: unknown): boolean { return string(x, 0, Infinity) && (new RegExp("^[a-f0-9]{32}$(?![\\s\\S])").exec(x)?.[0] === x); }
-function v16(x: unknown): boolean { return x === "files" || x === "bash" || x === "rex" || x === "mcp" || x === "launcher"; }
+function v16(x: unknown): boolean { return x === "files" || x === "bash" || x === "rex" || x === "launcher"; }
 function v17(x: unknown): boolean { return array(x, 1, 5, v18); }
 function v18(x: unknown): boolean { return v16(x); }
 function v19(x: unknown): boolean { return object(x) && (Object.hasOwn(x, "executable") && v20(x.executable)) && (Object.hasOwn(x, "socket") && v21(x.socket)) && Object.keys(x).every((key) => ["executable","socket"].includes(key)); }
