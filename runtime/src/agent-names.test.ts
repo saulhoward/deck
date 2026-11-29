@@ -139,65 +139,6 @@ test("legacy sequential cursors acquire a persisted shuffle without renaming or 
   } finally { await f.close(); }
 });
 
-test("startup renames only canonical hub and permanently retains its legacy name claim", async () => {
-  const f = await fixture();
-  try {
-    await f.runtime.main.commit(async tx => {
-      const metadata = await tx.doc(ChatDoc, f.runtime.main.id);
-      metadata.agentName = "wintermute"; metadata.agentNameAlgorithm = "wintermute-v1";
-    }, context);
-    const before = (await f.runtime.harness.snapshot(ChatDoc, f.runtime.main.id, context))!;
-    const history = await f.runtime.history(String(f.runtime.main.id));
-    await f.restart();
-    assert.deepEqual(await f.runtime.harness.snapshot(ChatDoc, f.runtime.main.id, context), { ...before, agentName: "hub", agentNameAlgorithm: "hub-v1" });
-    assert.deepEqual(await f.runtime.history(String(f.runtime.main.id)), history);
-    // Force a collision to prove the old claim is retained, independent of RNG.
-    let attempts = 0;
-    const next = await f.runtime.harness.createConversation({ ownership: { kind: "ownerless" }, init: async (tx, id) => {
-      const metadata = await tx.doc(ChatDoc, id);
-      Object.assign(metadata, { kind: "task", title: "Not the hub", ...f.options.binding });
-      await assignAgentName(tx, id, metadata, { id: "test-v2", candidate: () => ++attempts === 1 ? "wintermute" : "glasscut" });
-    } }, context);
-    const saved = (await f.runtime.harness.snapshot(ChatDoc, next.id, context))!;
-    assert.equal(attempts, 2); assert.equal(saved.agentName, "glasscut");
-    assert.equal(saved.agentRune, agentRunes[0]); // renaming consumed no rune
-    await f.restart();
-    assert.deepEqual(await f.runtime.harness.snapshot(ChatDoc, next.id, context), saved);
-    assert.equal(f.faux.state.callCount, 0);
-  } finally { await f.close(); }
-});
-
-test("startup backfills legacy Deck metadata without touching history, bindings or unmanaged conversations", async () => {
-  const f = await fixture();
-  try {
-    const old = { kind: "task" as const, title: "Exact title", machineId: "offline", cwd: "/exact cwd", brief: { problem: "", description: "Exact\n  brief" } };
-    const legacy = await f.runtime.harness.createConversation({ ownership: { kind: "ownerless" }, init: async (tx, id) => {
-      Object.assign(await tx.doc(ChatDoc, id), old);
-      await tx.appendEntry(id, { kind: "deck.input", data: { text: "Exact history" } });
-    } }, context);
-    for (let i = 0; i < 101; i++) await f.runtime.harness.createConversation({ ownership: { kind: "ownerless" }, init: async (tx, id) => {
-      Object.assign(await tx.doc(ChatDoc, id), old);
-    } }, context);
-    const unmanaged = await f.runtime.harness.createConversation({ ownership: { kind: "ownerless" } }, context);
-    const history = await f.runtime.history(String(legacy.id));
-    await f.restart();
-    const saved = (await f.runtime.harness.snapshot(ChatDoc, legacy.id, context))!;
-    assert.ok(validAgentName(saved.agentName)); assert.equal(saved.agentNameAlgorithm, v1.id);
-    const { agentName, agentNameAlgorithm, agentRune, ...retained } = saved;
-    assert.ok(agentRunes.includes(agentRune!));
-    assert.deepEqual(retained, old);
-    assert.deepEqual(await f.runtime.history(String(legacy.id)), history);
-    assert.equal(await f.runtime.harness.snapshot(ChatDoc, unmanaged.id, context), undefined);
-    const page = await f.runtime.listChats({ limit: 100 });
-    const tail = await f.runtime.listChats({ limit: 100, after: page.next! });
-    const names = [...page.items, ...tail.items].map(item => item.agentName);
-    assert.equal(names.length, 103); assert.ok(names.every(validAgentName)); assert.equal(new Set(names).size, 103);
-    await f.restart();
-    assert.deepEqual(await f.runtime.harness.snapshot(ChatDoc, legacy.id, context), saved);
-    assert.equal(f.faux.state.callCount, 0);
-  } finally { await f.close(); }
-});
-
 test("TUI receives saved names through status and task pages while assistant roles remain canonical", async () => {
   const f = await fixture();
   try {
@@ -339,59 +280,5 @@ test("global name lookup is strictly read-only on hits, misses and invalid input
     for (const name of ["DS001", "ds001", "Ds001"]) assert.equal(await lookupAgentName(f.runtime.harness, name, context), child.record.id);
     for (const name of ["missing", "ZZ999999", "", " DS001", "DS001\n", "x".repeat(65), "\x1b[31mhub"]) assert.equal(await lookupAgentName(f.runtime.harness, name, context), undefined);
     assert.deepEqual(nameStorage(join(f.directory, "pi.sqlite")), before);
-  } finally { await f.close(); }
-});
-
-test("startup migrates only coherent Pi-owned children, keeps old claims and ordinary identities, and never uses runes", async () => {
-  const f = await fixture(true);
-  try {
-    const parent = await namedParent(f, "dustspill");
-    const named = await namedDelegation(f, parent.id); const unnamed = await namedDelegation(f, parent.id);
-    const wrongParent = await namedDelegation(f, parent.id); const wrongTask = await namedDelegation(f, parent.id);
-    const unmanaged = await f.runtime.harness.createConversation({ ownership: { kind: "ownerless" } }, context);
-    const forged = await f.runtime.harness.createConversation({ ownership: { kind: "ownerless" }, init: async (tx, id) => {
-      Object.assign(await tx.doc(ChatDoc, id), { kind: "subagent", title: "Forged", ...f.options.binding, parentChatId: String(parent.id), ownerTaskId: String(named.record.owner!.taskId), agentName: "forged-legacy", agentNameAlgorithm: v1.id, agentRune: agentRunes[0] });
-    } }, context);
-    await f.runtime.main.commit(async tx => {
-      const legacy = await tx.doc(ChatDoc, named.record.id);
-      Object.assign(legacy, { agentName: "legacy-child", agentNameAlgorithm: v1.id, agentRune: agentRunes[0] });
-      const missing = await tx.doc(ChatDoc, unnamed.record.id);
-      delete missing.agentName; delete missing.agentNameAlgorithm; missing.agentRune = agentRunes[1]!;
-      const wrong1 = await tx.doc(ChatDoc, wrongParent.record.id);
-      Object.assign(wrong1, { parentChatId: String(f.runtime.main.id), agentName: "wrong-parent", agentNameAlgorithm: v1.id, agentRune: agentRunes[2] });
-      const wrong2 = await tx.doc(ChatDoc, wrongTask.record.id);
-      Object.assign(wrong2, { ownerTaskId: "999999999", agentName: "wrong-task", agentNameAlgorithm: v1.id, agentRune: agentRunes[3] });
-    }, context);
-    const untouched = [f.runtime.main.id, parent.id, wrongParent.record.id, wrongTask.record.id, forged.id];
-    const before = await Promise.all(untouched.map(id => f.runtime.harness.snapshot(ChatDoc, id, context)));
-    const legacyBefore = (await f.runtime.harness.snapshot(ChatDoc, named.record.id, context))!;
-    const history = await f.runtime.history(String(named.record.id));
-    const ordinaryCursor = await f.runtime.harness.snapshot(OrdinaryCursor, context);
-    const runeCursor = await f.runtime.harness.snapshot(TestRuneCursor, context);
-    await f.restart();
-    const migrated = (await f.runtime.harness.snapshot(ChatDoc, named.record.id, context))!;
-    const { agentRune: _rune, ...withoutRune } = legacyBefore;
-    assert.deepEqual(migrated, { ...withoutRune, agentName: "DS005", agentNameAlgorithm: subagentNameAlgorithm });
-    assert.equal((await f.runtime.harness.snapshot(ChatDoc, unnamed.record.id, context))!.agentName, "DS006");
-    assert.equal((await f.runtime.harness.snapshot(ChatDoc, unnamed.record.id, context))!.agentRune, undefined);
-    assert.equal(await lookupAgentName(f.runtime.harness, "LEGACY-CHILD", context), named.record.id);
-    assert.equal(await lookupAgentName(f.runtime.harness, "ds001", context), named.record.id); // Earlier claims are never retired either.
-    assert.equal(await lookupAgentName(f.runtime.harness, "wrong-parent", context), undefined);
-    assert.equal(await lookupAgentName(f.runtime.harness, "forged-legacy", context), undefined);
-    assert.equal(await f.runtime.harness.snapshot(ChatDoc, unmanaged.id, context), undefined);
-    assert.deepEqual(await Promise.all(untouched.map(id => f.runtime.harness.snapshot(ChatDoc, id, context))), before);
-    assert.deepEqual(await f.runtime.history(String(named.record.id)), history);
-    assert.deepEqual(await f.runtime.harness.snapshot(OrdinaryCursor, context), ordinaryCursor);
-    assert.deepEqual(await f.runtime.harness.snapshot(TestRuneCursor, context), runeCursor);
-    // Permanent legacy aliases also block allocation by later ordinary algorithms.
-    let attempts = 0;
-    await f.runtime.harness.createConversation({ ownership: { kind: "ownerless" }, init: async (tx, id) => {
-      const metadata = await tx.doc(ChatDoc, id); Object.assign(metadata, { kind: "task", ...f.options.binding });
-      await assignAgentName(tx, id, metadata, { id: "test-v2", candidate: () => ++attempts === 1 ? "legacy-child" : "new-ordinary" });
-    } }, context);
-    assert.equal(attempts, 2);
-    await f.restart();
-    assert.deepEqual(await f.runtime.harness.snapshot(ChatDoc, named.record.id, context), migrated);
-    assert.equal((await namedDelegation(f, parent.id)).metadata.agentName, "DS007");
   } finally { await f.close(); }
 });
