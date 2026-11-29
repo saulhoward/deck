@@ -8,7 +8,7 @@ import test from "node:test";
 import { clientEnv } from "./client.test.env.js";
 import { DraftStore } from "./drafts.js";
 import { hubCommand } from "./hub-client.js";
-import { flattenParts } from "./tui-content.js";
+import { flattenParts, partBytes } from "./tui-content.js";
 import { TuiSession, validReply } from "./tui-session.js";
 import type { HistoryEntry, TuiRequest, TuiSnapshot } from "./generated/contracts.js";
 
@@ -53,11 +53,10 @@ async function fixture(count = 96) {
 }
 function bounded(snapshot: TuiSnapshot) {
   assert.ok(snapshot.entries.length > 0 && snapshot.entries.length <= 80);
-  assert.ok(snapshot.entries.reduce((bytes, entry) => bytes + Buffer.byteLength(entry.text), 0) <= 128 * 1024);
-  assert.ok(snapshot.entries.every(entry => Buffer.byteLength(entry.text) <= 8192 && entry.text.isWellFormed()));
+  assert.ok(snapshot.entries.reduce((bytes, entry) => bytes + partBytes(entry.parts), 0) <= 128 * 1024);
+  assert.ok(snapshot.entries.every(entry => partBytes(entry.parts) <= 8192));
   for (const entry of snapshot.entries) {
-    assert.ok(entry.parts && entry.parts.length <= 256);
-    assert.equal(entry.text, flattenParts(entry.parts));
+    assert.ok(entry.parts.length <= 256);
     assert.ok(entry.parts.every(part => part.text.isWellFormed() && Buffer.byteLength(part.text) <= 8192));
   }
   const wire = JSON.stringify({ version: 1, id: "check", ok: true, snapshot });
@@ -71,8 +70,8 @@ test("TUI view budget preserves newest answers and follow-ups after large tool r
   try {
     const original = JSON.stringify(f.retained);
     const first = await f.act("poll");
-    assert.equal(first.entries.at(-1)!.text, answer);
-    assert.equal(first.entries.at(-2)!.text, "Complex task request");
+    assert.equal(flattenParts(first.entries.at(-1)!.parts), answer);
+    assert.equal(flattenParts(first.entries.at(-2)!.parts), "Complex task request");
     assert.equal(first.hasOlder, true); bounded(first);
     assert.ok(first.entries.every(entry => !entry.parts?.some(part => part.kind === "tool")));
     assert.equal(first.activityKnown, true); assert.equal(first.busy, false); assert.equal(first.agentStatus!.state, "done");
@@ -80,11 +79,11 @@ test("TUI view budget preserves newest answers and follow-ups after large tool r
     const held = structuredClone(first.entries);
     assert.deepEqual((await f.act("poll", { hold: true })).entries, held);
     assert.deepEqual(f.requests.slice(-2).map(request => request.command), ["activity", "progress"]);
-    assert.equal((await f.act("poll")).entries.at(-1)!.text, answer);
+    assert.equal(flattenParts((await f.act("poll")).entries.at(-1)!.parts), answer);
     const text = "What happened?\n  Preserve my follow-up 🧪\n";
     const sent = await f.act("send", { text }); assert.equal(sent.draft, null);
     const next = await f.act("poll"); bounded(next);
-    assert.equal(next.entries.at(-1)!.text, followup); assert.equal(next.entries.at(-2)!.text, text);
+    assert.equal(flattenParts(next.entries.at(-1)!.parts), followup); assert.equal(flattenParts(next.entries.at(-2)!.parts), text);
     assert.equal(f.requests.filter(request => request.command === "admit").length, 1);
     assert.equal(f.requests.find(request => request.command === "admit").args.text, text);
     assert.deepEqual(await new DraftStore(hubId, f.local.env.DECK_CLIENT_STATE_DIRECTORY).list(), []);
@@ -100,7 +99,7 @@ test("TUI displays reported thinking counts without exposing reasoning or changi
     const original = JSON.stringify(f.retained), page = await f.act("poll");
     bounded(page);
     assert.equal(page.entries.at(-1)!.thinkingTokens, 27);
-    assert.doesNotMatch(page.entries.at(-1)!.text, /\[thinking:/);
+    assert.doesNotMatch(flattenParts(page.entries.at(-1)!.parts), /\[thinking:/);
     assert.doesNotMatch(JSON.stringify(page), /PRIVATE_REASONING|PRIVATE_SIGNATURE/);
     assert.equal(JSON.stringify(f.retained), original);
   } finally { await f.close(); }
@@ -113,7 +112,7 @@ test("TUI thinking metadata omits zero/missing counts and keeps literal answer t
     for (const usage of [undefined, { reasoning: 0, output: 50 }, { reasoning: 1, output: 50 }]) {
       f.retained.at(-1)!.model = [{ role: "assistant", content: [{ type: "text", text: literal }], usage, stopReason: "stop" }];
       const original = JSON.stringify(f.retained), page = await f.act("poll");
-      assert.equal(page.entries.at(-1)!.text, literal);
+      assert.equal(flattenParts(page.entries.at(-1)!.parts), literal);
       assert.equal(page.entries.at(-1)!.thinkingTokens, usage?.reasoning || undefined);
       assert.equal(JSON.stringify(f.retained), original); bounded(page);
     }
@@ -130,7 +129,7 @@ test("TUI view budget cannot hide a retained generation failure", async () => {
     f.retained.at(-1)!.model = [{ role: "assistant", content: [{ type: "text", text: "Generation failed" }], stopReason: "error" }];
     f.activity.agentStatus.state = "error";
     const original = JSON.stringify(f.retained), page = await f.act("poll"); bounded(page);
-    assert.equal(page.entries.at(-1)!.text, "Generation failed\n[error]");
+    assert.equal(flattenParts(page.entries.at(-1)!.parts), "Generation failed\n[error]");
     assert.equal(page.agentStatus!.state, "error"); assert.equal(page.busy, false);
     assert.equal(JSON.stringify(f.retained), original);
   } finally { await f.close(); }
@@ -156,7 +155,7 @@ for (const count of [60, 96]) test(`TUI byte-limited older pages expose every re
     for (let visits = 0; ; visits++) {
       assert.ok(visits < f.retained.length, "older cursor must make progress"); bounded(page);
       seen.push(...page.entries.slice().reverse().map(entry => entry.id));
-      hidden += page.entries.filter(entry => hiddenIds.has(entry.id) && entry.parts?.length === 0 && entry.text === "").length;
+      hidden += page.entries.filter(entry => hiddenIds.has(entry.id) && entry.parts.length === 0).length;
       assert.doesNotMatch(JSON.stringify(page), /PRIVATE_REASONING|\[non-text content\]/);
       if (!page.hasOlder) break;
       const oldest = page.entries[0]!.id;
@@ -171,7 +170,7 @@ for (const count of [60, 96]) test(`TUI byte-limited older pages expose every re
     assert.equal(new Set(seen).size, seen.length);
     assert.equal(hidden, Math.ceil((count - 2) / 6));
     const latest = await f.act("latest"); bounded(latest);
-    assert.equal(latest.historical, false); assert.equal(latest.entries.at(-1)!.text, answer);
+    assert.equal(latest.historical, false); assert.equal(flattenParts(latest.entries.at(-1)!.parts), answer);
     assert.equal(f.requests.at(-1).args.before, undefined);
     assert.equal(JSON.stringify(f.retained), original);
     assert.ok(f.requests.every(request => ["status", "history", "activity", "progress"].includes(request.command)));
@@ -192,7 +191,7 @@ test("live polls retain observed messages across an overlapping window of tool r
     await poll();
     for (let i = 0; i < 100; i++) {
       tool(); const live = await poll();
-      assert.deepEqual(live.entries.filter(e => e.parts?.some(p => p.kind === "text")).map(e => e.text), ["Initial request", "Initial reply"]);
+      assert.deepEqual(live.entries.filter(e => e.parts.some(p => p.kind === "text")).map(e => flattenParts(e.parts)), ["Initial request", "Initial reply"]);
       assert.equal(live.entries.filter(e => e.role === "tool").length, 1);
       assert.equal(live.hasOlder, false);
     }
@@ -230,22 +229,22 @@ test("TUI wire budget also paginates many tiny parts without skipping hidden can
   } finally { await local.close(); }
 });
 
-test("TUI reply validation enforces flattened provenance, UTF-8 aggregate bounds and legacy compatibility", async () => {
+test("TUI reply validation requires parts and enforces UTF-8 aggregate part bounds", async () => {
   const f = await fixture(1);
   try {
     const snapshot = await f.act("poll");
     const valid = (value: TuiSnapshot) => validReply({ version: 1, id: "check", ok: true, snapshot: value }, "check", hubId, "1");
     assert.equal(valid(snapshot), true);
-    const legacy = structuredClone(snapshot);
-    for (const entry of legacy.entries) delete entry.parts;
-    assert.equal(valid(legacy), true);
+    const flat = structuredClone(snapshot) as any;
+    for (const entry of flat.entries) { entry.text = flattenParts(entry.parts); delete entry.parts; }
+    assert.equal(valid(flat), false);
     const wrong = structuredClone(snapshot);
-    wrong.entries.at(-1)!.parts = [{ kind: "notice", text: "different projection" }];
-    assert.equal(valid(wrong), false);
     const oversized = "🧪".repeat(8192);
-    wrong.entries = [{ id: 1, role: "assistant", text: oversized, parts: [{ kind: "text", text: oversized }] }];
+    wrong.entries = [{ id: 1, role: "assistant", parts: [{ kind: "text", text: oversized }] }];
     assert.equal(valid(wrong), false);
-    wrong.entries = Array.from({ length: 80 }, (_, i) => ({ id: i + 1, role: "assistant", text: "x".repeat(8192), parts: [{ kind: "text", text: "x".repeat(8192) }] }));
+    wrong.entries = [{ id: 1, role: "tool", parts: [{ kind: "tool", toolName: "bash", text: "x".repeat(8188) }] }];
+    assert.equal(valid(wrong), false, "tool headings count toward the entry budget");
+    wrong.entries = Array.from({ length: 80 }, (_, i) => ({ id: i + 1, role: "assistant", parts: [{ kind: "text", text: "x".repeat(8192) }] }));
     assert.equal(valid(wrong), false);
   } finally { await f.close(); }
 });
@@ -316,7 +315,7 @@ test("submitting from older history returns to live polling without replaying in
     const sent = await f.act("send", { text: "Continue from this history view" });
     assert.equal(sent.historical, false);
     const next = await f.act("poll");
-    assert.equal(next.entries.at(-1)!.text, followup);
+    assert.equal(flattenParts(next.entries.at(-1)!.parts), followup);
     assert.equal(f.requests.filter(request => request.command === "admit").length, 1);
     assert.equal(f.requests.at(-1).command, "history");
     assert.equal(f.requests.at(-1).args.before, undefined);

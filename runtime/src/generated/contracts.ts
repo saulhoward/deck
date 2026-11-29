@@ -462,48 +462,48 @@ export type TuiRequest = { version: 1; id: TransportId; before?: PiId; action: "
 export const validTuiRequest = (x: unknown): x is TuiRequest => v1129(x);
 export type TuiPart = { kind: "text" | "notice" | "tool_request" | "tool"; text: string; toolName?: string; isError?: boolean; clipped?: boolean };
 export const validTuiPart = (x: unknown): x is TuiPart => v1152(x);
-export type TuiEntry = { id: number; role: "user" | "assistant" | "tool" | "note"; text: string; parts?: (TuiPart)[]; thinkingTokens?: number };
+export type TuiEntry = { id: number; role: "user" | "assistant" | "tool" | "note"; parts: (TuiPart)[]; thinkingTokens?: number };
 export const validTuiEntry = (x: unknown): x is TuiEntry => v1158(x);
 export type TuiAdmittedInput = { requestId: DurableRequestId; text: string };
-export const validTuiAdmittedInput = (x: unknown): x is TuiAdmittedInput => v1165(x);
+export const validTuiAdmittedInput = (x: unknown): x is TuiAdmittedInput => v1164(x);
 export type TuiDraft = { requestId: DurableRequestId; kind: "input" | "task" | "instructions"; saved: boolean; text: string; clipped: boolean };
-export const validTuiDraft = (x: unknown): x is TuiDraft => v1168(x);
+export const validTuiDraft = (x: unknown): x is TuiDraft => v1167(x);
 export type TuiChat = { managedParentChatId?: PiId; agentRune?: AgentRune; agentName?: AgentName; chatId: PiId; kind: ChatListKind; title: string; machineId: string; cwd: string; parentChatId?: PiId; activity?: "busy" | "idle" | "unknown"; rexState?: string; connection?: "local" | "connected" | "offline" | "unknown" | "unregistered" };
-export const validTuiChat = (x: unknown): x is TuiChat => v1174(x);
+export const validTuiChat = (x: unknown): x is TuiChat => v1173(x);
 export type TuiTasks = { items: (TuiChat)[]; after?: PiId; next?: PiId };
-export const validTuiTasks = (x: unknown): x is TuiTasks => v1187(x);
+export const validTuiTasks = (x: unknown): x is TuiTasks => v1186(x);
 export type TuiRex = { status: RexStatusSnapshot; inspection?: RexInspectionSnapshot };
-export const validTuiRex = (x: unknown): x is TuiRex => v1192(x);
+export const validTuiRex = (x: unknown): x is TuiRex => v1191(x);
 export type TuiClientMode = "hub" | "task";
-export const validTuiClientMode = (x: unknown): x is TuiClientMode => v1195(x);
+export const validTuiClientMode = (x: unknown): x is TuiClientMode => v1194(x);
 export type TuiSnapshot = { newerAfter?: PiId; newerFound?: boolean; newerNext?: PiId; messageContent?: MessageContentPage; managedParentChatId?: PiId; inspectParentChatId?: PiId; activeTools?: (string)[]; toolInventory?: ToolInventory; toolInventoryStatus?: ToolInventoryStatus; agentRune?: AgentRune; kind?: ChatListKind; cwd?: string; gitBranch?: string; agentName?: AgentName; clientMode: TuiClientMode; hubChatId: PiId; settingsPending?: boolean; hosts?: HostInventory; brief?: TaskBrief; tasks?: TuiTasks; rex?: TuiRex; modelSettings?: ModelSettingsSnapshot; hubId: TransportId; chatId: PiId; title: string; model: string; tools: string; agentStatus?: AgentStatus; subagents?: SubagentSnapshot; children?: ManagedChildSnapshot; activityKnown: boolean; busy: boolean; queued: number; entries: (TuiEntry)[]; admittedInputs?: (TuiAdmittedInput)[]; hasOlder: boolean; historical: boolean; preview: string; notice: string; draft: TuiDraft | null };
-export const validTuiSnapshot = (x: unknown): x is TuiSnapshot => v1196(x);
+export const validTuiSnapshot = (x: unknown): x is TuiSnapshot => v1195(x);
 export type TuiResponse = { version: 1; id: TransportId; ok: true; snapshot: TuiSnapshot } | { version: 1; id: TransportId; ok: false; notSent?: true; error: string };
-export const validTuiResponse = (x: unknown): x is TuiResponse => v1259(x);
+export const validTuiResponse = (x: unknown): x is TuiResponse => v1258(x);
 export type ThinkingLevel = "off" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
 export const validThinkingLevel = (x: unknown): x is ThinkingLevel => v1146(x);
 export type ModelToken = string;
 export const validModelToken = (x: unknown): x is ModelToken => v1143(x);
 export type ModelRef = { provider: ModelToken; modelId: ModelToken };
-export const validModelRef = (x: unknown): x is ModelRef => v1225(x);
+export const validModelRef = (x: unknown): x is ModelRef => v1224(x);
 export type ModelSelection = { provider: ModelToken; modelId: ModelToken; thinkingLevel: ThinkingLevel };
 export const validModelSelection = (x: unknown): x is ModelSelection => v1141(x);
 export type ModelOption = { provider: ModelToken; modelId: ModelToken; name: string; thinkingLevels: (ThinkingLevel)[]; defaultThinkingLevel: ThinkingLevel };
-export const validModelOption = (x: unknown): x is ModelOption => v1230(x);
+export const validModelOption = (x: unknown): x is ModelOption => v1229(x);
 export type ModelSettingsArgs = { chatId: PiId };
-export const validModelSettingsArgs = (x: unknown): x is ModelSettingsArgs => v1271(x);
+export const validModelSettingsArgs = (x: unknown): x is ModelSettingsArgs => v1270(x);
 export type ModelSettingsChange = { expected: ModelSelection; selection: ModelSelection };
 export const validModelSettingsChange = (x: unknown): x is ModelSettingsChange => v1139(x);
 export type SetModelSettingsArgs = { chatId: PiId; expected: ModelSelection; selection: ModelSelection };
-export const validSetModelSettingsArgs = (x: unknown): x is SetModelSettingsArgs => v1273(x);
+export const validSetModelSettingsArgs = (x: unknown): x is SetModelSettingsArgs => v1272(x);
 export type ModelSettingsSnapshot = { hubId: TransportId; chatId: PiId; selection: ModelSelection; defaultModel: ModelRef; models: (ModelOption)[] };
-export const validModelSettingsSnapshot = (x: unknown): x is ModelSettingsSnapshot => v1220(x);
+export const validModelSettingsSnapshot = (x: unknown): x is ModelSettingsSnapshot => v1219(x);
 export type ModelSettingsAck = { hubId: TransportId; chatId: PiId; selection: ModelSelection };
-export const validModelSettingsAck = (x: unknown): x is ModelSettingsAck => v1277(x);
+export const validModelSettingsAck = (x: unknown): x is ModelSettingsAck => v1276(x);
 export type AgentHereRecord = { version: 1; mode: "here"; id: RexUuid; hubId: RexUuid; machineId: MachineIdentity; cwd: NativePath; client: NativePath; draftRoot: NativePath; port: number; workerSocket?: string; pid: number };
-export const validAgentHereRecord = (x: unknown): x is AgentHereRecord => v1281(x);
+export const validAgentHereRecord = (x: unknown): x is AgentHereRecord => v1280(x);
 export type RexRuntimeReady = { kind: "ready"; hubId: RexUuid };
-export const validRexRuntimeReady = (x: unknown): x is RexRuntimeReady => v1293(x);
+export const validRexRuntimeReady = (x: unknown): x is RexRuntimeReady => v1292(x);
 function v0(x: unknown): boolean { return object(x) && (Object.hasOwn(x, "version") && v1(x.version)) && (Object.hasOwn(x, "id") && v2(x.id)) && (Object.hasOwn(x, "command") && v4(x.command)) && (!Object.hasOwn(x, "args") || v5(x.args)) && (!Object.hasOwn(x, "hubId") || v6(x.hubId)); }
 function v1(x: unknown): boolean { return x === 1; }
 function v2(x: unknown): boolean { return v3(x); }
@@ -1662,141 +1662,140 @@ function v1154(x: unknown): boolean { return string(x, 0, 8192); }
 function v1155(x: unknown): boolean { return string(x, 0, 128); }
 function v1156(x: unknown): boolean { return typeof x === "boolean"; }
 function v1157(x: unknown): boolean { return typeof x === "boolean"; }
-function v1158(x: unknown): boolean { return object(x) && (Object.hasOwn(x, "id") && v1159(x.id)) && (Object.hasOwn(x, "role") && v1160(x.role)) && (Object.hasOwn(x, "text") && v1161(x.text)) && (!Object.hasOwn(x, "parts") || v1162(x.parts)) && (!Object.hasOwn(x, "thinkingTokens") || v1164(x.thinkingTokens)) && Object.keys(x).every((key) => ["id","role","text","parts","thinkingTokens"].includes(key)); }
+function v1158(x: unknown): boolean { return object(x) && (Object.hasOwn(x, "id") && v1159(x.id)) && (Object.hasOwn(x, "role") && v1160(x.role)) && (Object.hasOwn(x, "parts") && v1161(x.parts)) && (!Object.hasOwn(x, "thinkingTokens") || v1163(x.thinkingTokens)) && Object.keys(x).every((key) => ["id","role","parts","thinkingTokens"].includes(key)); }
 function v1159(x: unknown): boolean { return typeof x === "number" && Number.isSafeInteger(x) && x >= 1 && x <= 9007199254740991; }
 function v1160(x: unknown): boolean { return x === "user" || x === "assistant" || x === "tool" || x === "note"; }
-function v1161(x: unknown): boolean { return string(x, 0, 8192); }
-function v1162(x: unknown): boolean { return array(x, 0, 256, v1163); }
-function v1163(x: unknown): boolean { return v1152(x); }
-function v1164(x: unknown): boolean { return typeof x === "number" && Number.isSafeInteger(x) && x >= 1 && x <= 9007199254740991; }
-function v1165(x: unknown): boolean { return object(x) && (Object.hasOwn(x, "requestId") && v1166(x.requestId)) && (Object.hasOwn(x, "text") && v1167(x.text)) && Object.keys(x).every((key) => ["requestId","text"].includes(key)); }
-function v1166(x: unknown): boolean { return v505(x); }
-function v1167(x: unknown): boolean { return string(x, 0, 8192); }
-function v1168(x: unknown): boolean { return object(x) && (Object.hasOwn(x, "requestId") && v1169(x.requestId)) && (Object.hasOwn(x, "kind") && v1170(x.kind)) && (Object.hasOwn(x, "saved") && v1171(x.saved)) && (Object.hasOwn(x, "text") && v1172(x.text)) && (Object.hasOwn(x, "clipped") && v1173(x.clipped)) && Object.keys(x).every((key) => ["requestId","kind","saved","text","clipped"].includes(key)); }
-function v1169(x: unknown): boolean { return v505(x); }
-function v1170(x: unknown): boolean { return x === "input" || x === "task" || x === "instructions"; }
-function v1171(x: unknown): boolean { return typeof x === "boolean"; }
-function v1172(x: unknown): boolean { return string(x, 0, 16384); }
-function v1173(x: unknown): boolean { return typeof x === "boolean"; }
-function v1174(x: unknown): boolean { return object(x) && (!Object.hasOwn(x, "managedParentChatId") || v1175(x.managedParentChatId)) && (!Object.hasOwn(x, "agentRune") || v1176(x.agentRune)) && (!Object.hasOwn(x, "agentName") || v1177(x.agentName)) && (Object.hasOwn(x, "chatId") && v1178(x.chatId)) && (Object.hasOwn(x, "kind") && v1179(x.kind)) && (Object.hasOwn(x, "title") && v1180(x.title)) && (Object.hasOwn(x, "machineId") && v1181(x.machineId)) && (Object.hasOwn(x, "cwd") && v1182(x.cwd)) && (!Object.hasOwn(x, "parentChatId") || v1183(x.parentChatId)) && (!Object.hasOwn(x, "activity") || v1184(x.activity)) && (!Object.hasOwn(x, "rexState") || v1185(x.rexState)) && (!Object.hasOwn(x, "connection") || v1186(x.connection)) && Object.keys(x).every((key) => ["managedParentChatId","agentRune","agentName","chatId","kind","title","machineId","cwd","parentChatId","activity","rexState","connection"].includes(key)); }
-function v1175(x: unknown): boolean { return v26(x); }
-function v1176(x: unknown): boolean { return v119(x); }
-function v1177(x: unknown): boolean { return v121(x); }
-function v1178(x: unknown): boolean { return v26(x); }
-function v1179(x: unknown): boolean { return v518(x); }
-function v1180(x: unknown): boolean { return string(x, 0, 160); }
-function v1181(x: unknown): boolean { return string(x, 0, 80); }
-function v1182(x: unknown): boolean { return string(x, 0, 256); }
-function v1183(x: unknown): boolean { return v26(x); }
-function v1184(x: unknown): boolean { return x === "busy" || x === "idle" || x === "unknown"; }
-function v1185(x: unknown): boolean { return string(x, 0, 32); }
-function v1186(x: unknown): boolean { return x === "local" || x === "connected" || x === "offline" || x === "unknown" || x === "unregistered"; }
-function v1187(x: unknown): boolean { return object(x) && (Object.hasOwn(x, "items") && v1188(x.items)) && (!Object.hasOwn(x, "after") || v1190(x.after)) && (!Object.hasOwn(x, "next") || v1191(x.next)) && Object.keys(x).every((key) => ["items","after","next"].includes(key)); }
-function v1188(x: unknown): boolean { return array(x, 0, 25, v1189); }
-function v1189(x: unknown): boolean { return v1174(x); }
+function v1161(x: unknown): boolean { return array(x, 0, 256, v1162); }
+function v1162(x: unknown): boolean { return v1152(x); }
+function v1163(x: unknown): boolean { return typeof x === "number" && Number.isSafeInteger(x) && x >= 1 && x <= 9007199254740991; }
+function v1164(x: unknown): boolean { return object(x) && (Object.hasOwn(x, "requestId") && v1165(x.requestId)) && (Object.hasOwn(x, "text") && v1166(x.text)) && Object.keys(x).every((key) => ["requestId","text"].includes(key)); }
+function v1165(x: unknown): boolean { return v505(x); }
+function v1166(x: unknown): boolean { return string(x, 0, 8192); }
+function v1167(x: unknown): boolean { return object(x) && (Object.hasOwn(x, "requestId") && v1168(x.requestId)) && (Object.hasOwn(x, "kind") && v1169(x.kind)) && (Object.hasOwn(x, "saved") && v1170(x.saved)) && (Object.hasOwn(x, "text") && v1171(x.text)) && (Object.hasOwn(x, "clipped") && v1172(x.clipped)) && Object.keys(x).every((key) => ["requestId","kind","saved","text","clipped"].includes(key)); }
+function v1168(x: unknown): boolean { return v505(x); }
+function v1169(x: unknown): boolean { return x === "input" || x === "task" || x === "instructions"; }
+function v1170(x: unknown): boolean { return typeof x === "boolean"; }
+function v1171(x: unknown): boolean { return string(x, 0, 16384); }
+function v1172(x: unknown): boolean { return typeof x === "boolean"; }
+function v1173(x: unknown): boolean { return object(x) && (!Object.hasOwn(x, "managedParentChatId") || v1174(x.managedParentChatId)) && (!Object.hasOwn(x, "agentRune") || v1175(x.agentRune)) && (!Object.hasOwn(x, "agentName") || v1176(x.agentName)) && (Object.hasOwn(x, "chatId") && v1177(x.chatId)) && (Object.hasOwn(x, "kind") && v1178(x.kind)) && (Object.hasOwn(x, "title") && v1179(x.title)) && (Object.hasOwn(x, "machineId") && v1180(x.machineId)) && (Object.hasOwn(x, "cwd") && v1181(x.cwd)) && (!Object.hasOwn(x, "parentChatId") || v1182(x.parentChatId)) && (!Object.hasOwn(x, "activity") || v1183(x.activity)) && (!Object.hasOwn(x, "rexState") || v1184(x.rexState)) && (!Object.hasOwn(x, "connection") || v1185(x.connection)) && Object.keys(x).every((key) => ["managedParentChatId","agentRune","agentName","chatId","kind","title","machineId","cwd","parentChatId","activity","rexState","connection"].includes(key)); }
+function v1174(x: unknown): boolean { return v26(x); }
+function v1175(x: unknown): boolean { return v119(x); }
+function v1176(x: unknown): boolean { return v121(x); }
+function v1177(x: unknown): boolean { return v26(x); }
+function v1178(x: unknown): boolean { return v518(x); }
+function v1179(x: unknown): boolean { return string(x, 0, 160); }
+function v1180(x: unknown): boolean { return string(x, 0, 80); }
+function v1181(x: unknown): boolean { return string(x, 0, 256); }
+function v1182(x: unknown): boolean { return v26(x); }
+function v1183(x: unknown): boolean { return x === "busy" || x === "idle" || x === "unknown"; }
+function v1184(x: unknown): boolean { return string(x, 0, 32); }
+function v1185(x: unknown): boolean { return x === "local" || x === "connected" || x === "offline" || x === "unknown" || x === "unregistered"; }
+function v1186(x: unknown): boolean { return object(x) && (Object.hasOwn(x, "items") && v1187(x.items)) && (!Object.hasOwn(x, "after") || v1189(x.after)) && (!Object.hasOwn(x, "next") || v1190(x.next)) && Object.keys(x).every((key) => ["items","after","next"].includes(key)); }
+function v1187(x: unknown): boolean { return array(x, 0, 25, v1188); }
+function v1188(x: unknown): boolean { return v1173(x); }
+function v1189(x: unknown): boolean { return v26(x); }
 function v1190(x: unknown): boolean { return v26(x); }
-function v1191(x: unknown): boolean { return v26(x); }
-function v1192(x: unknown): boolean { return object(x) && (Object.hasOwn(x, "status") && v1193(x.status)) && (!Object.hasOwn(x, "inspection") || v1194(x.inspection)) && Object.keys(x).every((key) => ["status","inspection"].includes(key)); }
-function v1193(x: unknown): boolean { return v178(x); }
-function v1194(x: unknown): boolean { return v210(x); }
-function v1195(x: unknown): boolean { return x === "hub" || x === "task"; }
-function v1196(x: unknown): boolean { return object(x) && (!Object.hasOwn(x, "newerAfter") || v1197(x.newerAfter)) && (!Object.hasOwn(x, "newerFound") || v1198(x.newerFound)) && (!Object.hasOwn(x, "newerNext") || v1199(x.newerNext)) && (!Object.hasOwn(x, "messageContent") || v1200(x.messageContent)) && (!Object.hasOwn(x, "managedParentChatId") || v1201(x.managedParentChatId)) && (!Object.hasOwn(x, "inspectParentChatId") || v1202(x.inspectParentChatId)) && (!Object.hasOwn(x, "activeTools") || v1203(x.activeTools)) && (!Object.hasOwn(x, "toolInventory") || v1205(x.toolInventory)) && (!Object.hasOwn(x, "toolInventoryStatus") || v1206(x.toolInventoryStatus)) && (!Object.hasOwn(x, "agentRune") || v1207(x.agentRune)) && (!Object.hasOwn(x, "kind") || v1208(x.kind)) && (!Object.hasOwn(x, "cwd") || v1209(x.cwd)) && (!Object.hasOwn(x, "gitBranch") || v1210(x.gitBranch)) && (!Object.hasOwn(x, "agentName") || v1211(x.agentName)) && (Object.hasOwn(x, "clientMode") && v1212(x.clientMode)) && (Object.hasOwn(x, "hubChatId") && v1213(x.hubChatId)) && (!Object.hasOwn(x, "settingsPending") || v1214(x.settingsPending)) && (!Object.hasOwn(x, "hosts") || v1215(x.hosts)) && (!Object.hasOwn(x, "brief") || v1216(x.brief)) && (!Object.hasOwn(x, "tasks") || v1217(x.tasks)) && (!Object.hasOwn(x, "rex") || v1218(x.rex)) && (!Object.hasOwn(x, "modelSettings") || v1219(x.modelSettings)) && (Object.hasOwn(x, "hubId") && v1237(x.hubId)) && (Object.hasOwn(x, "chatId") && v1238(x.chatId)) && (Object.hasOwn(x, "title") && v1239(x.title)) && (Object.hasOwn(x, "model") && v1240(x.model)) && (Object.hasOwn(x, "tools") && v1241(x.tools)) && (!Object.hasOwn(x, "agentStatus") || v1242(x.agentStatus)) && (!Object.hasOwn(x, "subagents") || v1243(x.subagents)) && (!Object.hasOwn(x, "children") || v1244(x.children)) && (Object.hasOwn(x, "activityKnown") && v1245(x.activityKnown)) && (Object.hasOwn(x, "busy") && v1246(x.busy)) && (Object.hasOwn(x, "queued") && v1247(x.queued)) && (Object.hasOwn(x, "entries") && v1248(x.entries)) && (!Object.hasOwn(x, "admittedInputs") || v1250(x.admittedInputs)) && (Object.hasOwn(x, "hasOlder") && v1252(x.hasOlder)) && (Object.hasOwn(x, "historical") && v1253(x.historical)) && (Object.hasOwn(x, "preview") && v1254(x.preview)) && (Object.hasOwn(x, "notice") && v1255(x.notice)) && (Object.hasOwn(x, "draft") && v1256(x.draft)) && Object.keys(x).every((key) => ["newerAfter","newerFound","newerNext","messageContent","managedParentChatId","inspectParentChatId","activeTools","toolInventory","toolInventoryStatus","agentRune","kind","cwd","gitBranch","agentName","clientMode","hubChatId","settingsPending","hosts","brief","tasks","rex","modelSettings","hubId","chatId","title","model","tools","agentStatus","subagents","children","activityKnown","busy","queued","entries","admittedInputs","hasOlder","historical","preview","notice","draft"].includes(key)); }
-function v1197(x: unknown): boolean { return v26(x); }
-function v1198(x: unknown): boolean { return typeof x === "boolean"; }
-function v1199(x: unknown): boolean { return v26(x); }
-function v1200(x: unknown): boolean { return v873(x); }
+function v1191(x: unknown): boolean { return object(x) && (Object.hasOwn(x, "status") && v1192(x.status)) && (!Object.hasOwn(x, "inspection") || v1193(x.inspection)) && Object.keys(x).every((key) => ["status","inspection"].includes(key)); }
+function v1192(x: unknown): boolean { return v178(x); }
+function v1193(x: unknown): boolean { return v210(x); }
+function v1194(x: unknown): boolean { return x === "hub" || x === "task"; }
+function v1195(x: unknown): boolean { return object(x) && (!Object.hasOwn(x, "newerAfter") || v1196(x.newerAfter)) && (!Object.hasOwn(x, "newerFound") || v1197(x.newerFound)) && (!Object.hasOwn(x, "newerNext") || v1198(x.newerNext)) && (!Object.hasOwn(x, "messageContent") || v1199(x.messageContent)) && (!Object.hasOwn(x, "managedParentChatId") || v1200(x.managedParentChatId)) && (!Object.hasOwn(x, "inspectParentChatId") || v1201(x.inspectParentChatId)) && (!Object.hasOwn(x, "activeTools") || v1202(x.activeTools)) && (!Object.hasOwn(x, "toolInventory") || v1204(x.toolInventory)) && (!Object.hasOwn(x, "toolInventoryStatus") || v1205(x.toolInventoryStatus)) && (!Object.hasOwn(x, "agentRune") || v1206(x.agentRune)) && (!Object.hasOwn(x, "kind") || v1207(x.kind)) && (!Object.hasOwn(x, "cwd") || v1208(x.cwd)) && (!Object.hasOwn(x, "gitBranch") || v1209(x.gitBranch)) && (!Object.hasOwn(x, "agentName") || v1210(x.agentName)) && (Object.hasOwn(x, "clientMode") && v1211(x.clientMode)) && (Object.hasOwn(x, "hubChatId") && v1212(x.hubChatId)) && (!Object.hasOwn(x, "settingsPending") || v1213(x.settingsPending)) && (!Object.hasOwn(x, "hosts") || v1214(x.hosts)) && (!Object.hasOwn(x, "brief") || v1215(x.brief)) && (!Object.hasOwn(x, "tasks") || v1216(x.tasks)) && (!Object.hasOwn(x, "rex") || v1217(x.rex)) && (!Object.hasOwn(x, "modelSettings") || v1218(x.modelSettings)) && (Object.hasOwn(x, "hubId") && v1236(x.hubId)) && (Object.hasOwn(x, "chatId") && v1237(x.chatId)) && (Object.hasOwn(x, "title") && v1238(x.title)) && (Object.hasOwn(x, "model") && v1239(x.model)) && (Object.hasOwn(x, "tools") && v1240(x.tools)) && (!Object.hasOwn(x, "agentStatus") || v1241(x.agentStatus)) && (!Object.hasOwn(x, "subagents") || v1242(x.subagents)) && (!Object.hasOwn(x, "children") || v1243(x.children)) && (Object.hasOwn(x, "activityKnown") && v1244(x.activityKnown)) && (Object.hasOwn(x, "busy") && v1245(x.busy)) && (Object.hasOwn(x, "queued") && v1246(x.queued)) && (Object.hasOwn(x, "entries") && v1247(x.entries)) && (!Object.hasOwn(x, "admittedInputs") || v1249(x.admittedInputs)) && (Object.hasOwn(x, "hasOlder") && v1251(x.hasOlder)) && (Object.hasOwn(x, "historical") && v1252(x.historical)) && (Object.hasOwn(x, "preview") && v1253(x.preview)) && (Object.hasOwn(x, "notice") && v1254(x.notice)) && (Object.hasOwn(x, "draft") && v1255(x.draft)) && Object.keys(x).every((key) => ["newerAfter","newerFound","newerNext","messageContent","managedParentChatId","inspectParentChatId","activeTools","toolInventory","toolInventoryStatus","agentRune","kind","cwd","gitBranch","agentName","clientMode","hubChatId","settingsPending","hosts","brief","tasks","rex","modelSettings","hubId","chatId","title","model","tools","agentStatus","subagents","children","activityKnown","busy","queued","entries","admittedInputs","hasOlder","historical","preview","notice","draft"].includes(key)); }
+function v1196(x: unknown): boolean { return v26(x); }
+function v1197(x: unknown): boolean { return typeof x === "boolean"; }
+function v1198(x: unknown): boolean { return v26(x); }
+function v1199(x: unknown): boolean { return v873(x); }
+function v1200(x: unknown): boolean { return v26(x); }
 function v1201(x: unknown): boolean { return v26(x); }
-function v1202(x: unknown): boolean { return v26(x); }
-function v1203(x: unknown): boolean { return array(x, 0, 32, v1204); }
-function v1204(x: unknown): boolean { return string(x, 0, 80); }
-function v1205(x: unknown): boolean { return v555(x); }
-function v1206(x: unknown): boolean { return v566(x); }
-function v1207(x: unknown): boolean { return v119(x); }
-function v1208(x: unknown): boolean { return v518(x); }
-function v1209(x: unknown): boolean { return string(x, 0, 4096); }
-function v1210(x: unknown): boolean { return string(x, 0, 160); }
-function v1211(x: unknown): boolean { return v121(x); }
-function v1212(x: unknown): boolean { return v1195(x); }
-function v1213(x: unknown): boolean { return v26(x); }
-function v1214(x: unknown): boolean { return typeof x === "boolean"; }
-function v1215(x: unknown): boolean { return v1096(x); }
-function v1216(x: unknown): boolean { return v147(x); }
-function v1217(x: unknown): boolean { return v1187(x); }
-function v1218(x: unknown): boolean { return v1192(x); }
-function v1219(x: unknown): boolean { return v1220(x); }
-function v1220(x: unknown): boolean { return object(x) && (Object.hasOwn(x, "hubId") && v1221(x.hubId)) && (Object.hasOwn(x, "chatId") && v1222(x.chatId)) && (Object.hasOwn(x, "selection") && v1223(x.selection)) && (Object.hasOwn(x, "defaultModel") && v1224(x.defaultModel)) && (Object.hasOwn(x, "models") && v1228(x.models)) && Object.keys(x).every((key) => ["hubId","chatId","selection","defaultModel","models"].includes(key)); }
-function v1221(x: unknown): boolean { return v3(x); }
-function v1222(x: unknown): boolean { return v26(x); }
-function v1223(x: unknown): boolean { return v1141(x); }
-function v1224(x: unknown): boolean { return v1225(x); }
-function v1225(x: unknown): boolean { return object(x) && (Object.hasOwn(x, "provider") && v1226(x.provider)) && (Object.hasOwn(x, "modelId") && v1227(x.modelId)) && Object.keys(x).every((key) => ["provider","modelId"].includes(key)); }
+function v1202(x: unknown): boolean { return array(x, 0, 32, v1203); }
+function v1203(x: unknown): boolean { return string(x, 0, 80); }
+function v1204(x: unknown): boolean { return v555(x); }
+function v1205(x: unknown): boolean { return v566(x); }
+function v1206(x: unknown): boolean { return v119(x); }
+function v1207(x: unknown): boolean { return v518(x); }
+function v1208(x: unknown): boolean { return string(x, 0, 4096); }
+function v1209(x: unknown): boolean { return string(x, 0, 160); }
+function v1210(x: unknown): boolean { return v121(x); }
+function v1211(x: unknown): boolean { return v1194(x); }
+function v1212(x: unknown): boolean { return v26(x); }
+function v1213(x: unknown): boolean { return typeof x === "boolean"; }
+function v1214(x: unknown): boolean { return v1096(x); }
+function v1215(x: unknown): boolean { return v147(x); }
+function v1216(x: unknown): boolean { return v1186(x); }
+function v1217(x: unknown): boolean { return v1191(x); }
+function v1218(x: unknown): boolean { return v1219(x); }
+function v1219(x: unknown): boolean { return object(x) && (Object.hasOwn(x, "hubId") && v1220(x.hubId)) && (Object.hasOwn(x, "chatId") && v1221(x.chatId)) && (Object.hasOwn(x, "selection") && v1222(x.selection)) && (Object.hasOwn(x, "defaultModel") && v1223(x.defaultModel)) && (Object.hasOwn(x, "models") && v1227(x.models)) && Object.keys(x).every((key) => ["hubId","chatId","selection","defaultModel","models"].includes(key)); }
+function v1220(x: unknown): boolean { return v3(x); }
+function v1221(x: unknown): boolean { return v26(x); }
+function v1222(x: unknown): boolean { return v1141(x); }
+function v1223(x: unknown): boolean { return v1224(x); }
+function v1224(x: unknown): boolean { return object(x) && (Object.hasOwn(x, "provider") && v1225(x.provider)) && (Object.hasOwn(x, "modelId") && v1226(x.modelId)) && Object.keys(x).every((key) => ["provider","modelId"].includes(key)); }
+function v1225(x: unknown): boolean { return v1143(x); }
 function v1226(x: unknown): boolean { return v1143(x); }
-function v1227(x: unknown): boolean { return v1143(x); }
-function v1228(x: unknown): boolean { return array(x, 0, 256, v1229); }
-function v1229(x: unknown): boolean { return v1230(x); }
-function v1230(x: unknown): boolean { return object(x) && (Object.hasOwn(x, "provider") && v1231(x.provider)) && (Object.hasOwn(x, "modelId") && v1232(x.modelId)) && (Object.hasOwn(x, "name") && v1233(x.name)) && (Object.hasOwn(x, "thinkingLevels") && v1234(x.thinkingLevels)) && (Object.hasOwn(x, "defaultThinkingLevel") && v1236(x.defaultThinkingLevel)) && Object.keys(x).every((key) => ["provider","modelId","name","thinkingLevels","defaultThinkingLevel"].includes(key)); }
+function v1227(x: unknown): boolean { return array(x, 0, 256, v1228); }
+function v1228(x: unknown): boolean { return v1229(x); }
+function v1229(x: unknown): boolean { return object(x) && (Object.hasOwn(x, "provider") && v1230(x.provider)) && (Object.hasOwn(x, "modelId") && v1231(x.modelId)) && (Object.hasOwn(x, "name") && v1232(x.name)) && (Object.hasOwn(x, "thinkingLevels") && v1233(x.thinkingLevels)) && (Object.hasOwn(x, "defaultThinkingLevel") && v1235(x.defaultThinkingLevel)) && Object.keys(x).every((key) => ["provider","modelId","name","thinkingLevels","defaultThinkingLevel"].includes(key)); }
+function v1230(x: unknown): boolean { return v1143(x); }
 function v1231(x: unknown): boolean { return v1143(x); }
-function v1232(x: unknown): boolean { return v1143(x); }
-function v1233(x: unknown): boolean { return string(x, 0, 160); }
-function v1234(x: unknown): boolean { return array(x, 1, 7, v1235); }
+function v1232(x: unknown): boolean { return string(x, 0, 160); }
+function v1233(x: unknown): boolean { return array(x, 1, 7, v1234); }
+function v1234(x: unknown): boolean { return v1146(x); }
 function v1235(x: unknown): boolean { return v1146(x); }
-function v1236(x: unknown): boolean { return v1146(x); }
-function v1237(x: unknown): boolean { return v3(x); }
-function v1238(x: unknown): boolean { return v26(x); }
+function v1236(x: unknown): boolean { return v3(x); }
+function v1237(x: unknown): boolean { return v26(x); }
+function v1238(x: unknown): boolean { return string(x, 0, 160); }
 function v1239(x: unknown): boolean { return string(x, 0, 160); }
-function v1240(x: unknown): boolean { return string(x, 0, 160); }
-function v1241(x: unknown): boolean { return string(x, 0, 80); }
-function v1242(x: unknown): boolean { return v766(x); }
-function v1243(x: unknown): boolean { return v776(x); }
-function v1244(x: unknown): boolean { return v787(x); }
+function v1240(x: unknown): boolean { return string(x, 0, 80); }
+function v1241(x: unknown): boolean { return v766(x); }
+function v1242(x: unknown): boolean { return v776(x); }
+function v1243(x: unknown): boolean { return v787(x); }
+function v1244(x: unknown): boolean { return typeof x === "boolean"; }
 function v1245(x: unknown): boolean { return typeof x === "boolean"; }
-function v1246(x: unknown): boolean { return typeof x === "boolean"; }
-function v1247(x: unknown): boolean { return typeof x === "number" && Number.isSafeInteger(x) && x >= 0 && x <= 9007199254740991; }
-function v1248(x: unknown): boolean { return array(x, 0, 80, v1249); }
-function v1249(x: unknown): boolean { return v1158(x); }
-function v1250(x: unknown): boolean { return array(x, 0, 16, v1251); }
-function v1251(x: unknown): boolean { return v1165(x); }
+function v1246(x: unknown): boolean { return typeof x === "number" && Number.isSafeInteger(x) && x >= 0 && x <= 9007199254740991; }
+function v1247(x: unknown): boolean { return array(x, 0, 80, v1248); }
+function v1248(x: unknown): boolean { return v1158(x); }
+function v1249(x: unknown): boolean { return array(x, 0, 16, v1250); }
+function v1250(x: unknown): boolean { return v1164(x); }
+function v1251(x: unknown): boolean { return typeof x === "boolean"; }
 function v1252(x: unknown): boolean { return typeof x === "boolean"; }
-function v1253(x: unknown): boolean { return typeof x === "boolean"; }
-function v1254(x: unknown): boolean { return string(x, 0, 4096); }
-function v1255(x: unknown): boolean { return string(x, 0, 1024); }
-function v1256(x: unknown): boolean { return v1257(x) || v1258(x); }
-function v1257(x: unknown): boolean { return v1168(x); }
-function v1258(x: unknown): boolean { return x === null; }
-function v1259(x: unknown): boolean { return v1260(x) || v1265(x); }
-function v1260(x: unknown): boolean { return object(x) && (Object.hasOwn(x, "version") && v1261(x.version)) && (Object.hasOwn(x, "id") && v1262(x.id)) && (Object.hasOwn(x, "ok") && v1263(x.ok)) && (Object.hasOwn(x, "snapshot") && v1264(x.snapshot)) && Object.keys(x).every((key) => ["version","id","ok","snapshot"].includes(key)); }
-function v1261(x: unknown): boolean { return x === 1; }
-function v1262(x: unknown): boolean { return v3(x); }
-function v1263(x: unknown): boolean { return x === true; }
-function v1264(x: unknown): boolean { return v1196(x); }
-function v1265(x: unknown): boolean { return object(x) && (Object.hasOwn(x, "version") && v1266(x.version)) && (Object.hasOwn(x, "id") && v1267(x.id)) && (Object.hasOwn(x, "ok") && v1268(x.ok)) && (!Object.hasOwn(x, "notSent") || v1269(x.notSent)) && (Object.hasOwn(x, "error") && v1270(x.error)) && Object.keys(x).every((key) => ["version","id","ok","notSent","error"].includes(key)); }
-function v1266(x: unknown): boolean { return x === 1; }
-function v1267(x: unknown): boolean { return v3(x); }
-function v1268(x: unknown): boolean { return x === false; }
-function v1269(x: unknown): boolean { return x === true; }
-function v1270(x: unknown): boolean { return string(x, 1, 1024); }
-function v1271(x: unknown): boolean { return object(x) && (Object.hasOwn(x, "chatId") && v1272(x.chatId)) && Object.keys(x).every((key) => ["chatId"].includes(key)); }
-function v1272(x: unknown): boolean { return v26(x); }
-function v1273(x: unknown): boolean { return object(x) && (Object.hasOwn(x, "chatId") && v1274(x.chatId)) && (Object.hasOwn(x, "expected") && v1275(x.expected)) && (Object.hasOwn(x, "selection") && v1276(x.selection)) && Object.keys(x).every((key) => ["chatId","expected","selection"].includes(key)); }
-function v1274(x: unknown): boolean { return v26(x); }
+function v1253(x: unknown): boolean { return string(x, 0, 4096); }
+function v1254(x: unknown): boolean { return string(x, 0, 1024); }
+function v1255(x: unknown): boolean { return v1256(x) || v1257(x); }
+function v1256(x: unknown): boolean { return v1167(x); }
+function v1257(x: unknown): boolean { return x === null; }
+function v1258(x: unknown): boolean { return v1259(x) || v1264(x); }
+function v1259(x: unknown): boolean { return object(x) && (Object.hasOwn(x, "version") && v1260(x.version)) && (Object.hasOwn(x, "id") && v1261(x.id)) && (Object.hasOwn(x, "ok") && v1262(x.ok)) && (Object.hasOwn(x, "snapshot") && v1263(x.snapshot)) && Object.keys(x).every((key) => ["version","id","ok","snapshot"].includes(key)); }
+function v1260(x: unknown): boolean { return x === 1; }
+function v1261(x: unknown): boolean { return v3(x); }
+function v1262(x: unknown): boolean { return x === true; }
+function v1263(x: unknown): boolean { return v1195(x); }
+function v1264(x: unknown): boolean { return object(x) && (Object.hasOwn(x, "version") && v1265(x.version)) && (Object.hasOwn(x, "id") && v1266(x.id)) && (Object.hasOwn(x, "ok") && v1267(x.ok)) && (!Object.hasOwn(x, "notSent") || v1268(x.notSent)) && (Object.hasOwn(x, "error") && v1269(x.error)) && Object.keys(x).every((key) => ["version","id","ok","notSent","error"].includes(key)); }
+function v1265(x: unknown): boolean { return x === 1; }
+function v1266(x: unknown): boolean { return v3(x); }
+function v1267(x: unknown): boolean { return x === false; }
+function v1268(x: unknown): boolean { return x === true; }
+function v1269(x: unknown): boolean { return string(x, 1, 1024); }
+function v1270(x: unknown): boolean { return object(x) && (Object.hasOwn(x, "chatId") && v1271(x.chatId)) && Object.keys(x).every((key) => ["chatId"].includes(key)); }
+function v1271(x: unknown): boolean { return v26(x); }
+function v1272(x: unknown): boolean { return object(x) && (Object.hasOwn(x, "chatId") && v1273(x.chatId)) && (Object.hasOwn(x, "expected") && v1274(x.expected)) && (Object.hasOwn(x, "selection") && v1275(x.selection)) && Object.keys(x).every((key) => ["chatId","expected","selection"].includes(key)); }
+function v1273(x: unknown): boolean { return v26(x); }
+function v1274(x: unknown): boolean { return v1141(x); }
 function v1275(x: unknown): boolean { return v1141(x); }
-function v1276(x: unknown): boolean { return v1141(x); }
-function v1277(x: unknown): boolean { return object(x) && (Object.hasOwn(x, "hubId") && v1278(x.hubId)) && (Object.hasOwn(x, "chatId") && v1279(x.chatId)) && (Object.hasOwn(x, "selection") && v1280(x.selection)) && Object.keys(x).every((key) => ["hubId","chatId","selection"].includes(key)); }
-function v1278(x: unknown): boolean { return v3(x); }
-function v1279(x: unknown): boolean { return v26(x); }
-function v1280(x: unknown): boolean { return v1141(x); }
-function v1281(x: unknown): boolean { return object(x) && (Object.hasOwn(x, "version") && v1282(x.version)) && (Object.hasOwn(x, "mode") && v1283(x.mode)) && (Object.hasOwn(x, "id") && v1284(x.id)) && (Object.hasOwn(x, "hubId") && v1285(x.hubId)) && (Object.hasOwn(x, "machineId") && v1286(x.machineId)) && (Object.hasOwn(x, "cwd") && v1287(x.cwd)) && (Object.hasOwn(x, "client") && v1288(x.client)) && (Object.hasOwn(x, "draftRoot") && v1289(x.draftRoot)) && (Object.hasOwn(x, "port") && v1290(x.port)) && (!Object.hasOwn(x, "workerSocket") || v1291(x.workerSocket)) && (Object.hasOwn(x, "pid") && v1292(x.pid)) && Object.keys(x).every((key) => ["version","mode","id","hubId","machineId","cwd","client","draftRoot","port","workerSocket","pid"].includes(key)); }
-function v1282(x: unknown): boolean { return x === 1; }
-function v1283(x: unknown): boolean { return x === "here"; }
+function v1276(x: unknown): boolean { return object(x) && (Object.hasOwn(x, "hubId") && v1277(x.hubId)) && (Object.hasOwn(x, "chatId") && v1278(x.chatId)) && (Object.hasOwn(x, "selection") && v1279(x.selection)) && Object.keys(x).every((key) => ["hubId","chatId","selection"].includes(key)); }
+function v1277(x: unknown): boolean { return v3(x); }
+function v1278(x: unknown): boolean { return v26(x); }
+function v1279(x: unknown): boolean { return v1141(x); }
+function v1280(x: unknown): boolean { return object(x) && (Object.hasOwn(x, "version") && v1281(x.version)) && (Object.hasOwn(x, "mode") && v1282(x.mode)) && (Object.hasOwn(x, "id") && v1283(x.id)) && (Object.hasOwn(x, "hubId") && v1284(x.hubId)) && (Object.hasOwn(x, "machineId") && v1285(x.machineId)) && (Object.hasOwn(x, "cwd") && v1286(x.cwd)) && (Object.hasOwn(x, "client") && v1287(x.client)) && (Object.hasOwn(x, "draftRoot") && v1288(x.draftRoot)) && (Object.hasOwn(x, "port") && v1289(x.port)) && (!Object.hasOwn(x, "workerSocket") || v1290(x.workerSocket)) && (Object.hasOwn(x, "pid") && v1291(x.pid)) && Object.keys(x).every((key) => ["version","mode","id","hubId","machineId","cwd","client","draftRoot","port","workerSocket","pid"].includes(key)); }
+function v1281(x: unknown): boolean { return x === 1; }
+function v1282(x: unknown): boolean { return x === "here"; }
+function v1283(x: unknown): boolean { return v24(x); }
 function v1284(x: unknown): boolean { return v24(x); }
-function v1285(x: unknown): boolean { return v24(x); }
-function v1286(x: unknown): boolean { return v15(x); }
+function v1285(x: unknown): boolean { return v15(x); }
+function v1286(x: unknown): boolean { return v48(x); }
 function v1287(x: unknown): boolean { return v48(x); }
 function v1288(x: unknown): boolean { return v48(x); }
-function v1289(x: unknown): boolean { return v48(x); }
-function v1290(x: unknown): boolean { return typeof x === "number" && Number.isSafeInteger(x) && x >= 1 && x <= 65535; }
-function v1291(x: unknown): boolean { return string(x, 1, 100); }
-function v1292(x: unknown): boolean { return typeof x === "number" && Number.isSafeInteger(x) && x >= 1 && x <= 2147483647; }
-function v1293(x: unknown): boolean { return object(x) && (Object.hasOwn(x, "kind") && v1294(x.kind)) && (Object.hasOwn(x, "hubId") && v1295(x.hubId)) && Object.keys(x).every((key) => ["kind","hubId"].includes(key)); }
-function v1294(x: unknown): boolean { return x === "ready"; }
-function v1295(x: unknown): boolean { return v24(x); }
+function v1289(x: unknown): boolean { return typeof x === "number" && Number.isSafeInteger(x) && x >= 1 && x <= 65535; }
+function v1290(x: unknown): boolean { return string(x, 1, 100); }
+function v1291(x: unknown): boolean { return typeof x === "number" && Number.isSafeInteger(x) && x >= 1 && x <= 2147483647; }
+function v1292(x: unknown): boolean { return object(x) && (Object.hasOwn(x, "kind") && v1293(x.kind)) && (Object.hasOwn(x, "hubId") && v1294(x.hubId)) && Object.keys(x).every((key) => ["kind","hubId"].includes(key)); }
+function v1293(x: unknown): boolean { return x === "ready"; }
+function v1294(x: unknown): boolean { return v24(x); }

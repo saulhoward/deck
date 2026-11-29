@@ -10,6 +10,7 @@ import test from "node:test";
 import { clientEnv } from "./client.test.env.js";
 import { DraftStore } from "./drafts.js";
 import { hubCommand } from "./hub-client.js";
+import { partBytes } from "./tui-content.js";
 import { TuiSession, validReply, validRequest } from "./tui-session.js";
 import type { HistoryEntry, MessageContentPage, TuiRequest } from "./generated/contracts.js";
 
@@ -205,7 +206,7 @@ test("TUI adapter: full-message chunks are scoped transient replies, preserving 
     await act("poll");
     const before = await act("older"); assert.equal(before.historical, true); assert.equal(before.entries[0]!.id, 7);
     assert.equal(before.draft!.text, draft.text); assert.equal(before.draft!.saved, true);
-    assert.ok(Buffer.byteLength(before.entries[0]!.text) <= 8192);
+    assert.ok(partBytes(before.entries[0]!.parts) <= 8192);
     let offset = 0, complete = "";
     for (;;) {
       const snapshot = await act("messageContent", { entryId: "7", offset });

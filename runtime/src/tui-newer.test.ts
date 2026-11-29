@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { clientEnv } from "./client.test.env.js";
 import { DraftStore } from "./drafts.js";
 import { HubError } from "./responses.js";
+import { partBytes } from "./tui-content.js";
 import { TuiSession, validReply, validRequest } from "./tui-session.js";
 import type { HistoryEntry, TuiRequest } from "./generated/contracts.js";
 
@@ -77,7 +78,7 @@ test("forward projection truncates only its ascending tail under text, wire and 
       const next = await f.act("newer", { after: "1" });
       assert.equal(next.entries[0]!.id, 2);
       assert.ok(next.entries.length <= 80);
-      assert.ok(next.entries.reduce((n, e) => n + Buffer.byteLength(e.text), 0) <= 128 * 1024);
+      assert.ok(next.entries.reduce((n, e) => n + partBytes(e.parts), 0) <= 128 * 1024);
       assert.ok(next.entries.reduce((n, e) => n + Buffer.byteLength(JSON.stringify(e)) + 1, 0) <= 512 * 1024);
       assert.equal(next.newerNext, String(next.entries.at(-1)!.id));
       const following = await f.act("newer", { after: next.newerNext });

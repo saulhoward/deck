@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { flattenParts, projectEntry, sanitizeText } from "./tui-content.js";
+import { flattenParts, partBytes, projectEntry, sanitizeText } from "./tui-content.js";
 import { validTuiEntry, validTuiPart, type HistoryEntry, type TuiEntry } from "./generated/contracts.js";
 
 const text = (text: string) => ({ type: "text", text });
@@ -14,9 +14,8 @@ function project(entry: Omit<HistoryEntry, "id">): TuiEntry {
   assert.deepEqual(original, copy);
   assert.equal(result.id, 42);
   assert.equal(validTuiEntry(result), true);
-  assert.ok(result.parts && result.parts.length <= 256);
-  assert.equal(result.text, flattenParts(result.parts));
-  assert.ok(Buffer.byteLength(result.text) <= 8192);
+  assert.ok(result.parts.length <= 256);
+  assert.ok(partBytes(result.parts) <= 8192);
   assert.ok(result.parts.every(part => part.text.isWellFormed()));
   assert.doesNotMatch(JSON.stringify(result), /SECRET_|\\u001b|\\u009[0bdef]/);
   return result;
@@ -29,15 +28,15 @@ test("content provenance distinguishes literal bracket text from generated notic
   const result = project({ kind: "pi.assistant", model: [assistant([thinking, text(literal), image, { type: "toolCall", name: "bash", arguments: { command: "SECRET_ARGUMENTS" } }], { stopReason: "error", errorMessage: "SECRET_DIAGNOSTIC", usage: { reasoning: 27, output: 50 } })] });
   assert.deepEqual(result.parts, [{ kind: "text", text: literal }, { kind: "tool_request", toolName: "bash", text: "[tool requested: bash]" }, { kind: "notice", text: "[error]" }]);
   assert.equal(result.thinkingTokens, 27);
-  assert.equal(result.text, `${literal}\n[tool requested: bash]\n[error]`);
+  assert.equal(flattenParts(result.parts), `${literal}\n[tool requested: bash]\n[error]`);
 });
 
 test("hidden blocks add no placeholders, parts, blank separators or lost IDs", () => {
   const hidden = project({ kind: "pi.assistant", model: [assistant([thinking, image, { type: "future", value: "SECRET_FUTURE" }], { usage: { reasoning: 12, output: 30 } })] });
-  assert.deepEqual(hidden, { id: 42, role: "assistant", text: "", parts: [], thinkingTokens: 12 });
+  assert.deepEqual(hidden, { id: 42, role: "assistant", parts: [], thinkingTokens: 12 });
   const mixed = project({ kind: "pi.assistant", model: [assistant([thinking, text("first"), image, text("last")]), assistant([thinking])] });
   assert.deepEqual(mixed.parts, [{ kind: "text", text: "first" }, { kind: "text", text: "last" }]);
-  assert.equal(mixed.text, "first\nlast");
+  assert.equal(flattenParts(mixed.parts), "first\nlast");
   assert.deepEqual(project({ kind: "pi.assistant", model: [assistant([thinking], { stopReason: "aborted" })] }).parts, [{ kind: "notice", text: "[aborted]" }]);
 });
 
@@ -51,7 +50,7 @@ test("agent input provenance is a notice, never part of the message text", () =>
 test("every tool-result message projects output only, with headings retained in flat compatibility text", () => {
   const result = project({ kind: "pi.tool-result", model: [tool("bash", "unused", { content: [thinking, text("one"), image, text("two")] }), tool("read", "[non-text content]\n[error]", { isError: true }), tool("bash", "unused", { content: [image] })] });
   assert.deepEqual(result.parts, [{ kind: "tool", toolName: "bash", isError: false, text: "one\ntwo" }, { kind: "tool", toolName: "read", isError: true, text: "[non-text content]\n[error]" }, { kind: "tool", toolName: "bash", isError: false, text: "" }]);
-  assert.equal(result.text, "bash\none\ntwo\nread (error)\n[non-text content]\n[error]\nbash\n");
+  assert.equal(flattenParts(result.parts), "bash\none\ntwo\nread (error)\n[non-text content]\n[error]\nbash\n");
 });
 
 test("large bash output retains sanitized Unicode tail rows without clipping labels in output", () => {
@@ -82,7 +81,7 @@ test("long literal answers clip with separate notices and cannot hide generation
     assert.ok(result.parts![0]!.text.startsWith("[view clipped] literal\n"));
     assert.deepEqual(result.parts!.slice(-2), [{ kind: "notice", text: "[view clipped]" }, { kind: "notice", text: `[${stopReason}]` }]);
     assert.equal(result.thinkingTokens, 27);
-    assert.ok(result.text.endsWith(`[view clipped]\n[${stopReason}]`));
+    assert.ok(flattenParts(result.parts).endsWith(`[view clipped]\n[${stopReason}]`));
   }
 });
 

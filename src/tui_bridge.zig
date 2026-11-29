@@ -216,27 +216,22 @@ pub fn validRequest(value: std.json.Value) bool {
 fn safeId(value: std.json.Value) bool {
     return wire.validPiId(value) and (std.fmt.parseInt(u64, value.string, 10) catch return false) <= 9007199254740991;
 }
-// Match the structured presentation to its bounded flat compatibility text.
-// No bracket heuristics: only explicit part kinds carry UI provenance.
-fn consumeText(remaining: *[]const u8, prefix: []const u8) bool {
-    if (!std.mem.startsWith(u8, remaining.*, prefix)) return false;
-    remaining.* = remaining.*[prefix.len..];
-    return true;
-}
-fn validEntryParts(entry: std.json.Value) bool {
-    var remaining = entry.object.get("text").?.string;
-    if (remaining.len > 8192) return false;
-    const parts = entry.object.get("parts") orelse return true;
-    for (parts.array.items, 0..) |part, index| {
-        if (index > 0 and !consumeText(&remaining, "\n")) return false;
+/// Display bytes of one entry: each part's text, tool headings and one
+/// separator between parts. The projector bounds this to 8192 per entry.
+fn partBytes(entry: std.json.Value) usize {
+    var bytes: usize = 0;
+    for (entry.object.get("parts").?.array.items, 0..) |part, index| {
+        if (index > 0) bytes += 1;
         if (std.mem.eql(u8, part.object.get("kind").?.string, "tool")) {
-            if (part.object.get("toolName")) |name| if (!consumeText(&remaining, name.string)) return false;
-            if (part.object.get("isError")) |failed| if (failed.bool and !consumeText(&remaining, " (error)")) return false;
-            if (!consumeText(&remaining, "\n")) return false;
+            if (part.object.get("toolName")) |name| bytes += name.string.len;
+            if (part.object.get("isError")) |failed| if (failed.bool) {
+                bytes += " (error)".len;
+            };
+            bytes += 1;
         }
-        if (!consumeText(&remaining, part.object.get("text").?.string)) return false;
+        bytes += part.object.get("text").?.string.len;
     }
-    return remaining.len == 0;
+    return bytes;
 }
 pub fn validReply(value: std.json.Value, expected: []const u8, hub_id: ?[]const u8, chat_id: ?[]const u8) bool {
     return validReplyContext(value, expected, hub_id, chat_id, null);
@@ -273,13 +268,9 @@ fn validReplyContext(value: std.json.Value, expected: []const u8, hub_id: ?[]con
             if (id <= boundary) return false;
             last = id;
             const role = entry.object.get("role").?.string;
-            if (!std.mem.eql(u8, role, "tool")) {
-                if (entry.object.get("parts")) |parts| {
-                    for (parts.array.items) |part| {
-                        if (std.mem.eql(u8, part.object.get("kind").?.string, "text") and part.object.get("text").?.string.len > 0) message = true;
-                    }
-                } else if (!std.mem.eql(u8, role, "note") and entry.object.get("text").?.string.len > 0) message = true;
-            }
+            if (!std.mem.eql(u8, role, "tool")) for (entry.object.get("parts").?.array.items) |part| {
+                if (std.mem.eql(u8, part.object.get("kind").?.string, "text") and part.object.get("text").?.string.len > 0) message = true;
+            };
         };
         if (found.bool and !message) return false;
         if (s.object.get("newerNext")) |next| {
@@ -350,11 +341,12 @@ fn validReplyContext(value: std.json.Value, expected: []const u8, hub_id: ?[]con
         }
     }
     var previous: f64 = 0;
-    var text_bytes: usize = 0;
+    var display_bytes: usize = 0;
     for (s.object.get("entries").?.array.items) |entry| {
-        if (!validEntryParts(entry)) return false;
-        text_bytes += entry.object.get("text").?.string.len;
-        if (text_bytes > 128 * 1024) return false;
+        const bytes = partBytes(entry);
+        if (bytes > 8192) return false;
+        display_bytes += bytes;
+        if (display_bytes > 128 * 1024) return false;
         const raw = entry.object.get("id").?;
         const n: f64 = if (raw == .integer) @floatFromInt(raw.integer) else raw.float;
         if (n <= previous) return false;
@@ -646,7 +638,7 @@ test "renderer boundary correlates transport, chat, hub and canonical history be
     try response.object.put(a, "snapshot", snapshot);
     try std.testing.expect(!validReply(response, "1", "hub", "1"));
     _ = snapshot.object.swapRemove("modelSettings");
-    const entries = (try std.json.parseFromSlice(std.json.Value, a, "[{\"id\":2,\"role\":\"user\",\"text\":\"x\"},{\"id\":1,\"role\":\"assistant\",\"text\":\"y\"}]", .{})).value;
+    const entries = (try std.json.parseFromSlice(std.json.Value, a, "[{\"id\":2,\"role\":\"user\",\"parts\":[]},{\"id\":1,\"role\":\"assistant\",\"parts\":[]}]", .{})).value;
     try snapshot.object.put(a, "entries", entries);
     try response.object.put(a, "snapshot", snapshot);
     try std.testing.expect(!validReply(response, "1", null, null));
@@ -685,7 +677,7 @@ test "renderer boundary correlates transport, chat, hub and canonical history be
     }
 }
 
-test "structured content matches flat text and byte bounds before renderer display" {
+test "entries carry parts only and part display bytes are bounded before renderer display" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
     const a = arena.allocator();
@@ -694,12 +686,11 @@ test "structured content matches flat text and byte bounds before renderer displ
     , .{})).value;
     const snapshot = response.object.getPtr("snapshot").?;
     for ([_]struct { entries: []const u8, valid: bool }{
-        .{ .entries = "[{\"id\":1,\"role\":\"assistant\",\"text\":\"[error]\"}]", .valid = true },
-        .{ .entries = "[{\"id\":1,\"role\":\"assistant\",\"text\":\"\",\"parts\":[]}]", .valid = true },
-        .{ .entries = "[{\"id\":1,\"role\":\"assistant\",\"text\":\"must not vanish\",\"parts\":[]}]", .valid = false },
-        .{ .entries = "[{\"id\":1,\"role\":\"assistant\",\"text\":\"body\\n[error]\",\"parts\":[{\"kind\":\"text\",\"text\":\"body\"},{\"kind\":\"notice\",\"text\":\"[error]\"}]}]", .valid = true },
-        .{ .entries = "[{\"id\":1,\"role\":\"tool\",\"text\":\"bash (error)\\noutput\",\"parts\":[{\"kind\":\"tool\",\"toolName\":\"bash\",\"isError\":true,\"clipped\":true,\"text\":\"output\"}]}]", .valid = true },
-        .{ .entries = "[{\"id\":1,\"role\":\"tool\",\"text\":\"bash\\noutput\",\"parts\":[{\"kind\":\"tool\",\"toolName\":\"bash\",\"isError\":true,\"text\":\"output\"}]}]", .valid = false },
+        .{ .entries = "[{\"id\":1,\"role\":\"assistant\",\"text\":\"[error]\"}]", .valid = false },
+        .{ .entries = "[{\"id\":1,\"role\":\"assistant\",\"text\":\"\",\"parts\":[]}]", .valid = false },
+        .{ .entries = "[{\"id\":1,\"role\":\"assistant\",\"parts\":[]}]", .valid = true },
+        .{ .entries = "[{\"id\":1,\"role\":\"assistant\",\"parts\":[{\"kind\":\"text\",\"text\":\"body\"},{\"kind\":\"notice\",\"text\":\"[error]\"}]}]", .valid = true },
+        .{ .entries = "[{\"id\":1,\"role\":\"tool\",\"parts\":[{\"kind\":\"tool\",\"toolName\":\"bash\",\"isError\":true,\"clipped\":true,\"text\":\"output\"}]}]", .valid = true },
     }) |case| {
         try snapshot.object.put(a, "entries", (try std.json.parseFromSlice(std.json.Value, a, case.entries, .{})).value);
         try std.testing.expectEqual(case.valid, validReply(response, "1", "hub", "1"));
@@ -707,14 +698,23 @@ test "structured content matches flat text and byte bounds before renderer displ
     for ([_]usize{ 8192, 8193 }) |length| {
         const text = try a.alloc(u8, length);
         @memset(text, 'a');
-        const encoded = try std.json.Stringify.valueAlloc(a, [_]wire.TuiEntry{.{ .id = 1, .role = .assistant, .text = text, .parts = &.{.{ .kind = .text, .text = text }} }}, .{});
+        const encoded = try std.json.Stringify.valueAlloc(a, [_]wire.TuiEntry{.{ .id = 1, .role = .assistant, .parts = &.{.{ .kind = .text, .text = text }} }}, .{});
         try snapshot.object.put(a, "entries", (try std.json.parseFromSlice(std.json.Value, a, encoded, .{})).value);
         try std.testing.expectEqual(length == 8192, validReply(response, "1", "hub", "1"));
     }
+    // The tool heading "bash (error)\n" and the part separator count too.
+    for ([_]usize{ 8178, 8179 }) |length| {
+        const text = try a.alloc(u8, length);
+        @memset(text, 'a');
+        const encoded = try std.json.Stringify.valueAlloc(a, [_]wire.TuiEntry{.{ .id = 1, .role = .tool, .parts = &.{ .{ .kind = .tool, .toolName = "bash", .isError = true, .text = text }, .{ .kind = .notice, .text = "" } } }}, .{});
+        try snapshot.object.put(a, "entries", (try std.json.parseFromSlice(std.json.Value, a, encoded, .{})).value);
+        try std.testing.expectEqual(length == 8178, validReply(response, "1", "hub", "1"));
+    }
     const payload = try a.alloc(u8, 8192);
     @memset(payload, 'x');
+    const part = [_]wire.TuiPart{.{ .kind = .text, .text = payload }};
     var entries: [17]wire.TuiEntry = undefined;
-    for (&entries, 0..) |*entry, index| entry.* = .{ .id = @intCast(index + 1), .role = .assistant, .text = payload };
+    for (&entries, 0..) |*entry, index| entry.* = .{ .id = @intCast(index + 1), .role = .assistant, .parts = &part };
     for ([_]usize{ 16, 17 }) |length| {
         const encoded = try std.json.Stringify.valueAlloc(a, entries[0..length], .{});
         try snapshot.object.put(a, "entries", (try std.json.parseFromSlice(std.json.Value, a, encoded, .{})).value);
@@ -1021,7 +1021,7 @@ test "forward request cursors are safe owned and replies are action scoped with 
     try std.testing.expect(!try pipe.bridge.newer(999));
     try std.testing.expectEqualStrings("100", pipe.bridge.pending.?.after.?);
     var response = (try std.json.parseFromSlice(std.json.Value, scratch,
-        \\{"version":1,"id":"1","ok":true,"snapshot":{"clientMode":"hub","hubChatId":"1","hubId":"hub","chatId":"1","title":"Task","model":"mock","tools":"offline","activityKnown":false,"busy":false,"queued":0,"entries":[{"id":101,"role":"user","text":"new"}],"hasOlder":true,"historical":false,"preview":"","notice":"","draft":null,"newerAfter":"100","newerFound":true}}
+        \\{"version":1,"id":"1","ok":true,"snapshot":{"clientMode":"hub","hubChatId":"1","hubId":"hub","chatId":"1","title":"Task","model":"mock","tools":"offline","activityKnown":false,"busy":false,"queued":0,"entries":[{"id":101,"role":"user","parts":[{"kind":"text","text":"new"}]}],"hasOlder":true,"historical":false,"preview":"","notice":"","draft":null,"newerAfter":"100","newerFound":true}}
     , .{})).value;
     const request_value = pipe.bridge.pending.?;
     try std.testing.expect(validReplyAction(response, request_value, "hub", "1"));

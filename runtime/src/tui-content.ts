@@ -28,7 +28,7 @@ function sliceBytes(text: string, limit: number, tail = false): string {
   while ((bytes[end]! & 0xc0) === 0x80) end--;
   return bytes.subarray(0, end).toString();
 }
-// Legacy scalar display fields have no part provenance. History uses the
+// Scalar display fields have no part provenance. History uses the
 // structured projector below rather than embedding clipping markers in text.
 export function displayText(value: string, bytes: number): string {
   const clean = sanitizeText(value);
@@ -48,6 +48,10 @@ function toolHeading(part: TuiPart): string {
 }
 export function flattenParts(parts: readonly TuiPart[]): string {
   return parts.map(part => toolHeading(part) + part.text).join("\n");
+}
+// Display bytes, including tool headings and separators. Snapshot budgets count these.
+export function partBytes(parts: readonly TuiPart[]): number {
+  return Buffer.byteLength(flattenParts(parts));
 }
 
 function boundParts(original: TuiPart[], failures: Set<TuiPart>, needsNotice: boolean): TuiPart[] {
@@ -157,6 +161,6 @@ export function projectEntry(entry: HistoryEntry): TuiEntry {
     }
   } else notice(`[${entry.kind}: retained entry, not rendered]`);
   const bounded = boundParts(parts, failures, needsNotice);
-  return { id: entry.id, role, text: flattenParts(bounded), parts: bounded,
+  return { id: entry.id, role, parts: bounded,
     ...(thinkingTokens > 0 && Number.isSafeInteger(thinkingTokens) ? { thinkingTokens } : {}) };
 }

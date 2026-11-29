@@ -84,9 +84,9 @@ test "scrollback owns Unicode entries and every typed part independently of the 
             .{ .kind = .tool, .text = text, .toolName = tool_name, .isError = true, .clipped = false },
         });
         const entries = try sa.dupe(wire.TuiEntry, &.{
-            .{ .id = 42, .role = .assistant, .text = text, .parts = parts, .thinkingTokens = 123 },
-            .{ .id = 43, .role = .user, .text = "plain" },
-            .{ .id = 44, .role = .tool, .text = "", .parts = &.{} },
+            .{ .id = 42, .role = .assistant, .parts = parts, .thinkingTokens = 123 },
+            .{ .id = 43, .role = .user, .parts = &.{.{ .kind = .text, .text = "plain" }} },
+            .{ .id = 44, .role = .tool, .parts = &.{} },
         });
         const encoded = try std.json.Stringify.valueAlloc(a, entries, .{});
         defer a.free(encoded);
@@ -96,7 +96,7 @@ test "scrollback owns Unicode entries and every typed part independently of the 
         @memset(text, 'x');
         @memset(tool_name, 'y');
         parts[2] = .{ .kind = .text, .text = "changed" };
-        entries[0] = .{ .id = 99, .role = .note, .text = "changed" };
+        entries[0] = .{ .id = 99, .role = .note, .parts = &.{.{ .kind = .notice, .text = "changed" }} };
     }
     const page = &cache.pages.items[0];
     const entries = page.entries();
@@ -104,12 +104,11 @@ test "scrollback owns Unicode entries and every typed part independently of the 
     try std.testing.expectEqual(@as(usize, 3), entries.len);
     try std.testing.expectEqual(@as(i64, 42), entries[0].id);
     try std.testing.expectEqual(.assistant, entries[0].role);
-    try std.testing.expectEqualStrings("界 é 👩‍💻\nquoted: \"hello\"\\\t", entries[0].text);
     try std.testing.expectEqual(@as(?i64, 123), entries[0].thinkingTokens);
-    const parts = entries[0].parts.?;
+    const parts = entries[0].parts;
     try std.testing.expectEqual(@as(usize, 4), parts.len);
     try std.testing.expectEqual(.text, parts[0].kind);
-    try std.testing.expectEqualStrings(entries[0].text, parts[0].text);
+    try std.testing.expectEqualStrings("界 é 👩‍💻\nquoted: \"hello\"\\\t", parts[0].text);
     try std.testing.expect(parts[0].toolName == null and parts[0].isError == null and parts[0].clipped == null);
     try std.testing.expectEqual(.notice, parts[1].kind);
     try std.testing.expectEqualStrings("clipped", parts[1].text);
@@ -119,16 +118,16 @@ test "scrollback owns Unicode entries and every typed part independently of the 
     try std.testing.expectEqualStrings("functions.工具", parts[2].toolName.?);
     try std.testing.expectEqual(@as(?bool, false), parts[2].isError);
     try std.testing.expectEqual(.tool, parts[3].kind);
-    try std.testing.expectEqualStrings(entries[0].text, parts[3].text);
+    try std.testing.expectEqualStrings(parts[0].text, parts[3].text);
     try std.testing.expectEqualStrings("functions.工具", parts[3].toolName.?);
     try std.testing.expectEqual(@as(?bool, true), parts[3].isError);
     try std.testing.expectEqual(@as(?bool, false), parts[3].clipped);
     try std.testing.expectEqual(@as(i64, 43), entries[1].id);
     try std.testing.expectEqual(.user, entries[1].role);
-    try std.testing.expectEqualStrings("plain", entries[1].text);
-    try std.testing.expect(entries[1].parts == null and entries[1].thinkingTokens == null);
+    try std.testing.expectEqualStrings("plain", entries[1].parts[0].text);
+    try std.testing.expect(entries[1].thinkingTokens == null);
     try std.testing.expectEqual(.tool, entries[2].role);
-    try std.testing.expectEqual(@as(usize, 0), entries[2].parts.?.len);
+    try std.testing.expectEqual(@as(usize, 0), entries[2].parts.len);
     try std.testing.expect(!cache.newer_omitted);
 }
 
@@ -139,8 +138,8 @@ test "scrollback pages are newest first and reverse rendering preserves entry or
     for (0..3) |i| {
         const first: i64 = @intCast(7 - 2 * i);
         const entries: []const wire.TuiEntry = &.{
-            .{ .id = first, .role = .user, .text = "first" },
-            .{ .id = first + 1, .role = .assistant, .text = "second" },
+            .{ .id = first, .role = .user, .parts = &.{.{ .kind = .text, .text = "first" }} },
+            .{ .id = first + 1, .role = .assistant, .parts = &.{.{ .kind = .text, .text = "second" }} },
         };
         try std.testing.expectEqual(@as(usize, 0), try cache.retain(a, entries, i + 2));
         try std.testing.expectEqual(first, cache.pages.items[i].entries()[0].id);
@@ -162,13 +161,13 @@ test "scrollback count cap drops newest rows, supports aliased input, and clears
     var cache: Self = .{};
     defer cache.clear(a);
     for (0..max_pages) |i| {
-        const entries: []const wire.TuiEntry = &.{.{ .id = @intCast(max_pages + 1 - i), .role = .note, .text = "saved" }};
+        const entries: []const wire.TuiEntry = &.{.{ .id = @intCast(max_pages + 1 - i), .role = .note, .parts = &.{.{ .kind = .notice, .text = "saved" }} }};
         try std.testing.expectEqual(@as(usize, 0), try cache.retain(a, entries, i + 1));
     }
     try std.testing.expect(!cache.newer_omitted);
     // Reflow updates, rather than the original count, must drive compensation.
     cache.pages.items[0].rows = 70;
-    try std.testing.expectEqual(@as(usize, 70), try cache.retain(a, &.{.{ .id = 1, .role = .note, .text = "oldest" }}, 90));
+    try std.testing.expectEqual(@as(usize, 70), try cache.retain(a, &.{.{ .id = 1, .role = .note, .parts = &.{.{ .kind = .notice, .text = "oldest" }} }}, 90));
     try std.testing.expectEqual(@as(usize, max_pages), cache.pages.items.len);
     try std.testing.expect(cache.newer_omitted);
     try std.testing.expectEqual(@as(i64, 16), cache.pages.items[0].entries()[0].id);
@@ -178,7 +177,7 @@ test "scrollback count cap drops newest rows, supports aliased input, and clears
     try std.testing.expectEqual(@as(usize, 2), try cache.retain(a, cache.pages.items[0].entries(), 100));
     try std.testing.expectEqual(@as(i64, 15), cache.pages.items[0].entries()[0].id);
     try std.testing.expectEqual(@as(i64, 16), cache.pages.items[max_pages - 1].entries()[0].id);
-    try std.testing.expectEqualStrings("saved", cache.pages.items[max_pages - 1].entries()[0].text);
+    try std.testing.expectEqualStrings("saved", cache.pages.items[max_pages - 1].entries()[0].parts[0].text);
     var total_bytes: usize = 0;
     for (cache.pages.items) |page| total_bytes += page.bytes;
     try std.testing.expectEqual(total_bytes, cache.bytes);
@@ -197,7 +196,7 @@ test "scrollback count cap drops newest rows, supports aliased input, and clears
     try std.testing.expect(!cache.newer_omitted);
     try std.testing.expectEqual(@as(usize, 0), try cache.retain(failing.allocator(), &.{}, 999));
     cache.clear(a);
-    try std.testing.expectEqual(@as(usize, 0), try cache.retain(a, &.{.{ .id = 50, .role = .user, .text = "reused" }}, 0));
+    try std.testing.expectEqual(@as(usize, 0), try cache.retain(a, &.{.{ .id = 50, .role = .user, .parts = &.{.{ .kind = .text, .text = "reused" }} }}, 0));
     try std.testing.expectEqual(@as(usize, 1), cache.pages.items.len);
     try std.testing.expectEqual(@as(usize, 0), cache.pages.items[0].rows);
     try std.testing.expect(!cache.newer_omitted);
@@ -212,7 +211,7 @@ const SizedTestPage = struct {
 
     fn init(self: *SizedTestPage, a: Allocator, bytes: usize) !void {
         for (&self.parts) |*part| part.* = .{ .kind = .text, .text = "" };
-        self.entries = .{.{ .id = 1, .role = .assistant, .text = "", .parts = &self.parts }};
+        self.entries = .{.{ .id = 1, .role = .assistant, .parts = &self.parts }};
         const encoded = try std.json.Stringify.valueAlloc(a, &self.entries, .{});
         defer a.free(encoded);
         var remaining = bytes - encoded.len;
@@ -256,7 +255,7 @@ test "scrollback rejects oversized pages without allocation or changing saved pa
     const a = std.testing.allocator;
     var cache: Self = .{};
     defer cache.clear(a);
-    _ = try cache.retain(a, &.{.{ .id = 42, .role = .note, .text = "keep" }}, 4);
+    _ = try cache.retain(a, &.{.{ .id = 42, .role = .note, .parts = &.{.{ .kind = .notice, .text = "keep" }} }}, 4);
     const old_bytes = cache.bytes;
     const old_arena = cache.pages.items[0].parsed.arena;
     var page: SizedTestPage = .{};
@@ -268,7 +267,7 @@ test "scrollback rejects oversized pages without allocation or changing saved pa
     try std.testing.expectEqual(@as(usize, 1), cache.pages.items.len);
     try std.testing.expectEqual(old_arena, cache.pages.items[0].parsed.arena);
     try std.testing.expectEqual(@as(usize, 4), cache.pages.items[0].rows);
-    try std.testing.expectEqualStrings("keep", cache.pages.items[0].entries()[0].text);
+    try std.testing.expectEqualStrings("keep", cache.pages.items[0].entries()[0].parts[0].text);
     try std.testing.expect(!cache.newer_omitted);
 }
 
@@ -286,7 +285,6 @@ fn allocationFailureCase(a: Allocator) !void {
         const entries: []const wire.TuiEntry = &.{.{
             .id = @intCast(i + 1),
             .role = .assistant,
-            .text = "界 é 👩‍💻",
             .parts = &.{.{ .kind = .tool, .text = "result", .toolName = "functions.工具", .isError = false }},
         }};
         _ = cache.retain(a, entries, i + 1) catch |err| {
@@ -298,8 +296,8 @@ fn allocationFailureCase(a: Allocator) !void {
                 try std.testing.expectEqual(old.parsed.value.ptr, current.parsed.value.ptr);
                 try std.testing.expectEqual(old.rows, current.rows);
                 try std.testing.expectEqual(old.bytes, current.bytes);
-                try std.testing.expectEqualStrings("界 é 👩‍💻", current.entries()[0].text);
-                try std.testing.expectEqualStrings("functions.工具", current.entries()[0].parts.?[0].toolName.?);
+                try std.testing.expectEqualStrings("result", current.entries()[0].parts[0].text);
+                try std.testing.expectEqualStrings("functions.工具", current.entries()[0].parts[0].toolName.?);
             }
             return err;
         };

@@ -17,7 +17,7 @@ import { FrameDecoder, encodeFrame } from "./protocol.js";
 import { responseResult } from "./responses.js";
 import { messageContent, retainedMessageText } from "./message-content.js";
 import { messageContentMaxBytes, validMessageContentPage } from "./message-content-contracts.js";
-import { projectEntry, sanitizeText } from "./tui-content.js";
+import { partBytes, projectEntry, sanitizeText } from "./tui-content.js";
 import { launcherResponse } from "./launcher-hub.js";
 import type { MessageContentArgs, MessageContentPage, ResponseEnvelope } from "./generated/contracts.js";
 
@@ -58,7 +58,7 @@ test("full retained export preserves >8192 bytes and >256 parts, UTF-8 chunks, d
     const entry = await f.append(f.chatId, { kind: "pi.assistant", model: model! });
     const entryId = String(entry.id), expected = texts.map(sanitizeText).join("\n"), digest = createHash("sha256").update(expected).digest("hex");
     const projected = projectEntry({ id: entry.id, kind: entry.kind, model: entry.model });
-    assert.ok(Buffer.byteLength(projected.text) <= 8192); assert.ok(projected.parts!.length <= 256);
+    assert.ok(partBytes(projected.parts) <= 8192); assert.ok(projected.parts.length <= 256);
     const before = stored(f.path), admit = t.mock.method(f.runtime, "admit"), open = t.mock.method(f.runtime, "openTerminal"), history = t.mock.method(f.runtime, "history", async () => { throw new Error("No latest/page fallback"); });
     let offset = 0, complete = "", chunks = 0;
     for (;;) {

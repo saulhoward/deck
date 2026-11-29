@@ -251,23 +251,13 @@ fn toolPartRows(ctx: fw.DrawContext, list: *std.ArrayList(Row), part: wire.TuiPa
         if (output.items.len > 8) try rows(ctx, list, "[output truncated after 8 lines; full output retained in history]", width, dim) else if (part.clipped orelse false) try rows(ctx, list, "[view clipped; full output retained in history]", width, dim);
     }
 }
-fn legacyTool(text: []const u8) wire.TuiPart {
-    const split = std.mem.indexOfScalar(u8, text, '\n') orelse text.len;
-    const header = text[0..split];
-    const failed = std.mem.endsWith(u8, header, " (error)");
-    return .{ .kind = .tool, .toolName = if (failed) header[0 .. header.len - " (error)".len] else header, .isError = failed, .text = if (split < text.len) text[split + 1 ..] else "" };
-}
-fn toolRows(ctx: fw.DrawContext, list: *std.ArrayList(Row), text: []const u8, width: u16) !void {
-    try toolPartRows(ctx, list, legacyTool(text), width);
-}
 fn thinkingRows(ctx: fw.DrawContext, list: *std.ArrayList(Row), tokens: i64, width: u16) !void {
     if (tokens > 0) try rows(ctx, list, try std.fmt.allocPrint(ctx.arena, "[thinking: {d} tokens]", .{tokens}), width, dim);
 }
 fn hasMessage(entry: wire.TuiEntry) bool {
     if (entry.role == .tool) return false;
     // A task-to-task message has a note role (not human input) and typed text.
-    const parts = entry.parts orelse return entry.role != .note and entry.text.len > 0;
-    for (parts) |part| if (part.kind == .text and part.text.len > 0) return true;
+    for (entry.parts) |part| if (part.kind == .text and part.text.len > 0) return true;
     return false;
 }
 
@@ -284,17 +274,15 @@ fn transientRows(ctx: fw.DrawContext, entries: []const wire.TuiEntry, preview: [
         i -= 1;
         const entry = entries[i];
         if (hasMessage(entry)) break;
-        if (entry.parts) |parts| {
-            var j = parts.len;
-            while (j > 0) {
-                j -= 1;
-                const part = parts[j];
-                if (part.kind == .tool) {
-                    try toolPartRows(ctx, &list, part, width);
-                } else if (part.text.len > 0) try rows(ctx, &list, part.text, width, dim);
-                if (list.items.len > 0) return list.items;
-            }
-        } else if (entry.role == .tool) try toolRows(ctx, &list, entry.text, width) else if (entry.text.len > 0) try rows(ctx, &list, entry.text, width, dim);
+        var j = entry.parts.len;
+        while (j > 0) {
+            j -= 1;
+            const part = entry.parts[j];
+            if (part.kind == .tool) {
+                try toolPartRows(ctx, &list, part, width);
+            } else if (part.text.len > 0) try rows(ctx, &list, part.text, width, dim);
+            if (list.items.len > 0) return list.items;
+        }
         if (list.items.len == 0) try thinkingRows(ctx, &list, entry.thinkingTokens orelse 0, width);
         if (list.items.len > 0) break;
     }
@@ -303,8 +291,7 @@ fn transientRows(ctx: fw.DrawContext, entries: []const wire.TuiEntry, preview: [
 const Message = struct {
     entry_id: ?i64 = null,
     role: @FieldType(wire.TuiEntry, "role"),
-    text: []const u8,
-    parts: @FieldType(wire.TuiEntry, "parts") = null,
+    parts: []const wire.TuiPart,
     admitted: bool = false,
 };
 fn messageRows(ctx: fw.DrawContext, chat: *std.ArrayList(Row), entry: Message, width: u16, assistant: []const u8) !void {
@@ -314,28 +301,27 @@ fn messageRows(ctx: fw.DrawContext, chat: *std.ArrayList(Row), entry: Message, w
     const panel_start = chat.items.len;
     if (user) try chat.append(ctx.arena, .{ .user = panel });
     const first = chat.items.len;
-    if (entry.parts) |parts| {
-        var index: usize = 0;
-        while (index < parts.len) {
-            const part = parts[index];
-            index += 1;
-            switch (part.kind) {
-                .tool_request, .tool => {},
-                .notice => if (entry.role == .note or std.mem.eql(u8, part.text, "[view clipped]")) try rows(ctx, chat, part.text, width, dim),
-                .text => {
-                    // Adjacent text blocks form one Markdown document (fences
-                    // and tables may span blocks). Notices never enter Markdown.
-                    var text: std.ArrayList(u8) = .empty;
-                    try text.appendSlice(ctx.arena, part.text);
-                    while (index < parts.len and parts[index].kind == .text) : (index += 1) {
-                        try text.append(ctx.arena, '\n');
-                        try text.appendSlice(ctx.arena, parts[index].text);
-                    }
-                    if (text.items.len > 0) for (try Markdown.render(ctx, text.items, width, base)) |cells| try chat.append(ctx.arena, .{ .cells = cells });
-                },
-            }
+    const parts = entry.parts;
+    var index: usize = 0;
+    while (index < parts.len) {
+        const part = parts[index];
+        index += 1;
+        switch (part.kind) {
+            .tool_request, .tool => {},
+            .notice => if (entry.role == .note or std.mem.eql(u8, part.text, "[view clipped]")) try rows(ctx, chat, part.text, width, dim),
+            .text => {
+                // Adjacent text blocks form one Markdown document (fences
+                // and tables may span blocks). Notices never enter Markdown.
+                var text: std.ArrayList(u8) = .empty;
+                try text.appendSlice(ctx.arena, part.text);
+                while (index < parts.len and parts[index].kind == .text) : (index += 1) {
+                    try text.append(ctx.arena, '\n');
+                    try text.appendSlice(ctx.arena, parts[index].text);
+                }
+                if (text.items.len > 0) for (try Markdown.render(ctx, text.items, width, base)) |cells| try chat.append(ctx.arena, .{ .cells = cells });
+            },
         }
-    } else for (try Markdown.render(ctx, entry.text, width, base)) |cells| try chat.append(ctx.arena, .{ .cells = cells });
+    }
     if (chat.items.len == first) {
         if (!user) return; // Hidden/non-text-only entries produce no filler.
         try chat.append(ctx.arena, .{});
@@ -351,7 +337,7 @@ fn messageRows(ctx: fw.DrawContext, chat: *std.ArrayList(Row), entry: Message, w
     if (user) try chat.append(ctx.arena, .{});
 }
 fn chatRows(ctx: fw.DrawContext, chat: *std.ArrayList(Row), entries: []const wire.TuiEntry, width: u16, assistant: []const u8) !void {
-    for (entries) |entry| if (hasMessage(entry)) try messageRows(ctx, chat, .{ .entry_id = entry.id, .role = entry.role, .text = entry.text, .parts = entry.parts }, width, assistant);
+    for (entries) |entry| if (hasMessage(entry)) try messageRows(ctx, chat, .{ .entry_id = entry.id, .role = entry.role, .parts = entry.parts }, width, assistant);
 }
 fn historyPageRows(ctx: fw.DrawContext, entries: []const wire.TuiEntry, width: u16, assistant: []const u8) ![]const Row {
     var page: std.ArrayList(Row) = .empty;
@@ -1093,7 +1079,7 @@ const Model = struct {
         }
         var admitted: std.ArrayList(Row) = .empty;
         if (snap) |s| if (!s.historical or (pages.len > 0 and !self.scrollback.newer_omitted)) {
-            if (s.admittedInputs) |inputs| for (inputs) |input| try messageRows(ctx, &admitted, .{ .role = .user, .text = input.text, .admitted = true }, width, speaker);
+            if (s.admittedInputs) |inputs| for (inputs) |input| try messageRows(ctx, &admitted, .{ .role = .user, .parts = &.{.{ .kind = .text, .text = input.text }}, .admitted = true }, width, speaker);
         };
         self.admitted_rows = admitted.items.len;
         self.rendered_rows += self.admitted_rows;
@@ -2555,7 +2541,7 @@ test "paste is atomic literal data and layout uses bounded grapheme-safe surface
             .activityKnown = false,
             .busy = false,
             .queued = 0,
-            .entries = &.{.{ .id = 1, .role = .assistant, .text = "unsafe \x1b]52;c;data\x07 \xc2\x9b control" }},
+            .entries = &.{.{ .id = 1, .role = .assistant, .parts = &.{.{ .kind = .text, .text = "unsafe \x1b]52;c;data\x07 \xc2\x9b control" }} }},
             .hasOlder = false,
             .historical = false,
             .preview = "",
@@ -2860,17 +2846,16 @@ test "tools cap eight visual rows; bash keeps the tail without an extra truncati
     fw.DrawContext.init(.unicode);
     const ctx: fw.DrawContext = .{ .arena = arena.allocator(), .min = .{}, .max = .{ .width = 80, .height = 24 }, .cell_size = .{ .width = 8, .height = 16 } };
     var result: std.ArrayList(Row) = .empty;
-    const original = "bash\n1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n";
-    try toolRows(ctx, &result, original, 80);
+    try toolPartRows(ctx, &result, .{ .kind = .tool, .toolName = "bash", .text = "1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n" }, 80);
     try std.testing.expectEqual(@as(usize, 9), result.items.len);
     try std.testing.expectEqualStrings("3", result.items[1].text);
     try std.testing.expectEqualStrings("10", result.items[8].text);
     result.clearRetainingCapacity();
-    try toolRows(ctx, &result, "bash\n1\n2\n3\n4\n5\n6\n7\n8\n", 80);
+    try toolPartRows(ctx, &result, .{ .kind = .tool, .toolName = "bash", .text = "1\n2\n3\n4\n5\n6\n7\n8\n" }, 80);
     try std.testing.expectEqual(@as(usize, 9), result.items.len);
     const wide: [100]u8 = @splat('x');
     result.clearRetainingCapacity();
-    try toolRows(ctx, &result, try std.fmt.allocPrint(ctx.arena, "read\n{s}", .{wide}), 10);
+    try toolPartRows(ctx, &result, .{ .kind = .tool, .toolName = "read", .text = &wide }, 10);
     try std.testing.expect(std.mem.startsWith(u8, result.items[9].text, "[output"));
     try std.testing.expectEqualStrings("~", try shortDirectory(ctx.arena, "/home/me", "/home/me"));
     try std.testing.expectEqualStrings("~/src", try shortDirectory(ctx.arena, "/home/me/src", "/home/me"));
@@ -2900,7 +2885,7 @@ test "user panels pad full chat width, task footer uses brief, and filters canno
             .activityKnown = false,
             .busy = false,
             .queued = 0,
-            .entries = &.{ .{ .id = 1, .role = .user, .text = "**Hello**" }, .{ .id = 2, .role = .assistant, .text = "Answer", .thinkingTokens = 27 } },
+            .entries = &.{ .{ .id = 1, .role = .user, .parts = &.{.{ .kind = .text, .text = "**Hello**" }} }, .{ .id = 2, .role = .assistant, .parts = &.{.{ .kind = .text, .text = "Answer" }}, .thinkingTokens = 27 } },
             .hasOlder = false,
             .historical = false,
             .preview = "",
@@ -2968,7 +2953,7 @@ test "user panels pad full chat width, task footer uses brief, and filters canno
     }
     try model.editor.set("");
     model.sidebar_override = null;
-    model.snapshot.?.value.case0.snapshot.entries = &.{.{ .id = 1, .role = .assistant, .text = "Answer", .thinkingTokens = 0 }};
+    model.snapshot.?.value.case0.snapshot.entries = &.{.{ .id = 1, .role = .assistant, .parts = &.{.{ .kind = .text, .text = "Answer" }}, .thinkingTokens = 0 }};
     const zero = try Model.draw(&model, draw_ctx);
     var zero_text: std.ArrayList(u8) = .empty;
     for (zero.buffer) |cell| try zero_text.appendSlice(arena.allocator(), cell.char.grapheme);
@@ -3163,22 +3148,21 @@ test "only message text persists; literal brackets stay white and latest notice 
     const ctx: fw.DrawContext = .{ .arena = a, .min = .{}, .max = .{ .width = 80, .height = 40 }, .cell_size = .{ .width = 8, .height = 16 } };
     var rendered: std.ArrayList(Row) = .empty;
     const entries: []const wire.TuiEntry = &.{
-        .{ .id = 1, .role = .assistant, .text = "ignored flat fallback", .parts = &.{
+        .{ .id = 1, .role = .assistant, .parts = &.{
             .{ .kind = .text, .text = "[error]\n[non-text content]" },
             .{ .kind = .notice, .text = "[view clipped]" },
             .{ .kind = .tool_request, .toolName = "read", .text = "[tool requested: read]" },
             .{ .kind = .notice, .text = "[error]" },
         }, .thinkingTokens = 27 },
-        .{ .id = 2, .role = .assistant, .text = "must not show", .parts = &.{} },
+        .{ .id = 2, .role = .assistant, .parts = &.{} },
     };
     try chatRows(ctx, &rendered, entries, 80, "Δ");
     try std.testing.expectEqual(4, rendered.items.len); // two literal rows, truncation marker and a gap
     try std.testing.expectEqualStrings("[view clipped]", rendered.items[2].text);
     for (rendered.items[0..2]) |row| for (row.cells.?) |cell| try std.testing.expectEqualDeep(base.fg, cell.style.fg);
     try std.testing.expectEqual(0, (try transientRows(ctx, entries, "", 80)).len);
-    try std.testing.expect(std.mem.indexOf(u8, try testRowsText(a, rendered.items), "must not show") == null);
     // Notice wrapping does not route continuation lines through Markdown.
-    const notice = try transientRows(ctx, &.{.{ .id = 3, .role = .assistant, .text = "", .parts = &.{.{ .kind = .notice, .text = "[a **long** generated notice that wraps]" }} }}, "", 10);
+    const notice = try transientRows(ctx, &.{.{ .id = 3, .role = .assistant, .parts = &.{.{ .kind = .notice, .text = "[a **long** generated notice that wraps]" }} }}, "", 10);
     try std.testing.expect(notice.len > 3);
     for (notice) |row| {
         try std.testing.expect(row.cells == null);
@@ -3195,11 +3179,11 @@ test "one ephemeral activity is replaced by a new tool request, preview or real 
     const ctx: fw.DrawContext = .{ .arena = a, .min = .{}, .max = .{ .width = 80, .height = 40 }, .cell_size = .{ .width = 8, .height = 16 } };
     var entries: std.ArrayList(wire.TuiEntry) = .empty;
     for (0..6) |i| {
-        try entries.append(a, .{ .id = @intCast(3 * i + 1), .role = .assistant, .text = "", .parts = &.{.{ .kind = .tool_request, .toolName = "bash", .text = "[tool requested: bash]" }}, .thinkingTokens = 2 });
-        try entries.append(a, .{ .id = @intCast(3 * i + 2), .role = .assistant, .text = "", .parts = &.{} });
+        try entries.append(a, .{ .id = @intCast(3 * i + 1), .role = .assistant, .parts = &.{.{ .kind = .tool_request, .toolName = "bash", .text = "[tool requested: bash]" }}, .thinkingTokens = 2 });
+        try entries.append(a, .{ .id = @intCast(3 * i + 2), .role = .assistant, .parts = &.{} });
         const parts = try a.alloc(wire.TuiPart, 1);
         parts[0] = .{ .kind = .tool, .toolName = "bash", .text = if (i == 5) "old1\nold2\nfinal3\nfinal4\nfinal5\nfinal6\nfinal7\nfinal8\nfinal9\nfinal10\n" else "old output must disappear" };
-        try entries.append(a, .{ .id = @intCast(3 * i + 3), .role = .tool, .text = "", .parts = parts });
+        try entries.append(a, .{ .id = @intCast(3 * i + 3), .role = .tool, .parts = parts });
     }
     var rendered: std.ArrayList(Row) = .empty;
     try chatRows(ctx, &rendered, entries.items, 80, "Δ");
@@ -3210,15 +3194,15 @@ test "one ephemeral activity is replaced by a new tool request, preview or real 
     try std.testing.expectEqualStrings("final3", latest[1].text);
     try std.testing.expectEqualStrings("final10", latest[8].text);
     // A pending request replaces the previous result.
-    try entries.append(a, .{ .id = 19, .role = .assistant, .text = "", .parts = &.{.{ .kind = .tool_request, .toolName = "bash", .text = "[tool requested: bash]" }} });
+    try entries.append(a, .{ .id = 19, .role = .assistant, .parts = &.{.{ .kind = .tool_request, .toolName = "bash", .text = "[tool requested: bash]" }} });
     const pending = try transientRows(ctx, entries.items, "", 80);
     try std.testing.expectEqual(1, pending.len);
     try std.testing.expectEqualStrings("[tool requested: bash]", pending[0].text);
     try std.testing.expectEqualStrings("streaming", (try transientRows(ctx, entries.items, "streaming", 80))[0].text);
-    try entries.append(a, .{ .id = 20, .role = .user, .text = "follow-up" });
+    try entries.append(a, .{ .id = 20, .role = .user, .parts = &.{.{ .kind = .text, .text = "follow-up" }} });
     try std.testing.expectEqual(0, (try transientRows(ctx, entries.items, "", 80)).len);
     // Rendering is pure: earlier results and canonical IDs are unchanged.
-    try std.testing.expectEqualStrings("old output must disappear", entries.items[2].parts.?[0].text);
+    try std.testing.expectEqualStrings("old output must disappear", entries.items[2].parts[0].text);
     try std.testing.expectEqual(18, entries.items[17].id);
 }
 
@@ -3230,17 +3214,17 @@ test "older pages render only the conversation; ephemeral bash tails stay bounde
     const ctx: fw.DrawContext = .{ .arena = a, .min = .{}, .max = .{ .width = 80, .height = 40 }, .cell_size = .{ .width = 8, .height = 16 } };
     const bash: wire.TuiPart = .{ .kind = .tool, .toolName = "bash", .text = "body" };
     const entries: []const wire.TuiEntry = &.{
-        .{ .id = 1, .role = .tool, .text = "", .parts = &.{ bash, bash, .{ .kind = .tool, .toolName = "read", .text = "file body" }, bash, bash } },
-        .{ .id = 2, .role = .assistant, .text = "", .parts = &.{.{ .kind = .text, .text = "Message boundary" }} },
-        .{ .id = 3, .role = .tool, .text = "", .parts = &.{bash} },
-        .{ .id = 4, .role = .note, .text = "", .parts = &.{.{ .kind = .notice, .text = "[retained notice]" }} },
-        .{ .id = 5, .role = .tool, .text = "bash\nlegacy first" },
-        .{ .id = 6, .role = .tool, .text = "bash (error)\nlegacy latest" },
+        .{ .id = 1, .role = .tool, .parts = &.{ bash, bash, .{ .kind = .tool, .toolName = "read", .text = "file body" }, bash, bash } },
+        .{ .id = 2, .role = .assistant, .parts = &.{.{ .kind = .text, .text = "Message boundary" }} },
+        .{ .id = 3, .role = .tool, .parts = &.{bash} },
+        .{ .id = 4, .role = .note, .parts = &.{.{ .kind = .notice, .text = "[retained notice]" }} },
+        .{ .id = 5, .role = .tool, .parts = &.{.{ .kind = .tool, .toolName = "bash", .text = "first result" }} },
+        .{ .id = 6, .role = .tool, .parts = &.{.{ .kind = .tool, .toolName = "bash", .isError = true, .text = "latest result" }} },
     };
     var rendered: std.ArrayList(Row) = .empty;
     try chatRows(ctx, &rendered, entries, 80, "Δ");
     try std.testing.expectEqualStrings("Message boundary\n\n", try testRowsText(a, rendered.items));
-    try std.testing.expectEqualStrings("bash (error)\nlegacy latest\n", try testRowsText(a, try transientRows(ctx, entries, "", 80)));
+    try std.testing.expectEqualStrings("bash (error)\nlatest result\n", try testRowsText(a, try transientRows(ctx, entries, "", 80)));
     // Resizing bounds *visual* rows, including wide graphemes and final LF.
     const unicode = "界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界界\nlast\n";
     for ([_]u16{ 4, 10, 80 }) |width| {
@@ -3594,7 +3578,7 @@ test "managed children stay at the sidebar top, separate from captured helpers, 
     var ctx = selectionTestDraw(alloc, 140, 40);
     const snap = &model.snapshot.?.value.case0.snapshot;
     snap.activityKnown = true;
-    snap.entries = &.{.{ .id = 10, .role = .user, .text = "Retained message" }};
+    snap.entries = &.{.{ .id = 10, .role = .user, .parts = &.{.{ .kind = .text, .text = "Retained message" }} }};
     snap.subagents = .{ .chatId = "1", .items = &.{.{ .chatId = "3", .title = "Captured review", .agentName = "DS001" }}, .hasMore = false };
     var child: wire.ManagedChildItem = .{ .chatId = "2", .title = "Saved problem", .agentName = "wintermute", .agentRune = "ᚠ", .status = .{ .state = .working } };
     snap.children = .{ .chatId = "1", .items = (&child)[0..1], .hasMore = false };
@@ -3667,9 +3651,9 @@ test "automatic scrollback anchors Markdown and bash page boundaries through pre
     fw.DrawContext.init(.unicode);
     var ctx: fw.DrawContext = .{ .arena = alloc, .min = .{}, .max = .{ .width = 100, .height = 40 }, .cell_size = .{ .width = 8, .height = 16 } };
     const entries = [_]wire.TuiEntry{
-        .{ .id = 100, .role = .tool, .text = "bash\nold result\nlast line" },
-        .{ .id = 101, .role = .assistant, .text = "# Heading\n\n| Task | State |\n| --- | --- |\n| 界 | ready |\n\n```zig\nconst x = 1;\n```" },
-        .{ .id = 102, .role = .user, .text = "Keep my position" },
+        .{ .id = 100, .role = .tool, .parts = &.{.{ .kind = .tool, .toolName = "bash", .text = "old result\nlast line" }} },
+        .{ .id = 101, .role = .assistant, .parts = &.{.{ .kind = .text, .text = "# Heading\n\n| Task | State |\n| --- | --- |\n| 界 | ready |\n\n```zig\nconst x = 1;\n```" }} },
+        .{ .id = 102, .role = .user, .parts = &.{.{ .kind = .text, .text = "Keep my position" }} },
     };
     model.snapshot.?.value.case0.snapshot.entries = &entries;
     model.snapshot.?.value.case0.snapshot.hasOlder = true;
@@ -3685,7 +3669,7 @@ test "automatic scrollback anchors Markdown and bash page boundaries through pre
     const resized = try Model.draw(&model, ctx);
     const original_scroll = model.scroll;
     var next = model.state().?;
-    next.entries = &.{.{ .id = 99, .role = .tool, .text = "bash\nnewly loaded result" }};
+    next.entries = &.{.{ .id = 99, .role = .tool, .parts = &.{.{ .kind = .tool, .toolName = "bash", .text = "newly loaded result" }} }};
     next.historical = true;
     bridge.pending = null;
     try model.acceptOlder(next);
@@ -3702,7 +3686,7 @@ test "automatic scrollback anchors Markdown and bash page boundaries through pre
         model.scrollChat(true, 9999);
         const anchored = try Model.draw(&model, ctx);
         var older = model.state().?;
-        const item = [_]wire.TuiEntry{.{ .id = @intCast(98 - i), .role = .assistant, .text = "Older page\n\nPreserve my viewport" }};
+        const item = [_]wire.TuiEntry{.{ .id = @intCast(98 - i), .role = .assistant, .parts = &.{.{ .kind = .text, .text = "Older page\n\nPreserve my viewport" }} }};
         older.entries = &item;
         try model.acceptOlder(older);
         // Keep the current entry in the snapshot arena, like real replies.
@@ -3725,7 +3709,7 @@ test "warm viewport draw allocations do not scale with offscreen retained pages"
     var model = try testChatModel(a, &bridge);
     defer model.deinit();
     fw.DrawContext.init(.unicode);
-    const entries = [_]wire.TuiEntry{.{ .id = 42, .role = .assistant, .text = "# Title\n\n```zig\nconst x = 1;\n```\n\nMore than one row" }};
+    const entries = [_]wire.TuiEntry{.{ .id = 42, .role = .assistant, .parts = &.{.{ .kind = .text, .text = "# Title\n\n```zig\nconst x = 1;\n```\n\nMore than one row" }} }};
     var one_page: usize = 0;
     for (0..Scrollback.max_pages) |i| {
         _ = try model.scrollback.retain(a, &entries, 0);
@@ -4000,7 +3984,7 @@ test "admitted chat messages use grey text and markers without any blue or Markd
     }
     // Once observed, the single canonical user message has normal styling.
     snap.admittedInputs = null;
-    snap.entries = &.{.{ .id = 1, .role = .user, .text = "Confirmed" }};
+    snap.entries = &.{.{ .id = 1, .role = .user, .parts = &.{.{ .kind = .text, .text = "Confirmed" }} }};
     const surface = try Model.draw(&model, ctx);
     try std.testing.expectEqualDeep(Theme.user.bg, surface.buffer[2 * 140 + 4].style.bg);
     try std.testing.expectEqualDeep(base.fg, surface.buffer[2 * 140 + 4].style.fg);
@@ -4012,7 +3996,7 @@ test "admitted echoes stay at the cached live edge, never enter scrollback pages
     var model = try testChatModel(a, &bridge);
     defer model.deinit();
     const snap = &model.snapshot.?.value.case0.snapshot;
-    snap.entries = &.{.{ .id = 100, .role = .user, .text = "canonical" }};
+    snap.entries = &.{.{ .id = 100, .role = .user, .parts = &.{.{ .kind = .text, .text = "canonical" }} }};
     snap.admittedInputs = &.{.{ .requestId = "r", .text = "unobserved echo" }};
     var arena = std.heap.ArenaAllocator.init(a);
     defer arena.deinit();
@@ -4023,7 +4007,7 @@ test "admitted echoes stay at the cached live edge, never enter scrollback pages
     for (0..17) |i| {
         var next = snap.*;
         const entries = try ctx.arena.alloc(wire.TuiEntry, 1);
-        entries[0] = .{ .id = @intCast(99 - i), .role = .user, .text = "older canonical" };
+        entries[0] = .{ .id = @intCast(99 - i), .role = .user, .parts = &.{.{ .kind = .text, .text = "older canonical" }} };
         next.entries = entries;
         next.historical = true;
         model.auto_older = true;
@@ -4033,7 +4017,7 @@ test "admitted echoes stay at the cached live edge, never enter scrollback pages
         const surface = try Model.draw(&model, ctx);
         const shown = try testSurfaceText(ctx.arena, surface);
         try std.testing.expectEqual(i < 16, std.mem.indexOf(u8, shown, "unobserved echo") != null);
-        for (model.scrollback.pages.items) |page| for (page.entries()) |entry| try std.testing.expect(std.mem.indexOf(u8, entry.text, "unobserved") == null);
+        for (model.scrollback.pages.items) |page| for (page.entries()) |entry| for (entry.parts) |part| try std.testing.expect(std.mem.indexOf(u8, part.text, "unobserved") == null);
     }
     model.resetHistory();
     _ = try Model.draw(&model, ctx); // A manual historical page has no live-edge echo.
@@ -4162,12 +4146,12 @@ test "select message keyboard mode locks exact unsent editor state and all promp
     model.editor.cursor = 3;
     model.editor.mode = .insert;
     model.snapshot.?.value.case0.snapshot.entries = &.{
-        .{ .id = 1, .role = .user, .text = "Oldest" },
-        .{ .id = 2, .role = .tool, .text = "bash\nnot selectable" },
-        .{ .id = 3, .role = .note, .text = "not a typed message" },
-        .{ .id = 4, .role = .note, .text = "", .parts = &.{.{ .kind = .text, .text = "Typed task message" }} },
-        .{ .id = 5, .role = .assistant, .text = "Newest retained" },
-        .{ .id = 6, .role = .assistant, .text = "", .parts = &.{.{ .kind = .tool_request, .text = "read" }} },
+        .{ .id = 1, .role = .user, .parts = &.{.{ .kind = .text, .text = "Oldest" }} },
+        .{ .id = 2, .role = .tool, .parts = &.{.{ .kind = .tool, .toolName = "bash", .text = "not selectable" }} },
+        .{ .id = 3, .role = .note, .parts = &.{.{ .kind = .notice, .text = "not a typed message" }} },
+        .{ .id = 4, .role = .note, .parts = &.{.{ .kind = .text, .text = "Typed task message" }} },
+        .{ .id = 5, .role = .assistant, .parts = &.{.{ .kind = .text, .text = "Newest retained" }} },
+        .{ .id = 6, .role = .assistant, .parts = &.{.{ .kind = .tool_request, .text = "read" }} },
     };
     _ = try Model.draw(&model, draw_ctx);
     try model.press(&event_ctx, .{ .codepoint = 'p', .mods = .{ .ctrl = true } });
@@ -4235,9 +4219,9 @@ test "message clicks wait for release and paint only a left border, preserving m
     var event_ctx: fw.EventContext = .{ .io = std.testing.io, .alloc = a, .cmds = .empty };
     defer event_ctx.cmds.deinit(a);
     model.snapshot.?.value.case0.snapshot.entries = &.{
-        .{ .id = 10, .role = .user, .text = "**User** `code`" },
-        .{ .id = 11, .role = .assistant, .text = "# Heading\n\n**bold** *italic* ~~strike~~ [link](https://example.com) 界\n\n```zig\nconst x = 1;\n```\n\n| Name | State |\n| --- | --- |\n| 界 | ready |" },
-        .{ .id = 12, .role = .tool, .text = "bash\nnot selectable" },
+        .{ .id = 10, .role = .user, .parts = &.{.{ .kind = .text, .text = "**User** `code`" }} },
+        .{ .id = 11, .role = .assistant, .parts = &.{.{ .kind = .text, .text = "# Heading\n\n**bold** *italic* ~~strike~~ [link](https://example.com) 界\n\n```zig\nconst x = 1;\n```\n\n| Name | State |\n| --- | --- |\n| 界 | ready |" }} },
+        .{ .id = 12, .role = .tool, .parts = &.{.{ .kind = .tool, .toolName = "bash", .text = "not selectable" }} },
     };
     try model.editor.set("  preserved unsent\ntext  ");
     model.editor.mode = .insert;
@@ -4327,8 +4311,8 @@ test "selection border and speaker stay distinct with a narrow forced sidebar" {
     defer arena.deinit();
     model.sidebar_override = true;
     model.snapshot.?.value.case0.snapshot.entries = &.{
-        .{ .id = 10, .role = .user, .text = "User" },
-        .{ .id = 11, .role = .assistant, .text = "Answer" },
+        .{ .id = 10, .role = .user, .parts = &.{.{ .kind = .text, .text = "User" }} },
+        .{ .id = 11, .role = .assistant, .parts = &.{.{ .kind = .text, .text = "Answer" }} },
     };
     for (20..27) |width| {
         const draw_ctx = selectionTestDraw(arena.allocator(), @intCast(width), 24);
@@ -4367,8 +4351,8 @@ test "message mouse drags modifiers stale releases and context changes never ste
         var ctx: fw.EventContext = .{ .io = std.testing.io, .alloc = a, .cmds = .empty };
         defer ctx.cmds.deinit(a);
         model.snapshot.?.value.case0.snapshot.entries = &.{
-            .{ .id = 10, .role = .user, .text = "Select these words with the terminal mouse" },
-            .{ .id = 11, .role = .assistant, .text = "Existing selection must not change" },
+            .{ .id = 10, .role = .user, .parts = &.{.{ .kind = .text, .text = "Select these words with the terminal mouse" }} },
+            .{ .id = 11, .role = .assistant, .parts = &.{.{ .kind = .text, .text = "Existing selection must not change" }} },
         };
         try model.editor.set("  keep exact draft 界  ");
         model.editor.cursor = 5;
@@ -4442,7 +4426,7 @@ test "selection starts at newest visible retained entry not preview or admitted 
     var event_ctx: fw.EventContext = .{ .io = std.testing.io, .alloc = a, .cmds = .empty };
     defer event_ctx.cmds.deinit(a);
     var entries: [30]wire.TuiEntry = undefined;
-    for (&entries, 0..) |*entry, i| entry.* = .{ .id = @intCast(i + 1), .role = .assistant, .text = "A retained message with wrapped Unicode 界 and enough text to wrap at a narrow width." };
+    for (&entries, 0..) |*entry, i| entry.* = .{ .id = @intCast(i + 1), .role = .assistant, .parts = &.{.{ .kind = .text, .text = "A retained message with wrapped Unicode 界 and enough text to wrap at a narrow width." }} };
     const snap = &model.snapshot.?.value.case0.snapshot;
     snap.entries = &entries;
     snap.admittedInputs = &.{.{ .requestId = "queued", .text = "not retained" }};
@@ -4497,7 +4481,7 @@ test "selected message viewers are explicit retained ID handoffs and never queue
     defer model.deinit();
     var ctx: fw.EventContext = .{ .io = std.testing.io, .alloc = a, .cmds = .empty };
     defer ctx.cmds.deinit(a);
-    model.snapshot.?.value.case0.snapshot.entries = &.{.{ .id = 9, .role = .assistant, .text = "[view clipped]" }};
+    model.snapshot.?.value.case0.snapshot.entries = &.{.{ .id = 9, .role = .assistant, .parts = &.{.{ .kind = .text, .text = "[view clipped]" }} }};
     model.snapshot.?.value.case0.snapshot.kind = .subagent;
     try model.editor.set("unsent exact  ");
     model.selectMessage(9, false);
@@ -4582,7 +4566,7 @@ test "selection older boundary uses bounded automatic pages, skips sparse entrie
     var ctx: fw.EventContext = .{ .io = std.testing.io, .alloc = a, .cmds = .empty };
     defer ctx.cmds.deinit(a);
     try model.editor.set("Unsaved exact 界\n  draft ");
-    model.snapshot.?.value.case0.snapshot.entries = &.{.{ .id = 100, .role = .assistant, .text = "# Newest retained\n\n**Message**" }};
+    model.snapshot.?.value.case0.snapshot.entries = &.{.{ .id = 100, .role = .assistant, .parts = &.{.{ .kind = .text, .text = "# Newest retained\n\n**Message**" }} }};
     model.snapshot.?.value.case0.snapshot.hasOlder = true;
     _ = try Model.draw(&model, draw_ctx);
     model.selectMessage(100, true);
@@ -4602,7 +4586,7 @@ test "selection older boundary uses bounded automatic pages, skips sparse entrie
         const before = try Model.draw(&model, draw_ctx);
         const old_scroll = model.scroll;
         var next = model.state().?;
-        const entries: []const wire.TuiEntry = &.{.{ .id = @intCast(99 - i), .role = .tool, .text = "bash\nsparse tool page" }};
+        const entries: []const wire.TuiEntry = &.{.{ .id = @intCast(99 - i), .role = .tool, .parts = &.{.{ .kind = .tool, .toolName = "bash", .text = "sparse tool page" }} }};
         next.entries = entries;
         next.historical = true;
         try pipe.reply(&model, &ctx, next);
@@ -4618,7 +4602,7 @@ test "selection older boundary uses bounded automatic pages, skips sparse entrie
     _ = try Model.draw(&model, draw_ctx);
     try model.flushOlder(); // Fresh boundary gesture gets a new bounded budget.
     var next = model.state().?;
-    next.entries = &.{.{ .id = 80, .role = .assistant, .text = "Older retained message\n\n```zig\nconst x = 1;\n```" }};
+    next.entries = &.{.{ .id = 80, .role = .assistant, .parts = &.{.{ .kind = .text, .text = "Older retained message\n\n```zig\nconst x = 1;\n```" }} }};
     next.hasOlder = false;
     try pipe.reply(&model, &ctx, next);
     try std.testing.expectEqual(@as(?i64, 80), model.selected_message);
@@ -4653,7 +4637,7 @@ test "selection errors no-progress latest navigation and eviction never retarget
     const draw_ctx = selectionTestDraw(arena.allocator(), 100, 24);
     var ctx: fw.EventContext = .{ .io = std.testing.io, .alloc = a, .cmds = .empty };
     defer ctx.cmds.deinit(a);
-    model.snapshot.?.value.case0.snapshot.entries = &.{.{ .id = 100, .role = .assistant, .text = "Selected anchor" }};
+    model.snapshot.?.value.case0.snapshot.entries = &.{.{ .id = 100, .role = .assistant, .parts = &.{.{ .kind = .text, .text = "Selected anchor" }} }};
     model.snapshot.?.value.case0.snapshot.hasOlder = true;
     _ = try Model.draw(&model, draw_ctx);
     model.selectMessage(100, false);
@@ -4684,7 +4668,7 @@ test "selection errors no-progress latest navigation and eviction never retarget
     try std.testing.expectEqual(@as(?i64, 100), model.selected_message);
     try model.issue(.latest);
     latest = model.state().?;
-    latest.entries = &.{.{ .id = 101, .role = .assistant, .text = "Different retained message" }};
+    latest.entries = &.{.{ .id = 101, .role = .assistant, .parts = &.{.{ .kind = .text, .text = "Different retained message" }} }};
     try pipe.reply(&model, &ctx, latest);
     try std.testing.expect(model.selected_message == null);
     // Actual navigation clears even if the new chat happens to have the same ID.
@@ -4695,17 +4679,17 @@ test "selection errors no-progress latest navigation and eviction never retarget
     try pipe.reply(&model, &ctx, latest);
     try std.testing.expect(model.selected_message == null);
     // Cache eviction clears instead of snapping selection to the same row number.
-    _ = try model.scrollback.retain(a, &.{.{ .id = 999, .role = .assistant, .text = "Newer cached anchor" }}, 2);
+    _ = try model.scrollback.retain(a, &.{.{ .id = 999, .role = .assistant, .parts = &.{.{ .kind = .text, .text = "Newer cached anchor" }} }}, 2);
     model.selectMessage(999, false);
     for (0..Scrollback.max_pages) |i| {
-        _ = try model.scrollback.retain(a, &.{.{ .id = @intCast(998 - i), .role = .assistant, .text = "Older page" }}, 2);
+        _ = try model.scrollback.retain(a, &.{.{ .id = @intCast(998 - i), .role = .assistant, .parts = &.{.{ .kind = .text, .text = "Older page" }} }}, 2);
     }
     model.reconcileSelection();
     try std.testing.expect(model.selected_message == null and model.scrollback.newer_omitted);
 }
 
 fn forwardTestEntry(id: i64) wire.TuiEntry {
-    return .{ .id = id, .role = .assistant, .text = "Forward message", .parts = &.{.{ .kind = .text, .text = "Forward message" }} };
+    return .{ .id = id, .role = .assistant, .parts = &.{.{ .kind = .text, .text = "Forward message" }} };
 }
 
 test "newer boundary fresh reads serialize behind polls and replace rather than stitch forward pages" {

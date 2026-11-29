@@ -3,7 +3,7 @@ import { validSubagentViewReply } from "./subagent-view-contracts.js";
 import { validAgentNameQuery } from "./generated/contracts.js";
 // Client-only adapter: shared HTTP validation and existing local drafts, no Pi
 // session, store, execution or replay loop. The renderer owns presentation.
-import { displayText, projectEntry, flattenParts, entryBytes } from "./tui-content.js";
+import { displayText, projectEntry, partBytes, entryBytes } from "./tui-content.js";
 export { displayText, thinkingUsage } from "./tui-content.js";
 import { validInventoryFields } from "./tool-inventory-contracts.js";
 import { localGitBranch } from "./tui-workspace.js";
@@ -86,14 +86,12 @@ export function validReply(value: unknown, id: string, hubId?: string, chatId?: 
   if (s.modelSettings && (!validModelSettingsSnapshot(s.modelSettings) || s.modelSettings.hubId !== s.hubId || s.modelSettings.chatId !== s.chatId)) return false;
   if (s.admittedInputs !== undefined && (s.kind === "subagent" || s.inspectParentChatId !== undefined || !canParticipate(s.clientMode, s.chatId, s.hubChatId) ||
     s.admittedInputs.some(input => Buffer.byteLength(input.text) > entryBytes) || new Set(s.admittedInputs.map(input => input.requestId)).size !== s.admittedInputs.length)) return false;
-  if (s.entries.reduce((bytes, item) => bytes + Buffer.byteLength(item.text), 0) > 128 * 1024) return false;
-  return s.entries.every((item, i) => Buffer.byteLength(item.text) <= entryBytes &&
-    (item.parts === undefined || flattenParts(item.parts) === item.text) &&
-    (i === 0 || item.id > s.entries[i - 1]!.id));
+  if (s.entries.reduce((bytes, item) => bytes + partBytes(item.parts), 0) > 128 * 1024) return false;
+  return s.entries.every((item, i) => partBytes(item.parts) <= entryBytes && (i === 0 || item.id > s.entries[i - 1]!.id));
 }
 type Command = (name: string, args: Record<string, unknown>, hubId?: string) => Promise<any>;
 const inputAdmittedNotice = "Input admitted; completion not yet confirmed";
-const isMessage = (entry: TuiEntry) => entry.role !== "tool" && (entry.parts ? entry.parts.some(part => part.kind === "text" && part.text.length > 0) : entry.role !== "note" && entry.text.length > 0);
+const isMessage = (entry: TuiEntry) => entry.role !== "tool" && entry.parts.some(part => part.kind === "text" && part.text.length > 0);
 export class TuiSession {
   private hubId?: string;
   private chatId?: string;
@@ -263,7 +261,7 @@ export class TuiSession {
     let budget = 128 * 1024, wireBudget = 512 * 1024, wantActivity = mode !== "older";
     const entries: TuiEntry[] = []; // newest first until the final reversal
     const append = (entry: TuiEntry) => {
-      const bytes = Buffer.byteLength(entry.text), wireBytes = Buffer.byteLength(JSON.stringify(entry)) + 1;
+      const bytes = partBytes(entry.parts), wireBytes = Buffer.byteLength(JSON.stringify(entry)) + 1;
       if (entries.length === 80 || bytes > budget || wireBytes > wireBudget) return false;
       budget -= bytes; wireBudget -= wireBytes; entries.push(entry); return true;
     };
@@ -279,11 +277,11 @@ export class TuiSession {
       // Preserve cursor positions but don't spend a second byte budget shipping
       // obsolete results/notices that can't be shown. A note can be an actual
       // agent-origin deck.input message; retain its text and attribution.
-      const empty: TuiEntry = { id: raw.id, role: "note", parts: [], text: "" };
+      const empty: TuiEntry = { id: raw.id, role: "note", parts: [] };
       let entry = !wantActivity && raw.kind !== "deck.input" && raw.kind !== "pi.assistant" ? empty : projectEntry(raw);
       if (!isMessage(entry) && !wantActivity) entry = empty;
-      if (entry.thinkingTokens || entry.parts?.some(p => p.kind === "tool" || p.text.length > 0)) wantActivity = false;
-      if (carry.length && entries.length && !entry.text && !entry.thinkingTokens) continue;
+      if (entry.thinkingTokens || entry.parts.some(p => p.kind === "tool" || p.text.length > 0)) wantActivity = false;
+      if (carry.length && entries.length && partBytes(entry.parts) === 0 && !entry.thinkingTokens) continue;
       if (!append(entry)) return full();
     }
     for (const entry of carry) if (!append(entry)) return full();
@@ -298,8 +296,8 @@ export class TuiSession {
     let budget = 128 * 1024, wireBudget = 512 * 1024, next = page.next;
     for (const raw of page.items) {
       const projected = projectEntry(raw);
-      const entry: TuiEntry = isMessage(projected) ? projected : { id: raw.id, role: "note", parts: [], text: "" };
-      const bytes = Buffer.byteLength(entry.text), wireBytes = Buffer.byteLength(JSON.stringify(entry)) + 1;
+      const entry: TuiEntry = isMessage(projected) ? projected : { id: raw.id, role: "note", parts: [] };
+      const bytes = partBytes(entry.parts), wireBytes = Buffer.byteLength(JSON.stringify(entry)) + 1;
       if (entries.length === 80 || bytes > budget || wireBytes > wireBudget) {
         next = String(entries.at(-1)!.id); break;
       }
