@@ -6,7 +6,6 @@
 //! not daemonize and leave another process using the export after their exit.
 const std = @import("std");
 const Native = @import("native.zig");
-const private = @import("mcp_profiles.zig");
 pub const control_limit = 32 * 1024;
 pub const Control = struct { version: u8 = 1, argv: []const []const u8, cwd: []const u8 };
 
@@ -107,32 +106,18 @@ pub fn cleanup(native: Native, dir: std.Io.Dir, root: []const u8) void {
     dir.deleteFile(native.io, "control.json") catch {};
     std.Io.Dir.cwd().deleteDir(native.io, root) catch {};
 }
-fn ownerAndLinks(fd: std.posix.fd_t) !void {
-    if (@import("builtin").os.tag == .linux) {
-        const linux = std.os.linux;
-        var info: linux.Statx = undefined;
-        while (true) switch (linux.errno(linux.statx(fd, "", linux.AT.EMPTY_PATH, .{ .UID = true, .NLINK = true }, &info))) {
-            .SUCCESS => break,
-            .INTR => continue,
-            else => return error.InvalidViewerControl,
-        };
-        if (!info.mask.UID or !info.mask.NLINK or info.uid != std.c.geteuid() or info.nlink != 1) return error.InvalidViewerControl;
-    } else {
-        var info: std.c.Stat = undefined;
-        if (std.c.fstat(fd, &info) != 0 or info.uid != std.c.geteuid() or info.nlink != 1) return error.InvalidViewerControl;
-    }
-}
 fn openPrivate(native: Native, dir: std.Io.Dir, name: []const u8, max: usize) !std.Io.File {
     const fd = try std.posix.openat(dir.handle, name, .{ .ACCMODE = .RDONLY, .CLOEXEC = true, .NOFOLLOW = true, .NONBLOCK = true }, 0);
     const file: std.Io.File = .{ .handle = fd, .flags = .{ .nonblocking = true } };
     errdefer file.close(native.io);
-    try ownerAndLinks(fd);
+    const owner = @import("private_store.zig").identity(fd) catch return error.InvalidViewerControl;
+    if (owner.uid != std.c.geteuid() or owner.links != 1) return error.InvalidViewerControl;
     const info = try file.stat(native.io);
     if (info.kind != .file or info.size > max or info.permissions.toMode() & 0o777 != 0o600) return error.InvalidViewerControl;
     return file;
 }
 fn rootPath(path: []const u8) ![]const u8 {
-    if (!private.absolute(path) or !std.mem.eql(u8, std.fs.path.basename(path), "control.json")) return error.InvalidViewerControl;
+    if (!Native.absolute(path) or !std.mem.eql(u8, std.fs.path.basename(path), "control.json")) return error.InvalidViewerControl;
     var parts = std.mem.splitScalar(u8, path[1..], '/');
     while (parts.next()) |part| if (part.len == 0 or std.mem.eql(u8, part, ".") or std.mem.eql(u8, part, "..")) return error.InvalidViewerControl;
     const root = std.fs.path.dirname(path) orelse return error.InvalidViewerControl;
@@ -143,7 +128,7 @@ fn rootPath(path: []const u8) ![]const u8 {
     return root;
 }
 fn valid(value: Control) bool {
-    if (value.version != 1 or !private.absolute(value.cwd) or value.argv.len == 0 or value.argv.len > 32 or !private.absolute(value.argv[0])) return false;
+    if (value.version != 1 or !Native.absolute(value.cwd) or value.argv.len == 0 or value.argv.len > 32 or !Native.absolute(value.argv[0])) return false;
     var total: usize = 0;
     for (value.argv) |arg| {
         if (arg.len > 4096 or std.mem.indexOfScalar(u8, arg, 0) != null) return false;

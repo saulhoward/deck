@@ -11,7 +11,7 @@ const contract = @import("handoff_contracts.zig");
 const worker = @import("remote_worker.zig");
 pub const filename = "live-handoff.json";
 pub fn load(native: Native, a: std.mem.Allocator, path: []const u8) !?wire.WorkerHandoffLocal {
-    const bytes = @import("mcp_profiles.zig").readPrivate(native, a, try std.fs.path.join(a, &.{ path, filename }), 16384) catch |err| switch (err) {
+    const bytes = storage.readPrivate(native, a, try std.fs.path.join(a, &.{ path, filename }), 16384) catch |err| switch (err) {
         error.FileNotFound => return null,
         else => return err,
     };
@@ -20,7 +20,7 @@ pub fn load(native: Native, a: std.mem.Allocator, path: []const u8) !?wire.Worke
     return record;
 }
 fn connection(native: Native, a: std.mem.Allocator, path: []const u8) !wire.RexWorkerConnection {
-    const bytes = try @import("mcp_profiles.zig").readPrivate(native, a, try std.fs.path.join(a, &.{ path, "rex-connection.json" }), 16384);
+    const bytes = try storage.readPrivate(native, a, try std.fs.path.join(a, &.{ path, "rex-connection.json" }), 16384);
     return (try wire.parseRexWorkerConnection(a, bytes)).value;
 }
 fn scoped(c: wire.RexWorkerConnection, plan: wire.WorkerHandoffPlan, after: bool) bool {

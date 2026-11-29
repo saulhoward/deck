@@ -125,7 +125,7 @@ fn parse(args: []const []const u8) !Options {
             if (std.mem.eql(u8, arg, "--directory")) result.directory = args[i] else result.runtime = args[i];
         } else if (std.mem.eql(u8, arg, "--mcp") or std.mem.eql(u8, arg, "--mcp-catalog")) {
             i += 1;
-            if (i == args.len or !@import("mcp_profiles.zig").absolute(args[i])) return error.InvalidArguments;
+            if (i == args.len or !Native.absolute(args[i])) return error.InvalidArguments;
             const slot = if (std.mem.eql(u8, arg, "--mcp")) &result.mcp else &result.mcp_catalog;
             if (slot.* != null) return error.InvalidArguments;
             slot.* = args[i];

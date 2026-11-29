@@ -94,7 +94,7 @@ fn options(args: []const []const u8) !Options {
             if (!wire.validAgentName(.{ .string = value })) return error.InvalidArguments;
         } else if (!wire.validRexUuid(.{ .string = value })) return error.InvalidArguments;
     }
-    if (o.rex) |value| if (!@import("mcp_profiles.zig").absolute(value)) return error.InvalidArguments;
+    if (o.rex) |value| if (!Native.absolute(value)) return error.InvalidArguments;
     if (o.server) |value| if (!@import("rex_endpoint.zig").valid(value)) return error.InvalidArguments;
     return o;
 }
@@ -132,7 +132,7 @@ fn ready(native: Native, a: std.mem.Allocator, cwd: []const u8, kind: []const u8
     return value;
 }
 fn connection(native: Native, a: std.mem.Allocator, directory: []const u8) !wire.RexWorkerConnection {
-    const bytes = try @import("mcp_profiles.zig").readPrivate(native, a, try std.fs.path.join(a, &.{ directory, "rex-connection.json" }), 16384);
+    const bytes = try storage.readPrivate(native, a, try std.fs.path.join(a, &.{ directory, "rex-connection.json" }), 16384);
     return (try wire.parseRexWorkerConnection(a, bytes)).value;
 }
 fn sameWorkerScope(c: wire.RexWorkerConnection, identity: forward.Identity, port: u16) bool {
@@ -147,9 +147,7 @@ fn workerDirectory(native: Native, a: std.mem.Allocator, root: []const u8, hub: 
     var parent = try storage.directory(native, parent_path);
     defer parent.close(native.io);
     const encoded = try std.json.Stringify.valueAlloc(a, .{ identity.host_id, identity.account, port }, .{});
-    var digest: [32]u8 = undefined;
-    std.crypto.hash.sha2.Sha256.hash(encoded, &digest, .{});
-    const key = std.fmt.bytesToHex(digest, .lower);
+    const key = Native.sha256Hex(encoded);
     const held = try storage.lock(native, parent, try std.fmt.allocPrint(a, "{s}.lock", .{key}));
     defer held.close(native.io);
     const path = try std.fs.path.join(a, &.{ parent_path, &key });
@@ -313,7 +311,7 @@ fn wizard(init: std.process.Init, a: std.mem.Allocator, root: []const u8, id: []
 fn hereRecovery(native: Native, a: std.mem.Allocator, root: []const u8, worker_path: []const u8, o: Options) !bool {
     if (o.mode != .recover and o.mode != .discard) return false;
     const path = try std.fs.path.join(a, &.{ try @import("rex_bootstrap.zig").path(native, a, root, o.value.?), "here.json" });
-    const bytes = @import("mcp_profiles.zig").readPrivate(native, a, path, 16 * 1024) catch |err| switch (err) {
+    const bytes = storage.readPrivate(native, a, path, 16 * 1024) catch |err| switch (err) {
         error.FileNotFound => null,
         else => return err,
     };
@@ -355,7 +353,7 @@ fn attachHere(init: std.process.Init, a: std.mem.Allocator, root: []const u8, cw
         return error.HereRexRegistrationRefused;
     }
     const context = (try wire.parseRexHereContext(a, context_read.stdout)).value;
-    if (!std.mem.eql(u8, context.hubId, scope.hubId) or !std.mem.eql(u8, context.machineId, scope.machineId) or !std.mem.eql(u8, context.chatId, scope.chatId) or !@import("mcp_profiles.zig").absolute(context.cwd)) return error.InvalidHubIdentity;
+    if (!std.mem.eql(u8, context.hubId, scope.hubId) or !std.mem.eql(u8, context.machineId, scope.machineId) or !std.mem.eql(u8, context.chatId, scope.chatId) or !Native.absolute(context.cwd)) return error.InvalidHubIdentity;
     const base: wire.RexBootstrapRecord = .{ .version = 1, .id = try uuid(native, a), .hubId = scope.hubId, .machineId = scope.machineId, .cwd = context.cwd, .client = if (c) |conn| conn.rexClient.executable else client, .draftRoot = root, .port = o.port, .workerSocket = socket, .target = target orelse try localTarget(native, a, cwd, o, cancelled) };
     const record = try @import("rex_here.zig").capture(native, a, base, scope.chatId, cancelled);
     if ((try std.json.Stringify.valueAlloc(a, record, .{})).len > 16 * 1024) return error.HereProofTooLarge;
@@ -458,7 +456,7 @@ pub fn run(init: std.process.Init, args: []const []const u8) !void {
         if (try @import("worker_handoff.zig").load(native, a, path)) |pending| if (pending.phase != .deferred) return error.WorkerUpgradeUnconfirmed;
     }
     const pending_name = try std.fmt.allocPrint(a, "{s}.pending.json", .{scope_key});
-    const pending_bytes = @import("mcp_profiles.zig").readPrivate(native, a, try std.fs.path.join(a, &.{ starts_path, pending_name }), 4096) catch |err| switch (err) {
+    const pending_bytes = storage.readPrivate(native, a, try std.fs.path.join(a, &.{ starts_path, pending_name }), 4096) catch |err| switch (err) {
         error.FileNotFound => null,
         else => return err,
     };
@@ -514,7 +512,7 @@ pub fn run(init: std.process.Init, args: []const []const u8) !void {
         }
         // The helper has closed before this read. No durable form means it
         // could not have dispatched creation; retain every uncertain draft.
-        const form = @import("mcp_profiles.zig").readPrivate(native, a, try std.fs.path.join(a, &.{ path, "form.json" }), 64 * 1024) catch |err| switch (err) {
+        const form = storage.readPrivate(native, a, try std.fs.path.join(a, &.{ path, "form.json" }), 64 * 1024) catch |err| switch (err) {
             error.FileNotFound => null,
             else => return err,
         };

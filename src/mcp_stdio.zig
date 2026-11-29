@@ -69,8 +69,8 @@ const Session = struct {
         defer env.deinit();
         for (p.env) |e| {
             const value = if (e.value) |v| v else blk: {
-                const bytes = try profiles.readPrivate(native, a, e.file.?, 4096);
-                const digest = profiles.hash(bytes);
+                const bytes = try @import("private_store.zig").readPrivate(native, a, e.file.?, 4096);
+                const digest = Native.sha256Hex(bytes);
                 if (!std.mem.eql(u8, &digest, e.sha256.?) or !std.unicode.utf8ValidateSlice(bytes) or std.mem.indexOfScalar(u8, bytes, 0) != null) return error.McpCredentialChanged;
                 break :blk bytes;
             };

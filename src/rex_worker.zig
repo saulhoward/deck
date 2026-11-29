@@ -51,7 +51,7 @@ fn options(args: []const []const u8) !Options {
         } else return error.InvalidArguments;
         i += 1;
     }
-    if (dir == null or server == null or client == null or !@import("mcp_profiles.zig").absolute(dir.?) or !@import("mcp_profiles.zig").absolute(client.?)) return error.InvalidArguments;
+    if (dir == null or server == null or client == null or !Native.absolute(dir.?) or !Native.absolute(client.?)) return error.InvalidArguments;
     return .{ .directory = dir.?, .server = server.?, .client = client.?, .executable = executable, .port = port, .detached = detached, .handoff_lock = handoff_lock };
 }
 fn cli(native: Native, a: std.mem.Allocator, cwd: []const u8, connection: wire.RexWorkerConnection, suffix: []const []const u8) !@import("shell.zig").Captured {
@@ -87,7 +87,7 @@ fn session(native: Native, a: std.mem.Allocator, dir: std.Io.Dir, cwd: []const u
     return value.session_id;
 }
 fn load(native: Native, a: std.mem.Allocator, path: []const u8) !wire.RexWorkerConnection {
-    const bytes = try @import("mcp_profiles.zig").readPrivate(native, a, path, 16 * 1024);
+    const bytes = try storage.readPrivate(native, a, path, 16 * 1024);
     const raw = (try std.json.parseFromSlice(std.json.Value, a, bytes, .{})).value;
     if (!wire.validRexWorkerConnection(raw) or !@import("remote_contracts.zig").validRexClient(raw.object.get("rexClient").?)) return error.InvalidWorkerConfig;
     return (try wire.parseRexWorkerConnection(a, bytes)).value;

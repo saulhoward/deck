@@ -36,7 +36,7 @@ pub fn run(native: Native, args: []const []const u8) !void {
         }
         const slot = if (std.mem.eql(u8, args[i], "--directory")) &directory else if (std.mem.eql(u8, args[i], "--from")) &from else if (std.mem.eql(u8, args[i], "--output")) &output else return error.InvalidArguments;
         i += 1;
-        if (i >= args.len or slot.* != null or !@import("mcp_profiles.zig").absolute(args[i])) return error.InvalidArguments;
+        if (i >= args.len or slot.* != null or !Native.absolute(args[i])) return error.InvalidArguments;
         slot.* = args[i];
     }
     if (directory == null or confirm == prepare or (from == null) != prepare or (output != null) != (prepare or approve)) return error.InvalidArguments;

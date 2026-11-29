@@ -33,7 +33,7 @@ pub fn run(native: Native, args: []const [:0]const u8) !void {
             return error.UnknownMcpProfile;
         };
         const workspace = cwd orelse if (std.mem.eql(u8, profile.cwd, "$TASK")) return error.ExplicitWorkspaceRequired else profile.cwd;
-        if (!profiles.absolute(workspace)) return error.InvalidArguments;
+        if (!Native.absolute(workspace)) return error.InvalidArguments;
         var cancelled = std.atomic.Value(bool).init(false);
         try @import("mcp_stdio.zig").probe(native, a, profile, workspace, &cancelled);
         try std.Io.File.stdout().writeStreamingAll(native.io, "Approved MCP schemas matched. No tools/call sent; server startup itself may have effects.\n");

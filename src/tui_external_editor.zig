@@ -118,7 +118,7 @@ pub fn run(native: Native, a: std.mem.Allocator, env: *std.process.Environ.Map, 
     // Reuse the regular-file/no-follow/owner/private-mode/size guard. It invokes
     // no MCP operation. Editors may atomically replace the file, but not with a
     // symlink, FIFO, oversized file or public file.
-    const value = try @import("mcp_profiles.zig").readPrivate(native, a, path, Editor.limit);
+    const value = try @import("private_store.zig").readPrivate(native, a, path, Editor.limit);
     errdefer a.free(value);
     if (!std.unicode.utf8ValidateSlice(value) or std.mem.indexOfScalar(u8, value, 0) != null) return error.InvalidEditorText;
     return value;

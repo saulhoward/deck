@@ -95,9 +95,7 @@ fn controlled(native: Native, allocator: std.mem.Allocator, journal: Io.Dir, mac
         // Never consult/publish acceptance or result receipts for fresh inspection.
         result = rex_inspect.inspect(native, allocator, request.cwd, request.args.plan.?, cancelled orelse return error.Unsupported) catch .{ .ok = false, .code = "inspection_failed", .output = "Inspection inconclusive" };
     } else blk: {
-        var digest: [32]u8 = undefined;
-        std.crypto.hash.sha2.Sha256.hash(body, &digest, .{});
-        const hash = std.fmt.bytesToHex(digest, .lower);
+        const hash = Native.sha256Hex(body);
         const name = try std.fmt.allocPrint(allocator, "{s}.json", .{request.id});
         const previous = journal.readFileAlloc(io, name, allocator, .limited(frame_limit)) catch |err| switch (err) {
             error.FileNotFound => null,
@@ -155,9 +153,7 @@ fn allocationReceipt(io: Io, allocator: std.mem.Allocator, journal: Io.Dir, mach
     if (request.version != 1 or !std.mem.eql(u8, request.id, query.operationId) or !std.mem.eql(u8, request.machineId, machine_id) or !std.mem.eql(u8, request.cwd, cwd) or !std.fs.path.isAbsolute(cwd) or !std.mem.eql(u8, request.operation, "rex_allocate")) return error.InvalidArguments;
     const plan = try contracts.parseRexAllocationPlan(allocator, request.args.plan);
     plan.deinit();
-    var digest: [32]u8 = undefined;
-    std.crypto.hash.sha2.Sha256.hash(query.request, &digest, .{});
-    const hash = std.fmt.bytesToHex(digest, .lower);
+    const hash = Native.sha256Hex(query.request);
     const name = try std.fmt.allocPrint(allocator, "{s}.json", .{query.operationId});
     defer allocator.free(name);
     const fd = std.posix.openat(journal.handle, name, .{ .ACCMODE = .RDONLY, .CLOEXEC = true, .NONBLOCK = true, .NOFOLLOW = true }, 0) catch |err| return receiptProjection(allocator, query, &hash, if (err == error.FileNotFound) .missing else .inconclusive, null);

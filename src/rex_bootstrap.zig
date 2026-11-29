@@ -7,7 +7,7 @@ const wire = @import("generated/contracts.zig");
 const storage = @import("private_store.zig");
 const shell = @import("shell.zig");
 pub fn path(native: Native, a: std.mem.Allocator, client_root: []const u8, id: []const u8) ![]const u8 {
-    if (!wire.validRexUuid(.{ .string = id }) or !@import("mcp_profiles.zig").absolute(client_root)) return error.InvalidBootstrap;
+    if (!wire.validRexUuid(.{ .string = id }) or !Native.absolute(client_root)) return error.InvalidBootstrap;
     var client = try storage.openDirectory(native, client_root, false);
     client.close(native.io);
     const root = try std.fs.path.join(a, &.{ client_root, "startups" });
@@ -19,10 +19,10 @@ pub fn load(native: Native, a: std.mem.Allocator, client_root: []const u8, id: [
     const root = try path(native, a, client_root, id);
     var dir = try storage.openDirectory(native, root, false);
     defer dir.close(native.io);
-    const bytes = try @import("mcp_profiles.zig").readPrivate(native, a, try std.fs.path.join(a, &.{ root, "record.json" }), 16 * 1024);
+    const bytes = try storage.readPrivate(native, a, try std.fs.path.join(a, &.{ root, "record.json" }), 16 * 1024);
     const value = (try wire.parseRexBootstrapRecord(a, bytes)).value;
-    if (!std.mem.eql(u8, value.id, id) or !std.mem.eql(u8, value.draftRoot, client_root) or !@import("mcp_profiles.zig").absolute(value.cwd) or !@import("mcp_profiles.zig").absolute(value.client) or !@import("mcp_profiles.zig").absolute(value.draftRoot) or !@import("mcp_profiles.zig").absolute(value.target.executable) or !@import("rex_endpoint.zig").valid(value.target.server)) return error.InvalidBootstrap;
-    if (value.workerSocket) |socket| if (!@import("mcp_profiles.zig").absolute(socket) or socket.len > 100) return error.InvalidBootstrap;
+    if (!std.mem.eql(u8, value.id, id) or !std.mem.eql(u8, value.draftRoot, client_root) or !Native.absolute(value.cwd) or !Native.absolute(value.client) or !Native.absolute(value.draftRoot) or !Native.absolute(value.target.executable) or !@import("rex_endpoint.zig").valid(value.target.server)) return error.InvalidBootstrap;
+    if (value.workerSocket) |socket| if (!Native.absolute(socket) or socket.len > 100) return error.InvalidBootstrap;
     if (value.here) |here| {
         const binding = value.binding orelse return error.InvalidBootstrap;
         if (binding.pid != here.process.pid) return error.InvalidBootstrap;
@@ -142,7 +142,7 @@ test "native bootstrap proof refuses wrong host/root/cwd/claim and unsafe record
     const file = try dir.openFile(native.io, "record.json", .{});
     defer file.close(native.io);
     try file.setPermissions(native.io, .fromMode(0o644));
-    try std.testing.expectError(error.UnsafeMcpFile, load(native, a, root, id));
+    try std.testing.expectError(error.UnsafePrivateFile, load(native, a, root, id));
     const absent = try std.fs.path.join(a, &.{ root, "never-created" });
     try std.testing.expectError(error.FileNotFound, path(native, a, absent, id));
     try std.testing.expectError(error.FileNotFound, std.Io.Dir.cwd().statFile(native.io, absent, .{}));

@@ -1,5 +1,6 @@
 const std = @import("std");
 const Native = @import("native.zig");
+const storage = @import("private_store.zig");
 const viewer = @import("tui_message_viewer.zig");
 const helper = @import("tui_message_viewer_helper.zig");
 const uuid = "00000000-0000-4000-8000-000000000001";
@@ -82,9 +83,9 @@ test "message viewer full export, same-session literal argv, private copy and no
     for ([_][]const u8{ "\nnew\n", "--wait", "SECRET", "INJECTED", "two words" }) |forbidden| try std.testing.expect(std.mem.indexOf(u8, calls, forbidden) == null);
     const path = try f.read(a, "launched");
     const root = std.fs.path.dirname(path).?;
-    const exported = try @import("mcp_profiles.zig").readPrivate(f.native, a, try std.fs.path.join(a, &.{ root, "message.md" }), viewer.limit);
+    const exported = try storage.readPrivate(f.native, a, try std.fs.path.join(a, &.{ root, "message.md" }), viewer.limit);
     try std.testing.expectEqualSlices(u8, content, exported);
-    const control = try @import("mcp_profiles.zig").readPrivate(f.native, a, path, helper.control_limit);
+    const control = try storage.readPrivate(f.native, a, path, helper.control_limit);
     const parsed = try std.json.parseFromSlice(helper.Control, a, control, .{});
     try std.testing.expectEqualStrings(try std.process.currentPathAlloc(f.native.io, a), parsed.value.cwd);
     try std.testing.expectEqual(@as(usize, 1), parsed.value.argv.len);
@@ -137,7 +138,7 @@ test "message viewer membership and transport refuse; uncertain run is not retri
     try f.tmp.dir.writeFile(f.native.io, .{ .sub_path = "mode", .data = "uncertain" });
     try std.testing.expectError(error.ViewerLaunchUnconfirmed, viewer.open(f.native, a, &f.env, "full text", .nvim, &cancelled));
     const path = try f.read(a, "launched");
-    _ = try @import("mcp_profiles.zig").readPrivate(f.native, a, path, helper.control_limit);
+    _ = try storage.readPrivate(f.native, a, path, helper.control_limit);
     const calls = try f.read(a, "calls");
     try std.testing.expectEqual(@as(usize, 1), std.mem.count(u8, calls, "\nrun\n"));
 }
@@ -156,7 +157,7 @@ test "message viewer leaf resolves PATH and absent REX_SERVER uses pinned local 
     var cancelled = std.atomic.Value(bool).init(false);
     try viewer.open(f.native, a, &f.env, "# markdown\n", .leaf, &cancelled);
     const path = try f.read(a, "launched");
-    const control = try @import("mcp_profiles.zig").readPrivate(f.native, a, path, helper.control_limit);
+    const control = try storage.readPrivate(f.native, a, path, helper.control_limit);
     const parsed = try std.json.parseFromSlice(helper.Control, a, control, .{});
     try std.testing.expectEqual(@as(usize, 1), parsed.value.argv.len);
     try std.testing.expectEqualStrings(try std.fs.path.join(a, &.{ f.root, "leaf" }), parsed.value.argv[0]);
@@ -199,7 +200,7 @@ test "message viewer cannot authorize cleanup when child exit cannot be reaped" 
     std.posix.sigaction(.CHLD, &ignore, &previous);
     defer std.posix.sigaction(.CHLD, &previous, null);
     try std.testing.expectError(error.ViewerExitUnconfirmed, helper.run(f.native, a, path));
-    _ = try @import("mcp_profiles.zig").readPrivate(f.native, a, path, helper.control_limit);
+    _ = try storage.readPrivate(f.native, a, path, helper.control_limit);
     const message = try std.fs.path.join(a, &.{ std.fs.path.dirname(path).?, "message.md" });
-    try std.testing.expectEqualStrings("private export", try @import("mcp_profiles.zig").readPrivate(f.native, a, message, viewer.limit));
+    try std.testing.expectEqualStrings("private export", try storage.readPrivate(f.native, a, message, viewer.limit));
 }

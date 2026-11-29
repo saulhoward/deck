@@ -16,7 +16,7 @@ fn number(value: V) f64 {
 pub fn validInspectionQuery(value: V) bool {
     if (!contracts.validRexInspectionQuery(value)) return false;
     const bootstrap = field(value, "bootstrap");
-    return bootstrap == .null or (is(field(bootstrap, "kind"), "here") and @import("mcp_profiles.zig").absolute(field(bootstrap, "root").string) and equal(field(bootstrap, "blockId"), field(field(value, "scope"), "blockId")));
+    return bootstrap == .null or (is(field(bootstrap, "kind"), "here") and @import("native.zig").absolute(field(bootstrap, "root").string) and equal(field(bootstrap, "blockId"), field(field(value, "scope"), "blockId")));
 }
 pub fn validArgs(command: []const u8, args: V) bool {
     if (std.mem.eql(u8, command, "open_managed_child")) {
@@ -25,7 +25,7 @@ pub fn validArgs(command: []const u8, args: V) bool {
     if (std.mem.eql(u8, command, "rex_adopt")) {
         if (!contracts.validRexAdoptArgs(args) or !contracts.validPiId(field(args, "chatId"))) return false;
         const target = field(args, "target");
-        return @import("mcp_profiles.zig").absolute(field(target, "executable").string) and @import("rex_endpoint.zig").valid(field(target, "server").string) and @import("mcp_profiles.zig").absolute(field(field(args, "bootstrap"), "root").string);
+        return @import("native.zig").absolute(field(target, "executable").string) and @import("rex_endpoint.zig").valid(field(target, "server").string) and @import("native.zig").absolute(field(field(args, "bootstrap"), "root").string);
     }
     if (std.mem.eql(u8, command, "rex_open")) {
         if (!contracts.validRexOpenArgs(args) or !contracts.validPiId(field(args, "chatId"))) return false;

@@ -246,7 +246,7 @@ fn sampleImpl(native: Native, a: std.mem.Allocator, pid: i64, root: bool) !Sampl
         if (n == buf.len or std.mem.endsWith(u8, buf[0..n], " (deleted)")) return error.ProcessReadFailed;
         break :blk buf[0..n];
     } else return error.UnsupportedPlatform;
-    if (!@import("mcp_profiles.zig").absolute(exe)) return error.InvalidProcess;
+    if (!Native.absolute(exe)) return error.InvalidProcess;
     if (p.login_real_uid != null and !std.mem.eql(u8, exe, "/usr/bin/login")) return error.LoginRootExecutableMismatch;
     if (!sameProbe(p, (try (if (root) probeRoot(native, a, pid) else probe(native, a, pid))) orelse return error.ProcessReadFailed)) return error.ProcessConflict;
     return .{ .kernel = p, .proof = .{ .pid = pid, .ppid = p.ppid, .pgid = p.pgid, .uid = p.uid, .start = p.start, .tty = tty, .executable = try a.dupe(u8, exe) } };

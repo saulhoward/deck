@@ -33,9 +33,7 @@ pub fn validPage(args: V, value: V) bool {
         if (text.len < chunk_bytes - 3 or next == null or number(next.?) != end) return false;
     } else if (next != null) return false;
     if (offset == 0 and end == total) {
-        var digest: [32]u8 = undefined;
-        std.crypto.hash.sha2.Sha256.hash(text, &digest, .{});
-        const hex = std.fmt.bytesToHex(digest, .lower);
+        const hex = @import("native.zig").sha256Hex(text);
         if (!std.mem.eql(u8, &hex, value.object.get("sha256").?.string)) return false;
     }
     return true;

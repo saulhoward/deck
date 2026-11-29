@@ -9,7 +9,7 @@ pub fn create(a: std.mem.Allocator, dir: std.Io.Dir, machine: []const u8) !profi
     const executable = try std.Io.Dir.cwd().realPathFileAlloc(io, "/bin/sh", a);
     const file = try std.Io.Dir.cwd().openFile(io, executable, .{});
     defer file.close(io);
-    const digest = profiles.hash(try Native.readAll(io, file, a, 16 * 1024 * 1024));
+    const digest = Native.sha256Hex(try Native.readAll(io, file, a, 16 * 1024 * 1024));
     const script =
         \\read request
         \\printf '%s\n' '{"jsonrpc":"2.0","id":"initialize","result":{"protocolVersion":"2025-06-18","capabilities":{"tools":{}},"serverInfo":{"name":"fixture","version":"1"}}}'

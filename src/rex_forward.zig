@@ -32,7 +32,7 @@ fn endpoint(value: []const u8) bool {
 }
 pub const Identity = struct { host_id: []const u8, instance_id: []const u8, account: []const u8, api_revision: @import("rex.zig").ApiRevision };
 pub fn identity(native: Native, allocator: std.mem.Allocator, executable: []const u8, server: []const u8, cancelled: *std.atomic.Value(bool)) !std.json.Parsed(Identity) {
-    if (!@import("mcp_profiles.zig").absolute(executable) or !endpoint(server)) return error.InvalidRexForward;
+    if (!Native.absolute(executable) or !endpoint(server)) return error.InvalidRexForward;
     var arena = std.heap.ArenaAllocator.init(allocator);
     defer arena.deinit();
     const cwd = try std.process.currentPathAlloc(native.io, arena.allocator());

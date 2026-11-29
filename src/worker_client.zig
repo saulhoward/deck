@@ -3,13 +3,14 @@
 const std = @import("std");
 const Native = @import("native.zig");
 const files = @import("mcp_profiles.zig");
+const storage = @import("private_store.zig");
 pub const guard = "DECK_WORKER_CLIENT_REUSE";
 
 fn executable(native: Native, allocator: std.mem.Allocator, path: []const u8) !std.Io.File {
     const canonical = try std.Io.Dir.cwd().realPathFileAlloc(native.io, path, allocator);
     defer allocator.free(canonical);
     if (!std.mem.eql(u8, path, canonical)) return error.WorkerClientUnavailable;
-    const file = try files.openFile(native, path, false, 256 * 1024 * 1024);
+    const file = try storage.openFile(native, path, false, 256 * 1024 * 1024);
     errdefer file.close(native.io);
     const mode = (try file.stat(native.io)).permissions.toMode();
     if (mode & 0o022 != 0 or mode & 0o111 == 0) return error.WorkerClientUnavailable;
@@ -35,7 +36,7 @@ pub fn nixPackage(client: []const u8) ?[]const u8 {
 fn sameImage(native: Native, allocator: std.mem.Allocator, candidate: std.Io.File, cancelled: *std.atomic.Value(bool)) !void {
     const path = try std.process.executablePathAlloc(native.io, allocator);
     defer allocator.free(path);
-    const current = try files.openFile(native, path, false, 256 * 1024 * 1024);
+    const current = try storage.openFile(native, path, false, 256 * 1024 * 1024);
     defer current.close(native.io);
     const size = (try current.stat(native.io)).size;
     if ((try candidate.stat(native.io)).size != size) return error.WorkerClientUnavailable;
@@ -75,7 +76,7 @@ pub fn verify(native: Native, allocator: std.mem.Allocator, client: []const u8, 
         if (!nativeImage(header[0..image_header])) return error.WorkerClientUnavailable;
         // Layout checks, not arbitrary shell attestation: this uses the saved,
         // approved immutable Nix package path and its original packaged runtime.
-        const wrapper_file = try files.openFile(native, client, false, 64 * 1024);
+        const wrapper_file = try storage.openFile(native, client, false, 64 * 1024);
         defer wrapper_file.close(native.io);
         const wrapper = try Native.readAll(native.io, wrapper_file, allocator, 64 * 1024);
         defer allocator.free(wrapper);
@@ -111,7 +112,7 @@ test "worker client reuse verifies native bytes and refuses mutable aliases and 
     defer tmp.cleanup();
     const source = try std.process.executablePathAlloc(native.io, a);
     defer a.free(source);
-    const image = try files.openFile(native, source, false, 256 * 1024 * 1024);
+    const image = try storage.openFile(native, source, false, 256 * 1024 * 1024);
     defer image.close(native.io);
     const data = try Native.readAll(native.io, image, a, 256 * 1024 * 1024);
     defer a.free(data);
@@ -119,7 +120,7 @@ test "worker client reuse verifies native bytes and refuses mutable aliases and 
     try tmp.dir.setFilePermissions(native.io, "client", .fromMode(0o700), .{});
     const path = try tmp.dir.realPathFileAlloc(native.io, "client", a);
     defer a.free(path);
-    const hash = files.hash(data);
+    const hash = Native.sha256Hex(data);
     var cancelled = std.atomic.Value(bool).init(false);
     try verify(native, a, path, &hash, &hash, &cancelled);
     cancelled.store(true, .release);

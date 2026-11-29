@@ -13,9 +13,7 @@ pub fn matches(reg: wire.RexWorkerRegistration, plan: wire.WorkerHandoffPlan, af
 pub fn hash(a: std.mem.Allocator, plan: wire.WorkerHandoffPlan) ![64]u8 {
     const bytes = try std.json.Stringify.valueAlloc(a, plan, .{});
     defer a.free(bytes);
-    var digest: [32]u8 = undefined;
-    std.crypto.hash.sha2.Sha256.hash(bytes, &digest, .{});
-    return std.fmt.bytesToHex(digest, .lower);
+    return @import("native.zig").sha256Hex(bytes);
 }
 pub fn replacement(a: std.mem.Allocator, old: wire.RexWorkerRegistration, plan: wire.WorkerHandoffPlan) !wire.RexWorkerRegistration {
     if (!valid(plan) or !matches(old, plan, false)) return error.InvalidHandoff;

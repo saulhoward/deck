@@ -2410,7 +2410,7 @@ pub fn run(init: std.process.Init, args: []const []const u8) !void {
             allocation_id = args[i];
         }
         if (std.mem.eql(u8, key, "--client-state")) {
-            if (!@import("mcp_profiles.zig").absolute(args[i])) return error.InvalidArguments;
+            if (!Native.absolute(args[i])) return error.InvalidArguments;
             client_state = args[i];
         }
         if (std.mem.eql(u8, key, "--agent-bootstrap")) {

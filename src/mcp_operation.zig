@@ -31,7 +31,7 @@ fn save(native: Native, a: std.mem.Allocator, dir: std.Io.Dir, name: []const u8,
 }
 pub fn operation(native: Native, a: std.mem.Allocator, dir: std.Io.Dir, machine: []const u8, body: []const u8, request: wire.NativeRequest, cancelled: *std.atomic.Value(bool), configured: ?*const profiles.Profiles, hub_service: bool) !Result {
     if (!std.mem.eql(u8, machine, request.machineId)) return .{ .ok = false, .code = "offline", .output = "Assigned MCP host unavailable; no fallback" };
-    const digest = profiles.hash(body);
+    const digest = Native.sha256Hex(body);
     const name = try std.fmt.allocPrint(a, "{s}.json", .{request.id});
     if (try retained(native, a, dir, name, &digest)) |result| return result;
     const config = configured orelse return .{ .ok = false, .code = "mcp_refused", .output = "MCP is not approved on this host; tool not dispatched" };
@@ -79,7 +79,7 @@ test "MCP receipts are durable with default and iterable directory handles" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
     const a = arena.allocator();
-    const digest = profiles.hash("request");
+    const digest = Native.sha256Hex("request");
     for ([_]bool{ false, true }) |iterate| {
         var tmp = std.testing.tmpDir(.{ .iterate = iterate });
         defer tmp.cleanup();

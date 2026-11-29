@@ -76,6 +76,16 @@ pub fn waitNoHang(pid: std.posix.pid_t) !WaitResult {
     }
 }
 
+pub fn absolute(path: []const u8) bool {
+    return path.len > 0 and path.len <= 4096 and path[0] == '/' and std.mem.indexOfScalar(u8, path, 0) == null;
+}
+
+pub fn sha256Hex(bytes: []const u8) [64]u8 {
+    var digest: [32]u8 = undefined;
+    std.crypto.hash.sha2.Sha256.hash(bytes, &digest, .{});
+    return std.fmt.bytesToHex(digest, .lower);
+}
+
 pub fn readAll(io: std.Io, file: std.Io.File, allocator: std.mem.Allocator, limit: usize) ![]u8 {
     var reader = file.readerStreaming(io, &.{});
     return reader.interface.allocRemaining(allocator, .limited(limit));

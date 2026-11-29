@@ -6,7 +6,6 @@ const Allocator = std.mem.Allocator;
 const wire = @import("generated/contracts.zig");
 const processlib = @import("shell.zig");
 const resolve = @import("rex_resolve.zig");
-const private = @import("mcp_profiles.zig");
 const helper = @import("tui_message_viewer_helper.zig");
 pub const Kind = enum { nvim, leaf };
 pub const limit = 16 * 1024 * 1024;
@@ -16,7 +15,7 @@ fn executable(native: Native, a: Allocator, env: *std.process.Environ.Map, kind:
     var dirs = std.mem.splitScalar(u8, env.get("PATH") orelse "", ':');
     while (dirs.next()) |dir| {
         // Never accidentally execute a workspace program via empty/relative PATH.
-        if (!private.absolute(dir)) continue;
+        if (!Native.absolute(dir)) continue;
         const path = try std.fs.path.join(a, &.{ dir, @tagName(kind) });
         available(native, path) catch continue;
         return path;
@@ -24,7 +23,7 @@ fn executable(native: Native, a: Allocator, env: *std.process.Environ.Map, kind:
     return error.ViewerUnavailable;
 }
 fn available(native: Native, path: []const u8) !void {
-    if (!private.absolute(path)) return error.ViewerUnavailable;
+    if (!Native.absolute(path)) return error.ViewerUnavailable;
     std.Io.Dir.cwd().access(native.io, path, .{ .execute = true }) catch return error.ViewerUnavailable;
     const info = std.Io.Dir.cwd().statFile(native.io, path, .{}) catch return error.ViewerUnavailable;
     if (info.kind != .file) return error.ViewerUnavailable;
@@ -96,7 +95,7 @@ pub fn open(native: Native, a: Allocator, env: *std.process.Environ.Map, content
     const client = try @import("rex.zig").clientPath(native, scratch);
     try available(native, client);
     const tmp = env.get("TMPDIR") orelse "/tmp";
-    if (!private.absolute(tmp)) return error.InvalidTemporaryDirectory;
+    if (!Native.absolute(tmp)) return error.InvalidTemporaryDirectory;
     const parent = try std.Io.Dir.cwd().realPathFileAlloc(native.io, tmp, scratch);
     var random: [16]u8 = undefined;
     native.io.random(&random);

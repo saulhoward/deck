@@ -15,7 +15,7 @@ pub fn active(state: wire.WorkerHandoffState) bool {
 /// The result borrows the caller's arena, including the original string bytes.
 pub fn load(native: Native, arena: std.mem.Allocator, state_path: []const u8, local_machine: []const u8) !wire.RexWorkerRegistry {
     const path = try std.fs.path.join(arena, &.{ state_path, "rex-workers.json" });
-    const bytes = @import("mcp_profiles.zig").readPrivate(native, arena, path, 64 * 1024) catch |err| switch (err) {
+    const bytes = @import("private_store.zig").readPrivate(native, arena, path, 64 * 1024) catch |err| switch (err) {
         error.FileNotFound => return .{ .version = 1, .hosts = &.{} },
         else => return err,
     };

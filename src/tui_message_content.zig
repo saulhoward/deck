@@ -127,11 +127,6 @@ const Content = struct {
 fn testPage(text: []const u8) wire.MessageContentPage {
     return .{ .chatId = "2", .entryId = "7", .offset = 0, .totalBytes = @intCast(text.len), .sha256 = "", .text = text };
 }
-fn testDigest(text: []const u8) [64]u8 {
-    var digest: [32]u8 = undefined;
-    std.crypto.hash.sha2.Sha256.hash(text, &digest, .{});
-    return std.fmt.bytesToHex(digest, .lower);
-}
 
 test "content aggregation owns pins and downloads full UTF-8 text including empty content" {
     const a = std.testing.allocator;
@@ -139,7 +134,7 @@ test "content aggregation owns pins and downloads full UTF-8 text including empt
         var content = try Content.init("2", 7);
         defer content.deinit(a);
         var page = testPage(text);
-        const digest = testDigest(text);
+        const digest = Native.sha256Hex(text);
         page.sha256 = &digest;
         try std.testing.expect(try content.accept(a, page));
         const bytes = content.take();
@@ -147,7 +142,7 @@ test "content aggregation owns pins and downloads full UTF-8 text including empt
         try std.testing.expectEqualStrings(text, bytes);
     }
     const text = "first 🧪\nsecond\n";
-    const digest = testDigest(text);
+    const digest = Native.sha256Hex(text);
     var content = try Content.init("2", 7);
     defer content.deinit(a);
     var first = testPage(text);
@@ -167,7 +162,7 @@ test "content aggregation owns pins and downloads full UTF-8 text including empt
 
 test "content rejects wrong identity hash sparse offsets stalled progress and bounds" {
     const a = std.testing.allocator;
-    const digest = testDigest("abcdef");
+    const digest = Native.sha256Hex("abcdef");
     const Case = enum { chat, entry, offset, over_limit, negative, long_chunk, utf8, digest_shape, wrong_hash, missing_next, sparse_next, stalled, terminal_next };
     for (std.enums.values(Case)) |case| {
         var content = try Content.init("2", 7);
@@ -268,7 +263,7 @@ const TestServer = struct {
         }
     }
     fn serve(self: *@This()) !void {
-        const digest = testDigest(self.text);
+        const digest = Native.sha256Hex(self.text);
         var offset: usize = 0;
         while (true) {
             var arena = std.heap.ArenaAllocator.init(std.testing.allocator);

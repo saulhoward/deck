@@ -55,7 +55,7 @@ pub fn run(native: Native, allocator: std.mem.Allocator, args: []const []const u
     const observed = try @import("shell.zig").runArgvCaptured(native, a, cwd, &.{ node, entry, port }, 12, &cancelled);
     if (!observed.result.ok or observed.stderr.len != 0) return error.LocalHubUnavailable;
     const status = (try std.json.parseFromSlice(Status, a, observed.stdout, .{})).value;
-    if (!wire.validRexUuid(.{ .string = status.hubId }) or !wire.validPiId(.{ .string = status.chatId }) or !@import("mcp_profiles.zig").absolute(status.cwd)) return error.InvalidHubIdentity;
+    if (!wire.validRexUuid(.{ .string = status.hubId }) or !wire.validPiId(.{ .string = status.chatId }) or !Native.absolute(status.cwd)) return error.InvalidHubIdentity;
     if (opts.directory) |_| {
         const path = try @import("state.zig").directory(native, a, opts.directory);
         var dir = try std.Io.Dir.cwd().openDir(native.io, path, .{});
@@ -75,7 +75,7 @@ pub fn run(native: Native, allocator: std.mem.Allocator, args: []const []const u
     const held = try storage.lock(native, dir, "launcher.lock");
     defer held.close(native.io);
     const record_path = try std.fs.path.join(a, &.{ path, "session.json" });
-    const bytes = @import("mcp_profiles.zig").readPrivate(native, a, record_path, 16 * 1024) catch |err| switch (err) {
+    const bytes = storage.readPrivate(native, a, record_path, 16 * 1024) catch |err| switch (err) {
         error.FileNotFound => null,
         else => return err,
     };
@@ -86,7 +86,7 @@ pub fn run(native: Native, allocator: std.mem.Allocator, args: []const []const u
         break :blk .{ .hubId = status.hubId, .chatId = status.chatId, .port = opts.port, .target = (try wire.parseRexOpenTarget(a, resolved.output)).value };
     };
     if (record.version != 1 or !std.mem.eql(u8, record.hubId, status.hubId) or !std.mem.eql(u8, record.chatId, status.chatId) or record.port != opts.port) return error.HubIdentityChanged;
-    if (!@import("mcp_profiles.zig").absolute(record.target.executable) or !@import("rex_endpoint.zig").valid(record.target.server)) return error.InvalidClientMetadata;
+    if (!Native.absolute(record.target.executable) or !@import("rex_endpoint.zig").valid(record.target.server)) return error.InvalidClientMetadata;
     if (opts.executable) |exe| if (!std.mem.eql(u8, exe, record.target.executable)) return error.HubIdentityChanged;
     if (opts.server) |server| if (!@import("rex_endpoint.zig").same(server, record.target.server)) return error.HubIdentityChanged;
     if (record.pending) return error.HubLaunchUnconfirmed;

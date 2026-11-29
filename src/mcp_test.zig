@@ -44,7 +44,7 @@ test "native MCP owns stdio negotiation catalog call and cleanup without a Node 
     const file = try std.Io.Dir.cwd().openFile(io, executable, .{});
     defer file.close(io);
     const bytes = try Native.readAll(io, file, a, 16 * 1024 * 1024);
-    const digest = profiles.hash(bytes);
+    const digest = Native.sha256Hex(bytes);
     const input = "{\"type\":\"object\",\"properties\":{},\"required\":[],\"additionalProperties\":false}";
     const script =
         \\read request
