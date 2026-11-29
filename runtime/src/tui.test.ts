@@ -703,12 +703,12 @@ test("real PTY: SGR wheel scrolls in Insert and chat focus, keeps the prompt, an
       // No Esc/Tab: wheel reports must work while the prompt is in Insert mode.
       { keys: up.repeat(4) }, { wait: scrolled }, { capture: "insertUp" },
       { keys: " + insert" }, { wait: "keep mouse input + insert" },
-      { keys: down.repeat(4) }, { capture: "insertDown" },
+      { keys: down.repeat(4) }, { wait_absent: scrolled }, { capture: "insertDown" },
       // A report over the prompt also scrolls the main chat, without stealing focus.
       { keys: "\x1b[<64;4;36M" }, { wait: scrolled }, { capture: "overPrompt" },
       { keys: "\x1b[<65;4;36M" }, { keys: "\x1b" }, { keys: "\t" },
       { keys: up.repeat(4) }, { wait: scrolled }, { capture: "chatUp" },
-      { keys: down.repeat(4) }, { capture: "chatDown" },
+      { keys: down.repeat(4) }, { wait_absent: scrolled }, { capture: "chatDown" },
       { keys: ":older" }, { wait: "client idle" }, { keys: "\r" }, { wait: historical }, { wait: "line 100" }, { capture: "older" },
       { keys: up }, { keys: down.repeat(30) }, { wait: "line 120" }, { capture: "olderBottom" },
       { keys: ":latest" }, { wait: "client idle" }, { keys: "\r" }, { wait: "line 120" }, { capture: "returned" },
