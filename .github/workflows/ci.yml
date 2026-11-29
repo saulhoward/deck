@@ -8,7 +8,11 @@ permissions:
 
 jobs:
   check:
+    # A leaked test process otherwise holds the job until GitHub's 6-hour limit.
+    timeout-minutes: 30
     strategy:
+      # Report each platform even when the other fails first.
+      fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest]
     runs-on: ${{ matrix.os }}
