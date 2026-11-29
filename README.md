@@ -37,8 +37,6 @@ The unqualified GitHub reference follows this repository's default branch (`mast
 
 Intel macOS is not supported by this flake's pinned Nixpkgs. Native Zig cross-builds for that target are not a working Nix installation path.
 
-For a native-only worker without the TUI or Node/Pi runtime, install `github:saulhoward/deck#worker` **instead**. The full package already supplies `deck-worker`, so do not add both packages to the same profile.
-
 ## Target workflow
 
 **Design boundary; current commands are described below.** Keep one hub-owned Pi runtime and SQLite store for the hub conversation, every task's primary conversation, and its children. Model calls originate at the hub; workspace operations and approved MCP tools execute on their designated hosts.
@@ -337,7 +335,7 @@ These restrictions govern Deck coordination APIs, **not a hostile-code sandbox**
 
 Deck exposes explicitly approved MCP tools through the existing hub-owned Pi runtime. Zig supervises one isolated stdio server process per invocation/probe, on the hub. Workers do not host MCP servers. **No tools are granted by default.** Ordinary independent tasks start without grants; captured and managed children inherit the parent's selection. Configuration/grant controls are currently an advanced **trusted-local hub API workflow**, not a TUI picker or model tool. Task-scoped clients cannot use them.
 
-The supported protocol is **MCP 2025-06-18**, with a strict bounded JSON Schema subset and text/structured tool results. No Pi coding-agent plugins, automatic `.pi` discovery, package installation, HTTP transport or OAuth are provided. Server programs and any Node/Python dependencies are separately installed. The worker package remains native-only. Source/installed checks and [fresh Phase 3 real-machine acceptance](docs/HISTORY.md#mcp-two-machine-acceptance) passed with fake models and disposable servers on one Darwin arm64 pair. This does not imply live-service/provider, HTTP/OAuth or Linux runtime acceptance.
+The supported protocol is **MCP 2025-06-18**, with a strict bounded JSON Schema subset and text/structured tool results. No Pi coding-agent plugins, automatic `.pi` discovery, package installation, HTTP transport or OAuth are provided. Server programs and any Node/Python dependencies are separately installed. Source/installed checks and [fresh Phase 3 real-machine acceptance](docs/HISTORY.md#mcp-two-machine-acceptance) passed with fake models and disposable servers on one Darwin arm64 pair. This does not imply live-service/provider, HTTP/OAuth or Linux runtime acceptance.
 
 #### Configure and review a host
 

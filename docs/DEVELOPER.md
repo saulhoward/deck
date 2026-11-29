@@ -372,14 +372,13 @@ Do not hand-edit `src/generated/contracts.zig` or `runtime/src/generated/contrac
 
 ### Package checks
 
-The public installation entry point is `nix profile add github:saulhoward/deck`. Nix selects `packages.<system>.default`; no extra fragment, registry entry or separate installer is needed. The default output is the full `deck`/`deck-worker` package for `aarch64-darwin`, `aarch64-linux` and `x86_64-linux`. The pinned Nixpkgs has dropped `x86_64-darwin`, so that system is not advertised; a successful native Zig cross-build is not evidence that the full Nix closure evaluates there. `#worker` selects the native-only alternative. The lockfile and source allowlist make GitHub builds independent of untracked checkout files. Do not replace the default with the worker-only package or require a development shell at runtime.
+The public installation entry point is `nix profile add github:saulhoward/deck`. Nix selects `packages.<system>.default`; no extra fragment, registry entry or separate installer is needed. The default output is the full `deck`/`deck-worker` package for `aarch64-darwin`, `aarch64-linux` and `x86_64-linux`. The pinned Nixpkgs has dropped `x86_64-darwin`, so that system is not advertised; a successful native Zig cross-build is not evidence that the full Nix closure evaluates there. The lockfile and source allowlist make GitHub builds independent of untracked checkout files. Do not require a development shell at runtime.
 
 CI evaluates all advertised systems with `nix flake check --all-systems --no-build`, builds/checks the runner's native system, and installs the checked-out default package into a disposable `--profile`, checks both executables, and runs `package.test.js` through that profile's `bin/deck`. This complements the derivation's package smoke test: it exercises profile symlinks and wrappers, a temporary HOME/cwd, lazy SDK assets, native tools, history and backup/restore without provider calls or global Node on PATH. It does not modify the runner's default profile or start an operator service. For a published-source acceptance check, repeat the profile install with `github:saulhoward/deck` instead of `.`; use `--refresh` when checking a newly pushed default-branch revision.
 
 ```sh
 nix flake check path:.
 nix build path:.
-nix build path:.#worker --out-link result-worker
 nix develop path:. -c sh -c '
   npm run build &&
   DECK_TEST_BINARY="$PWD/result/bin/deck" \
@@ -392,7 +391,7 @@ nix develop path:. -c sh -c '
 '
 ```
 
-`nix build .` builds the ReleaseSafe binaries and strict compiled runtime and runs the installed-package smoke. `nix build .#worker` needs only the native build. **Use `nix flake check` for the complete gate**: generated contracts, native tests, runtime integration, terminal suite and both packages. On a 2 GiB machine use `--max-jobs 1` to serialize derivations as well as Zig compiler processes. On larger runners Nix can schedule the terminal and integration checks independently. `-L` shows Zig's build summary and elapsed times for each Node suite. Changing a PTY script no longer invalidates the native or TypeScript builds. Emitted tests are in the separate `.#default.tests` output for CI; production has neither fixtures nor TypeScript. Injected-provider fixtures can use explicit implementation identities, while production startup and compatibility tests still hash actual code and dependencies.
+`nix build .` builds the ReleaseSafe binaries and strict compiled runtime and runs the installed-package smoke. **Use `nix flake check` for the complete gate**: generated contracts, native tests, runtime integration, terminal suite and the package. On a 2 GiB machine use `--max-jobs 1` to serialize derivations as well as Zig compiler processes. On larger runners Nix can schedule the terminal and integration checks independently. `-L` shows Zig's build summary and elapsed times for each Node suite. Changing a PTY script no longer invalidates the native or TypeScript builds. Emitted tests are in the separate `.#default.tests` output for CI; production has neither fixtures nor TypeScript. Injected-provider fixtures can use explicit implementation identities, while production startup and compatibility tests still hash actual code and dependencies.
 
 The package installs the Zig executable, compiled runtime, complete locked production npm packages, private Node, and Bash. Complete packages preserve lazy SDK imports and assets. It excludes development dependencies and compiled Deck tests. The wrapper sets `DECK_RUNTIME_ROOT` and `DECK_NODE`. Checkout binaries instead use `runtime/dist` relative to cwd and Node on PATH. `serve --runtime PATH` is an explicit development override.
 
@@ -469,7 +468,7 @@ Tests drive real loopback sockets through Rex-mode links: exact-byte lost-result
 
 ### Worker-link task clients
 
-Every Rex registration pins `rexClient: {executable,socket}`. The worker derives the socket as `/tmp/deck-rex-<uid>-<machineId>/client.sock`, inside a private directory. The client is the installed Deck that started the worker; the native-only worker package retains its Node/Pi/renderer-free closure.
+Every Rex registration pins `rexClient: {executable,socket}`. The worker derives the socket as `/tmp/deck-rex-<uid>-<machineId>/client.sock`, inside a private directory. The client is the installed Deck that started the worker.
 
 `src/task_relay.zig` supplies an ephemeral, framed RPC channel, not another executor. It binds a third loopback socket to the same pinned registration and fresh link generation. The effects/control streams and capacity remain independent. The worker publishes a mode-0600 Unix socket only inside its private socket directory after successful pairing. It refuses existing non-socket paths, removes only its stale socket under the held worker lock, and closes/unlinks the endpoint on session loss. No inbound worker TCP listener or remote HTTP listener is added.
 

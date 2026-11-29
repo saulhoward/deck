@@ -110,32 +110,6 @@ let
         wrapProgram "$out/bin/deck" --set DECK_RUNTIME_ROOT "$out/libexec/deck" --set DECK_NODE "${node}/bin/node" --prefix PATH : "${bashPath}"
         DECK_PACKAGE_BINARY="$out/bin/deck" node --test ${runtime.testkit}/runtime/dist/package.test.js
       '';
-  worker =
-    pkgs.runCommand "deck-worker-${version}"
-      {
-        nativeBuildInputs = [
-          pkgs.makeWrapper
-          pkgs.removeReferencesTo
-        ];
-        disallowedRequisites = [
-          native
-          node
-          zig
-        ];
-        meta = {
-          description = "Deck native files/bash/MCP worker (no Pi runtime)";
-          mainProgram = "deck-worker";
-          platforms = systems;
-        };
-      }
-      ''
-        mkdir -p "$out/bin"
-        cp ${native}/bin/deck-worker "$out/bin/"
-        chmod u+w "$out/bin/deck-worker"
-        remove-references-to -t ${zig} "$out/bin/deck-worker"
-        wrapProgram "$out/bin/deck-worker" --prefix PATH : "${bashPath}"
-        "$out/bin/deck-worker" --help > /dev/null
-      '';
   terminalScripts = lib.fileset.unions [
     ../scripts/tui-pty-test.py
     ../scripts/tui_pty_screen.py
@@ -183,12 +157,9 @@ let
       '';
 in
 {
-  packages = {
-    default = package;
-    inherit worker;
-  };
+  packages.default = package;
   checks = {
-    inherit package worker;
+    inherit package;
     native =
       pkgs.runCommand "deck-native-tests"
         {
