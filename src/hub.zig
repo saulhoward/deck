@@ -20,45 +20,19 @@ fn runtimeExited(child: *std.process.Child) !bool {
 }
 
 const pipe_io = @import("remote_io.zig");
+const frame = @import("frame.zig");
 const exchange_budget_ms = 60_000; // Includes cold startup when the first request arrives early.
-const Direction = enum { read, write };
 
 // Both pipe ends used by the supervisor are nonblocking. A single absolute
-// budget covers the request and reply, even if a writer stops mid-frame.
-fn transfer(io: std.Io, child: *std.process.Child, comptime direction: Direction, bytes: if (direction == .read) []u8 else []const u8, deadline: i64) !void {
-    const fd = if (direction == .read) child.stdout.?.handle else child.stdin.?.handle;
-    var offset: usize = 0;
-    while (offset < bytes.len) {
-        if (try runtimeExited(child)) return error.RuntimeFailed;
-        const left = deadline - pipe_io.now(io);
-        if (left <= 0) return error.RuntimeTimeout;
-        var polls = [_]std.posix.pollfd{.{ .fd = fd, .events = if (direction == .read) std.posix.POLL.IN else std.posix.POLL.OUT, .revents = 0 }};
-        if (try std.posix.poll(&polls, @intCast(@min(100, left))) == 0) continue;
-        const rest = bytes[offset..];
-        const n = if (direction == .read) std.c.read(fd, rest.ptr, rest.len) else std.c.write(fd, rest.ptr, rest.len);
-        switch (std.c.errno(n)) {
-            .SUCCESS => if (n == 0) return error.RuntimeClosed else {
-                offset += @intCast(n);
-            },
-            .INTR, .AGAIN => continue,
-            else => return error.RuntimeClosed,
-        }
-    }
-}
-
+// budget covers the request and reply, even if a writer stops mid-frame; a
+// runtime exit abandons the exchange at once.
 fn exchange(io: std.Io, allocator: std.mem.Allocator, child: *std.process.Child, payload: []const u8, deadline: i64) ![]u8 {
-    if (payload.len == 0 or payload.len > max_frame) return error.InvalidFrame;
-    var header: [4]u8 = undefined;
-    std.mem.writeInt(u32, &header, @intCast(payload.len), .big);
-    try transfer(io, child, .write, &header, deadline);
-    try transfer(io, child, .write, payload, deadline);
-    try transfer(io, child, .read, &header, deadline);
-    const length = std.mem.readInt(u32, &header, .big);
-    if (length == 0 or length > max_frame) return error.InvalidFrame;
-    const response = try allocator.alloc(u8, length);
-    errdefer allocator.free(response);
-    try transfer(io, child, .read, response, deadline);
-    return response;
+    const until: pipe_io.Until = .{ .deadline = deadline, .stop = .{ .context = child, .stopped = exited } };
+    try frame.write(io, child.stdin.?.handle, payload, max_frame, until);
+    return frame.read(io, child.stdout.?.handle, allocator, max_frame, until);
+}
+fn exited(context: *anyopaque) bool {
+    return runtimeExited(@ptrCast(@alignCast(context))) catch true;
 }
 
 test "private exchange budget includes partial replies and blocked request writes" {
@@ -74,11 +48,11 @@ test "private exchange budget includes partial replies and blocked request write
     }
     try pipe_io.nonblock(child.stdin.?.handle, true);
     try pipe_io.nonblock(child.stdout.?.handle, true);
-    try std.testing.expectError(error.RuntimeTimeout, exchange(io, a, &child, "request", pipe_io.now(io) + 100));
+    try std.testing.expectError(error.FrameTimeout, exchange(io, a, &child, "request", pipe_io.now(io) + 100));
     const large = try a.alloc(u8, max_frame);
     defer a.free(large);
     @memset(large, ' ');
-    try std.testing.expectError(error.RuntimeTimeout, transfer(io, &child, .write, large, pipe_io.now(io) + 100));
+    try std.testing.expectError(error.FrameTimeout, exchange(io, a, &child, large, pipe_io.now(io) + 100));
 }
 
 fn units(value: std.json.Value, maximum: usize) bool {
@@ -484,7 +458,7 @@ fn handle(io: std.Io, allocator: std.mem.Allocator, connection: std.Io.net.Strea
         return;
     }
     const response = exchange(io, allocator, child, body, pipe_io.now(io) + exchange_budget_ms) catch |err| switch (err) {
-        error.RuntimeTimeout => return error.RuntimeTimeout,
+        error.FrameTimeout => return error.RuntimeTimeout,
         else => return error.RuntimeFailed, // Never reuse a partially exchanged stream.
     };
     defer allocator.free(response);
@@ -573,8 +547,7 @@ fn testHttpFixtures(fixture_bytes: []const u8, names: []const []const u8) !void 
         // native guard refused the request before sending any private frame.
         const reply = try std.json.Stringify.valueAlloc(a, fixture.object.get("reply") orelse .null, .{});
         defer a.free(reply);
-        var bytes: [4]u8 = undefined;
-        std.mem.writeInt(u32, &bytes, @intCast(reply.len), .big);
+        const bytes = frame.header(reply.len);
         const header = try std.fmt.allocPrint(a, "\\0{o:0>3}\\0{o:0>3}\\0{o:0>3}\\0{o:0>3}", .{ bytes[0], bytes[1], bytes[2], bytes[3] });
         defer a.free(header);
         var child = try std.process.spawn(io, .{ .argv = &.{ "sh", "-c", "dd bs=1 count=4 of=/dev/null 2>/dev/null; printf 'read\\n' >&2; printf '%b' \"$1\"; printf '%s' \"$2\"; kill -STOP $$", "fixture", header, reply }, .stdin = .pipe, .stdout = .pipe, .stderr = .pipe });

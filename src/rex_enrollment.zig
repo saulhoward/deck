@@ -12,6 +12,9 @@ const Link = @import("remote_link.zig").Link;
 const handoff = @import("handoff_contracts.zig");
 const registry_file = @import("rex_registry.zig");
 const a = std.heap.page_allocator;
+// Frames on the private runtime pipes, in each direction.
+const request_cap = 64 * 1024;
+const reply_cap = 4096;
 fn registryDirectory(native: Native, path: []const u8) !std.Io.Dir {
     // Registry publication fsyncs this handle. Zig's default Linux directory
     // handle is O_PATH, which can rename files but cannot be synced.
@@ -164,13 +167,9 @@ pub const Hub = struct {
                 var polls = [_]std.posix.pollfd{.{ .fd = slot.client_replies[0], .events = std.posix.POLL.IN, .revents = 0 }};
                 if (try std.posix.poll(&polls, 100) != 0) break;
             }
-            var header: [4]u8 = undefined;
-            try self.readPipe(slot.client_replies[0], &header);
-            const length = std.mem.readInt(u32, &header, .big);
-            if (length == 0 or length > 4096) return error.RegistrationUnavailable;
-            var body: [4096]u8 = undefined;
-            try self.readPipe(slot.client_replies[0], body[0..length]);
-            const ready = try wire.parseRexRuntimeReady(a, body[0..length]);
+            const body = frame.read(self.native.io, slot.client_replies[0], a, reply_cap, self.pipeUntil()) catch return error.RegistrationUnavailable;
+            defer a.free(body);
+            const ready = try wire.parseRexRuntimeReady(a, body);
             defer ready.deinit();
             if (self.hub_id) |expected| {
                 if (!std.mem.eql(u8, expected, ready.value.hubId)) return error.HubIdentityChanged;
@@ -190,17 +189,9 @@ pub const Hub = struct {
             self.enroll(fd) catch {}; // No peer payload/credentials in diagnostics.
         }
     }
-    fn readPipe(self: *Hub, fd: tcp.fd_t, bytes: []u8) !void {
-        const deadline = tcp.now(self.native.io) + 5000;
-        var offset: usize = 0;
-        while (offset < bytes.len) {
-            if (self.stopping.load(.acquire) or tcp.now(self.native.io) >= deadline) return error.RegistrationUnavailable;
-            var polls = [_]std.posix.pollfd{.{ .fd = fd, .events = std.posix.POLL.IN, .revents = 0 }};
-            if (try std.posix.poll(&polls, 100) == 0) continue;
-            const n = try std.posix.read(fd, bytes[offset..]);
-            if (n == 0) return error.RegistrationUnavailable;
-            offset += n;
-        }
+    // Private runtime pipes: each frame within 5 s, abandoned once stopping.
+    fn pipeUntil(self: *Hub) tcp.Until {
+        return .{ .deadline = tcp.now(self.native.io) + 5000, .stop = .flag(&self.stopping) };
     }
     fn enroll(self: *Hub, fd: tcp.fd_t) !void {
         const native = self.native;
@@ -251,15 +242,8 @@ pub const Hub = struct {
             // process. Delayed ACKs cannot be mistaken for a new registration.
             errdefer slot.fence();
             const request = try std.json.Stringify.valueAlloc(temp, wire.RexRegistrationFrame{ .kind = "register", .registration = incoming }, .{});
-            var header: [4]u8 = undefined;
-            std.mem.writeInt(u32, &header, @intCast(request.len), .big);
-            try tcp.writeAll(native.io, slot.client_requests[1], &header);
-            try tcp.writeAll(native.io, slot.client_requests[1], request);
-            try self.readPipe(slot.client_replies[0], &header);
-            const length = std.mem.readInt(u32, &header, .big);
-            if (length == 0 or length > 4096) return error.RegistrationUnavailable;
-            const reply = try temp.alloc(u8, length);
-            try self.readPipe(slot.client_replies[0], reply);
+            frame.write(native.io, slot.client_requests[1], request, request_cap, self.pipeUntil()) catch return error.RegistrationUnavailable;
+            const reply = frame.read(native.io, slot.client_replies[0], temp, reply_cap, self.pipeUntil()) catch return error.RegistrationUnavailable;
             const ack = (try wire.parseRexRegistrationAck(temp, reply)).value;
             if (self.hub_id) |id| if (!std.mem.eql(u8, id, ack.hubId)) return error.HubIdentityChanged;
             if (incoming.hubId) |id| if (!std.mem.eql(u8, id, ack.hubId)) return error.HubIdentityChanged;
@@ -295,24 +279,6 @@ pub const Hub = struct {
         }
         try storage.save(self.native, alloc, self.directory, "rex-workers.json", wire.RexWorkerRegistry{ .version = 1, .hubId = self.hub_id, .hosts = hosts.items, .handoffs = if (pending.items.len > 0) pending.items else null });
     }
-    fn writeUpgrade(self: *Hub, bytes: []const u8) !void {
-        var offset: usize = 0;
-        const end = tcp.now(self.native.io) + 5000;
-        while (offset < bytes.len) {
-            if (self.stopping.load(.acquire) or tcp.now(self.native.io) >= end) return error.HandoffUnavailable;
-            var polls = [_]std.posix.pollfd{.{ .fd = self.upgrade_requests.?[1], .events = std.posix.POLL.OUT, .revents = 0 }};
-            if (try std.posix.poll(&polls, 50) == 0) continue;
-            const n = std.c.write(polls[0].fd, bytes[offset..].ptr, bytes.len - offset);
-            switch (std.c.errno(n)) {
-                .SUCCESS => {
-                    if (n == 0) return error.HandoffUnavailable;
-                    offset += @intCast(n);
-                },
-                .AGAIN, .INTR => {},
-                else => return error.HandoffUnavailable,
-            }
-        }
-    }
     fn admin(self: *Hub, request: wire.WorkerHandoffAdmin, alloc: std.mem.Allocator) !@FieldType(wire.WorkerHandoffReply, "status") {
         if (self.upgrade_failed or self.upgrade_requests == null) return error.HandoffUnavailable;
         errdefer {
@@ -320,16 +286,8 @@ pub const Hub = struct {
             std.debug.print("deck: worker upgrade channel unconfirmed; retain transition custody and use same-build hub recovery, not pin resets\n", .{});
         }
         const body = try std.json.Stringify.valueAlloc(alloc, request, .{});
-        if (body.len > 64 * 1024) return error.HandoffUnavailable;
-        var header: [4]u8 = undefined;
-        std.mem.writeInt(u32, &header, @intCast(body.len), .big);
-        try self.writeUpgrade(&header);
-        try self.writeUpgrade(body);
-        try self.readPipe(self.upgrade_replies.?[0], &header);
-        const length = std.mem.readInt(u32, &header, .big);
-        if (length == 0 or length > 4096) return error.HandoffUnavailable;
-        const bytes = try alloc.alloc(u8, length);
-        try self.readPipe(self.upgrade_replies.?[0], bytes);
+        frame.write(self.native.io, self.upgrade_requests.?[1], body, request_cap, self.pipeUntil()) catch return error.HandoffUnavailable;
+        const bytes = frame.read(self.native.io, self.upgrade_replies.?[0], alloc, reply_cap, self.pipeUntil()) catch return error.HandoffUnavailable;
         const reply = (try wire.parseWorkerHandoffReply(alloc, bytes)).value;
         if (!std.mem.eql(u8, reply.id, request.plan.id) or !std.mem.eql(u8, reply.hubId, request.plan.hubId)) return error.HandoffUnavailable;
         const expected = switch (request.action) {
@@ -444,10 +402,7 @@ test "handoff control rejects wrong-phase acknowledgements and never consumes a 
     for ([_]@FieldType(wire.WorkerHandoffReply, "status"){ .committed, .prepared }) |status| {
         const bytes = try std.json.Stringify.valueAlloc(a, wire.WorkerHandoffReply{ .kind = "worker_upgrade", .id = plan.id, .hubId = plan.hubId, .status = status }, .{});
         defer a.free(bytes);
-        var header: [4]u8 = undefined;
-        std.mem.writeInt(u32, &header, @intCast(bytes.len), .big);
-        try tcp.writeAll(native.io, manager.upgrade_replies.?[1], &header);
-        try tcp.writeAll(native.io, manager.upgrade_replies.?[1], bytes);
+        try frame.write(native.io, manager.upgrade_replies.?[1], bytes, reply_cap, .{});
         try std.testing.expectError(error.HandoffUnavailable, manager.admin(.{ .kind = "worker_upgrade", .action = .prepare, .plan = plan }, manager.arena.allocator()));
         try std.testing.expect(manager.upgrade_failed);
     }
@@ -494,10 +449,7 @@ test "automatic enrollment requires matching runtime readiness on every slot" {
             for (manager.slots.items, 0..) |slot, i| {
                 const body = try std.json.Stringify.valueAlloc(allocator, .{ .kind = if (case == .wrong_kind) "registered" else "ready", .hubId = if (case == .wrong_hub or (case == .mixed_hubs and i == 7)) other else hub_id }, .{});
                 defer allocator.free(body);
-                var header: [4]u8 = undefined;
-                std.mem.writeInt(u32, &header, @intCast(body.len), .big);
-                try tcp.writeAll(native.io, slot.client_replies[1], &header);
-                try tcp.writeAll(native.io, slot.client_replies[1], body);
+                try frame.write(native.io, slot.client_replies[1], body, reply_cap, .{});
             }
         }
         switch (case) {
