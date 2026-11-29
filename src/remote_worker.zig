@@ -4,6 +4,7 @@ const Native = @import("native.zig");
 const wire = @import("generated/contracts.zig");
 const trust = @import("remote_contracts.zig");
 const tcp = @import("remote_io.zig");
+const frame = @import("frame.zig");
 const a = tcp.a;
 // Every Rex worker registers exactly this set; there is no partial worker.
 pub const capabilities = [_]wire.WorkerCapability{ .files, .bash, .rex, .launcher };
@@ -22,7 +23,7 @@ pub fn digest(native: Native) ![64]u8 {
     return std.fmt.bytesToHex(hash.finalResult(), .lower);
 }
 fn ack(io: std.Io, fd: tcp.fd_t, expected: wire.RemoteLinkHeader) !void {
-    const bytes = try tcp.receive(io, fd);
+    const bytes = try frame.receiveHandshake(io, fd);
     defer a.free(bytes);
     const parsed = try wire.parseRemoteLinkHeader(a, bytes);
     defer parsed.deinit();
@@ -56,7 +57,7 @@ const Controller = struct {
             if (used == 8) {
                 const id = std.mem.readInt(u64, &bytes, .big);
                 if (id == 0) {
-                    try tcp.writeUntil(self.native.io, self.remote, &bytes, tcp.now(self.native.io) + 5000);
+                    try tcp.writeUntil(self.native.io, self.remote, &bytes, .{ .deadline = tcp.now(self.native.io) + 5000 });
                     last = tcp.now(self.native.io);
                 } else {
                     if (!@import("native_contracts.zig").validCancellationId(id)) return error.InvalidCancellation;
@@ -80,27 +81,27 @@ pub fn sessionLoopback(native: Native, config: SessionConfig, implementation: []
     const data = try tcp.connect(address);
     defer Native.close(data);
     try tcp.requireLoopback(data);
-    try tcp.send(native.io, data, wire.RemoteLinkHeader{ .version = 1, .channel = .data, .hubId = config.hubId, .machineId = config.machineId });
-    const bytes = try tcp.receive(native.io, data);
+    try frame.sendHandshake(native.io, data, wire.RemoteLinkHeader{ .version = 1, .channel = .data, .hubId = config.hubId, .machineId = config.machineId });
+    const bytes = try frame.receiveHandshake(native.io, data);
     defer a.free(bytes);
     const challenge = try wire.parseRemoteWorkerHello(a, bytes);
     defer challenge.deinit();
     const hello = challenge.value;
     if (!std.mem.eql(u8, hello.hubId, config.hubId) or !std.mem.eql(u8, hello.machineId, config.machineId) or !std.mem.eql(u8, hello.implementation, implementation) or !std.mem.eql(wire.WorkerCapability, hello.capabilities, &capabilities) or !trust.sameRexClient(hello.rexClient, config.rexClient)) return error.RegistrationMismatch;
-    try tcp.send(native.io, data, hello);
+    try frame.sendHandshake(native.io, data, hello);
     var header: wire.RemoteLinkHeader = .{ .version = 1, .channel = .data, .hubId = config.hubId, .machineId = config.machineId, .connectionId = hello.connectionId };
     try ack(native.io, data, header);
     const control = try tcp.connect(address);
     defer Native.close(control);
     try tcp.requireLoopback(control);
     header.channel = .control;
-    try tcp.send(native.io, control, header);
+    try frame.sendHandshake(native.io, control, header);
     try ack(native.io, control, header);
     const clients = try tcp.connect(address);
     defer Native.close(clients);
     try tcp.requireLoopback(clients);
     header.channel = .clients;
-    try tcp.send(native.io, clients, header);
+    try frame.sendHandshake(native.io, clients, header);
     try ack(native.io, clients, header);
     var listener = try clientListener(native, config.rexClient.socket);
     var listener_owned = true;

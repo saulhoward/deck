@@ -1,4 +1,4 @@
-//! Bounded transport buffers, never an execution/retry queue.
+//! Sockets, the awake clock and bounded raw transfers. Frames live in frame.zig.
 const std = @import("std");
 const Native = @import("native.zig");
 pub const a = std.heap.page_allocator;
@@ -77,22 +77,49 @@ pub fn connect(address: std.Io.net.IpAddress) !fd_t {
     try timeout(fd);
     return fd;
 }
-fn ready(io: std.Io, fd: fd_t, event: i16, deadline: i64) !void {
+/// Abandons a blocking transfer between polls once `stopped` returns true.
+pub const Stop = struct {
+    context: *anyopaque,
+    stopped: *const fn (*anyopaque) bool,
+    pub fn flag(value: *std.atomic.Value(bool)) Stop {
+        return .{ .context = value, .stopped = struct {
+            fn stopped(context: *anyopaque) bool {
+                const set: *std.atomic.Value(bool) = @ptrCast(@alignCast(context));
+                return set.load(.acquire);
+            }
+        }.stopped };
+    }
+};
+/// A null deadline waits indefinitely; `stop` is still checked every 100 ms.
+pub const Until = struct { deadline: ?i64 = null, stop: ?Stop = null };
+fn ready(io: std.Io, fd: fd_t, event: i16, until: Until) !void {
     while (true) {
-        const remaining = deadline - now(io);
-        if (remaining <= 0) return error.FrameTimeout;
+        if (until.stop) |stop| if (stop.stopped(stop.context)) return error.Cancelled;
+        var wait: i64 = 100;
+        if (until.deadline) |deadline| {
+            const remaining = deadline - now(io);
+            if (remaining <= 0) return error.FrameTimeout;
+            wait = @min(remaining, wait);
+        }
         var polls = [_]std.posix.pollfd{.{ .fd = fd, .events = event, .revents = 0 }};
-        if (try std.posix.poll(&polls, @intCast(@min(remaining, 100))) != 0) return;
+        if (try std.posix.poll(&polls, @intCast(wait)) != 0) return;
     }
 }
-// MSG_DONTWAIT avoids changing shared descriptor flags and prevents a
-// slow-progress sender/reader from resetting a per-syscall socket timeout.
-// These functions are for sockets, never anonymous native pipes.
-pub fn readUntil(io: std.Io, fd: fd_t, bytes: []u8, deadline: i64) !void {
+fn isSocket(fd: fd_t) bool {
+    var kind: c_int = 0;
+    var size: std.posix.socklen_t = @sizeOf(c_int);
+    return std.c.getsockopt(fd, std.posix.SOL.SOCKET, std.posix.SO.TYPE, &kind, &size) == 0;
+}
+// On sockets MSG_DONTWAIT avoids changing shared descriptor flags and prevents
+// a slow-progress peer from resetting a per-syscall socket timeout. Pipes have
+// no per-call flag; poll has already reported them ready.
+pub fn readUntil(io: std.Io, fd: fd_t, bytes: []u8, until: Until) !void {
+    const socket = isSocket(fd);
     var offset: usize = 0;
     while (offset < bytes.len) {
-        try ready(io, fd, std.posix.POLL.IN, deadline);
-        const n = std.c.recv(fd, bytes[offset..].ptr, bytes.len - offset, std.posix.MSG.DONTWAIT);
+        try ready(io, fd, std.posix.POLL.IN, until);
+        const rest = bytes[offset..];
+        const n = if (socket) std.c.recv(fd, rest.ptr, rest.len, std.posix.MSG.DONTWAIT) else std.c.read(fd, rest.ptr, rest.len);
         switch (std.c.errno(n)) {
             .SUCCESS => {
                 if (n == 0) return error.EndOfStream;
@@ -103,11 +130,13 @@ pub fn readUntil(io: std.Io, fd: fd_t, bytes: []u8, deadline: i64) !void {
         }
     }
 }
-pub fn writeUntil(io: std.Io, fd: fd_t, bytes: []const u8, deadline: i64) !void {
+pub fn writeUntil(io: std.Io, fd: fd_t, bytes: []const u8, until: Until) !void {
+    const socket = isSocket(fd);
     var offset: usize = 0;
     while (offset < bytes.len) {
-        try ready(io, fd, std.posix.POLL.OUT, deadline);
-        const n = std.c.send(fd, bytes[offset..].ptr, bytes.len - offset, std.posix.MSG.DONTWAIT);
+        try ready(io, fd, std.posix.POLL.OUT, until);
+        const rest = bytes[offset..];
+        const n = if (socket) std.c.send(fd, rest.ptr, rest.len, std.posix.MSG.DONTWAIT) else std.c.write(fd, rest.ptr, rest.len);
         switch (std.c.errno(n)) {
             .SUCCESS => {
                 if (n == 0) return error.EndOfStream;
@@ -122,97 +151,3 @@ pub fn writeAll(io: std.Io, fd: fd_t, bytes: []const u8) !void {
     const file: std.Io.File = .{ .handle = fd, .flags = .{ .nonblocking = false } };
     try file.writeStreamingAll(io, bytes);
 }
-pub fn send(io: std.Io, fd: fd_t, value: anytype) !void {
-    const bytes = try std.json.Stringify.valueAlloc(a, value, .{});
-    defer a.free(bytes);
-    if (bytes.len > 4096) return error.InvalidHandshake;
-    var header: [4]u8 = undefined;
-    std.mem.writeInt(u32, &header, @intCast(bytes.len), .big);
-    const deadline = now(io) + 5000;
-    try writeUntil(io, fd, &header, deadline);
-    try writeUntil(io, fd, bytes, deadline);
-}
-pub fn receive(io: std.Io, fd: fd_t) ![]u8 {
-    const deadline = now(io) + 5000;
-    var header: [4]u8 = undefined;
-    try readUntil(io, fd, &header, deadline);
-    const n = std.mem.readInt(u32, &header, .big);
-    if (n == 0 or n > 4096) return error.InvalidHandshake;
-    const bytes = try a.alloc(u8, n);
-    errdefer a.free(bytes);
-    try readUntil(io, fd, bytes, deadline);
-    if (!std.unicode.utf8ValidateSlice(bytes)) return error.InvalidHandshake;
-    return bytes;
-}
-pub const Reader = struct {
-    buffer: std.ArrayList(u8) = .empty,
-    began: ?i64 = null,
-    pub fn deinit(self: *@This()) void {
-        self.buffer.deinit(a);
-    }
-    pub fn reset(self: *@This()) void {
-        self.buffer.clearRetainingCapacity();
-        self.began = null;
-    }
-    pub fn read(self: *@This(), io: std.Io, fd: fd_t) !?[]const u8 {
-        if (self.began) |time| if (now(io) - time > 5000) return error.FrameTimeout;
-        const expected: usize = if (self.buffer.items.len < 4) 4 else blk: {
-            const n = std.mem.readInt(u32, self.buffer.items[0..4], .big);
-            if (n == 0 or n > cap) return error.InvalidFrame;
-            break :blk n + 4;
-        };
-        var buf: [65536]u8 = undefined;
-        const n = std.posix.read(fd, buf[0..@min(buf.len, expected - self.buffer.items.len)]) catch |err| switch (err) {
-            error.WouldBlock => return null,
-            else => return err,
-        };
-        if (n == 0) return error.EndOfStream;
-        if (self.began == null) self.began = now(io);
-        try self.buffer.appendSlice(a, buf[0..n]);
-        if (expected > 4 and self.buffer.items.len == expected) return self.buffer.items[4..];
-        return null;
-    }
-};
-pub const Queue = struct {
-    items: std.ArrayList([]u8) = .empty,
-    offset: usize = 0,
-    started: ?i64 = null,
-    pub fn clear(self: *@This()) void {
-        for (self.items.items) |item| a.free(item);
-        self.items.clearRetainingCapacity();
-        self.offset = 0;
-        self.started = null;
-    }
-    pub fn deinit(self: *@This()) void {
-        self.clear();
-        self.items.deinit(a);
-    }
-    pub fn append(self: *@This(), body: []const u8) !void {
-        if (self.items.items.len >= 20 or body.len == 0 or body.len > cap) return error.TransportCapacity;
-        const bytes = try a.alloc(u8, body.len + 4);
-        errdefer a.free(bytes);
-        std.mem.writeInt(u32, bytes[0..4], @intCast(body.len), .big);
-        @memcpy(bytes[4..], body);
-        try self.items.append(a, bytes);
-    }
-    pub fn flush(self: *@This(), fd: fd_t, clock: ?std.Io) !void {
-        if (self.items.items.len == 0) return;
-        if (clock) |io| {
-            if (self.started == null) self.started = now(io);
-            if (now(io) - self.started.? >= 5000) return error.FrameTimeout;
-        }
-        const first = self.items.items[0];
-        const bytes = first[self.offset..];
-        const n = std.c.write(fd, bytes.ptr, bytes.len);
-        switch (std.c.errno(n)) {
-            .SUCCESS => self.offset += @intCast(n),
-            .AGAIN, .INTR => return,
-            else => return error.TransportWriteFailed,
-        }
-        if (self.offset == first.len) {
-            a.free(self.items.orderedRemove(0));
-            self.offset = 0;
-            self.started = null;
-        }
-    }
-};

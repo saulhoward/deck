@@ -54,18 +54,18 @@ test "opt-in API 14+ Rex forwarding preserves binary TCP and owns only its tunne
     defer Native.close(accepted);
     var bytes: [4096]u8 = undefined;
     for (&bytes, 0..) |*byte, index| byte.* = @truncate(index);
-    try tcp.writeUntil(io, client, &bytes, tcp.now(io) + 4000);
+    try tcp.writeUntil(io, client, &bytes, .{ .deadline = tcp.now(io) + 4000 });
     var received: [4096]u8 = undefined;
-    try tcp.readUntil(io, accepted, &received, tcp.now(io) + 4000);
+    try tcp.readUntil(io, accepted, &received, .{ .deadline = tcp.now(io) + 4000 });
     try std.testing.expectEqualSlices(u8, &bytes, &received);
     std.mem.reverse(u8, &bytes);
-    try tcp.writeUntil(io, accepted, &bytes, tcp.now(io) + 4000);
-    try tcp.readUntil(io, client, &received, tcp.now(io) + 4000);
+    try tcp.writeUntil(io, accepted, &bytes, .{ .deadline = tcp.now(io) + 4000 });
+    try tcp.readUntil(io, client, &received, .{ .deadline = tcp.now(io) + 4000 });
     try std.testing.expectEqualSlices(u8, &bytes, &received);
     tunnel.close();
     try std.testing.expect(!try tunnel.alive());
     var end: [1]u8 = undefined;
-    if (tcp.readUntil(io, accepted, &end, tcp.now(io) + 4000)) |_| return error.TestUnexpectedBytes else |err| switch (err) {
+    if (tcp.readUntil(io, accepted, &end, .{ .deadline = tcp.now(io) + 4000 })) |_| return error.TestUnexpectedBytes else |err| switch (err) {
         error.EndOfStream, error.TransportReadFailed => {}, // API 14 may reset, rather than FIN, an active stream.
         else => return err,
     }

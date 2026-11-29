@@ -5,6 +5,7 @@ const Native = @import("native.zig");
 const wire = @import("generated/contracts.zig");
 const storage = @import("private_store.zig");
 const tcp = @import("remote_io.zig");
+const frame = @import("frame.zig");
 const forward = @import("rex_forward.zig");
 const trust = @import("remote_contracts.zig");
 const contract = @import("handoff_contracts.zig");
@@ -36,8 +37,8 @@ fn rpc(native: Native, a: std.mem.Allocator, c: wire.RexWorkerConnection, action
     defer tunnel.close();
     const fd = try tcp.connect(try std.Io.net.IpAddress.parse("127.0.0.1", tunnel.port));
     defer Native.close(fd);
-    try tcp.send(native.io, fd, wire.WorkerHandoffRequest{ .kind = "worker_upgrade", .action = action, .plan = plan });
-    const bytes = try tcp.receive(native.io, fd);
+    try frame.sendHandshake(native.io, fd, wire.WorkerHandoffRequest{ .kind = "worker_upgrade", .action = action, .plan = plan });
+    const bytes = try frame.receiveHandshake(native.io, fd);
     defer tcp.a.free(bytes);
     const reply = (try wire.parseWorkerHandoffReply(a, bytes)).value;
     if (!std.mem.eql(u8, reply.id, plan.id) or !std.mem.eql(u8, reply.hubId, plan.hubId)) return error.InvalidHandoff;
@@ -133,7 +134,7 @@ pub const Manager = struct {
         var temporary = std.heap.ArenaAllocator.init(std.heap.page_allocator);
         defer temporary.deinit();
         const a = temporary.allocator();
-        const bytes = try tcp.receive(self.native.io, fd);
+        const bytes = try frame.receiveHandshake(self.native.io, fd);
         defer tcp.a.free(bytes);
         const plan = (try wire.parseWorkerHandoffPlan(a, bytes)).value;
         var status: @FieldType(wire.WorkerHandoffReply, "status") = .deferred;
@@ -155,7 +156,7 @@ pub const Manager = struct {
             try self.retain(.{ .plan = plan, .before = c, .phase = .requested });
             status = .pending;
         }
-        try tcp.send(self.native.io, fd, wire.WorkerHandoffReply{ .kind = "worker_upgrade", .id = plan.id, .hubId = plan.hubId, .status = status });
+        try frame.sendHandshake(self.native.io, fd, wire.WorkerHandoffReply{ .kind = "worker_upgrade", .id = plan.id, .hubId = plan.hubId, .status = status });
     }
     fn advance(self: *Manager) !void {
         var pending = self.intent orelse return;
@@ -254,8 +255,8 @@ pub fn request(native: Native, a: std.mem.Allocator, path: []const u8, c: wire.R
     if ((try std.Io.Dir.cwd().statFile(native.io, socket, .{ .follow_symlinks = false })).kind != .unix_domain_socket) return error.WorkerUpgradeDeferred;
     var stream = try (try std.Io.net.UnixAddress.init(socket)).connect(native.io);
     defer stream.close(native.io);
-    try tcp.send(native.io, stream.socket.handle, plan);
-    const bytes = try tcp.receive(native.io, stream.socket.handle);
+    try frame.sendHandshake(native.io, stream.socket.handle, plan);
+    const bytes = try frame.receiveHandshake(native.io, stream.socket.handle);
     defer tcp.a.free(bytes);
     const reply = (try wire.parseWorkerHandoffReply(a, bytes)).value;
     if (!std.mem.eql(u8, reply.id, plan.id) or !std.mem.eql(u8, reply.hubId, plan.hubId)) return error.WorkerUpgradeUnconfirmed;

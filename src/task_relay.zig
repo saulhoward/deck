@@ -4,6 +4,7 @@ const std = @import("std");
 const Native = @import("native.zig");
 const wire = @import("generated/contracts.zig");
 const tcp = @import("remote_io.zig");
+const frame = @import("frame.zig");
 const a = tcp.a;
 pub const Pipes = struct { input: tcp.fd_t, output: tcp.fd_t };
 fn sameScope(x: anytype, y: anytype) bool {
@@ -17,7 +18,7 @@ fn sameScope(x: anytype, y: anytype) bool {
 fn validAuthority(value: std.json.Value) bool {
     return value.object.contains("scope") != value.object.contains("launcher");
 }
-fn frame(bytes: []const u8) !std.json.Parsed(wire.TaskRelayFrame) {
+fn relayFrame(bytes: []const u8) !std.json.Parsed(wire.TaskRelayFrame) {
     if (!std.unicode.utf8ValidateSlice(bytes)) return error.InvalidFrame;
     const raw = try std.json.parseFromSlice(std.json.Value, a, bytes, .{});
     defer raw.deinit();
@@ -28,10 +29,10 @@ pub const Hub = struct {
     pipes: Pipes,
     launcher: bool = false,
     accepting: bool = true,
-    network: tcp.Reader = .{},
-    replies: tcp.Reader = .{},
-    to_pi: tcp.Queue = .{},
-    to_worker: tcp.Queue = .{},
+    network: frame.Reader = .remote,
+    replies: frame.Reader = .remote,
+    to_pi: frame.Queue = .{},
+    to_worker: frame.Queue = .{},
     pending: std.ArrayList(std.json.Parsed(wire.TaskRelayFrame)) = .empty,
     pub fn idle(self: *const Hub) bool {
         return self.pending.items.len == 0 and self.to_pi.items.items.len == 0 and self.to_worker.items.items.len == 0;
@@ -42,8 +43,8 @@ pub const Hub = struct {
         return .{ .pipes = pipes };
     }
     pub fn deinit(self: *Hub) void {
-        self.network.deinit();
-        self.replies.deinit();
+        self.network.deinit(tcp.a);
+        self.replies.deinit(tcp.a);
         self.to_pi.deinit();
         self.to_worker.deinit();
         for (self.pending.items) |p| p.deinit();
@@ -58,9 +59,9 @@ pub const Hub = struct {
     }
     pub fn step(self: *Hub, io: std.Io, fd: ?tcp.fd_t, generation: ?[]const u8) !void {
         self.to_pi.flush(self.pipes.output, io) catch return error.ClientPipeFailed;
-        if (self.replies.read(io, self.pipes.input) catch return error.ClientPipeFailed) |bytes| {
+        if (self.replies.read(io, tcp.a, self.pipes.input) catch return error.ClientPipeFailed) |bytes| {
             defer self.replies.reset();
-            const reply = frame(bytes) catch return error.ClientPipeFailed;
+            const reply = relayFrame(bytes) catch return error.ClientPipeFailed;
             defer reply.deinit();
             var found: ?usize = null;
             for (self.pending.items, 0..) |p, i| if (std.mem.eql(u8, p.value.id, reply.value.id) and std.mem.eql(u8, p.value.connectionId, reply.value.connectionId) and sameScope(p.value, reply.value)) {
@@ -74,9 +75,9 @@ pub const Hub = struct {
         if (fd) |socket| {
             try self.to_worker.flush(socket, io);
             if (!self.accepting or self.pending.items.len + self.to_worker.items.items.len >= 8) return;
-            if (try self.network.read(io, socket)) |bytes| {
+            if (try self.network.read(io, tcp.a, socket)) |bytes| {
                 defer self.network.reset();
-                const request = try frame(bytes);
+                const request = try relayFrame(bytes);
                 errdefer request.deinit();
                 if (!std.mem.eql(u8, request.value.connectionId, generation.?)) return error.StaleConnection;
                 if (request.value.launcher != null and (!self.launcher or request.value.body.len > 128 * 1024)) return error.LauncherNotApproved;
@@ -106,8 +107,8 @@ pub const Worker = struct {
     control: tcp.fd_t,
     const Slot = struct {
         fd: tcp.fd_t = -1,
-        reader: tcp.Reader = .{},
-        output: tcp.Queue = .{},
+        reader: frame.Reader = .remote,
+        output: frame.Queue = .{},
         request: ?std.json.Parsed(wire.TaskClientRequest) = null,
         id: [64]u8 = @splat(0),
         began: i64 = 0,
@@ -128,7 +129,7 @@ pub const Worker = struct {
         }
         fn deinit(self: *Slot) void {
             self.clear();
-            self.reader.deinit();
+            self.reader.deinit(tcp.a);
             self.output.deinit();
         }
     };
@@ -145,10 +146,10 @@ pub const Worker = struct {
         try tcp.nonblock(self.listener.socket.handle, true);
         var slots: [8]Slot = @splat(.{});
         defer for (&slots) |*slot| slot.deinit();
-        var output: tcp.Queue = .{};
+        var output: frame.Queue = .{};
         defer output.deinit();
-        var reader: tcp.Reader = .{};
-        defer reader.deinit();
+        var reader: frame.Reader = .remote;
+        defer reader.deinit(tcp.a);
         var counter: u64 = 0;
         while (!self.stopping.load(.acquire)) {
             var polls: [10]std.posix.pollfd = undefined;
@@ -179,9 +180,9 @@ pub const Worker = struct {
                 if (!assigned) Native.close(client);
             }
             try output.flush(self.socket, io);
-            if (try reader.read(io, self.socket)) |bytes| {
+            if (try reader.read(io, tcp.a, self.socket)) |bytes| {
                 defer reader.reset();
-                const reply = try frame(bytes);
+                const reply = try relayFrame(bytes);
                 defer reply.deinit();
                 if (!std.mem.eql(u8, reply.value.connectionId, self.generation)) return error.StaleConnection;
                 var found = false;
@@ -205,7 +206,7 @@ pub const Worker = struct {
                 }
                 if (slot.fd < 0) continue;
                 if (slot.request == null) {
-                    const body = slot.reader.read(io, slot.fd) catch {
+                    const body = slot.reader.read(io, tcp.a, slot.fd) catch {
                         slot.clear();
                         continue;
                     };

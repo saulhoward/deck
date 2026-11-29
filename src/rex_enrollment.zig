@@ -5,6 +5,7 @@ const std = @import("std");
 const Native = @import("native.zig");
 const wire = @import("generated/contracts.zig");
 const tcp = @import("remote_io.zig");
+const frame = @import("frame.zig");
 const trust = @import("remote_contracts.zig");
 const storage = @import("private_store.zig");
 const Link = @import("remote_link.zig").Link;
@@ -204,7 +205,7 @@ pub const Hub = struct {
     fn enroll(self: *Hub, fd: tcp.fd_t) !void {
         const native = self.native;
         try tcp.requireLoopback(fd);
-        const bytes = try tcp.receive(native.io, fd);
+        const bytes = try frame.receiveHandshake(native.io, fd);
         defer a.free(bytes);
         var temporary = std.heap.ArenaAllocator.init(a);
         defer temporary.deinit();
@@ -213,7 +214,7 @@ pub const Hub = struct {
         if (wire.validWorkerHandoffRequest(raw)) {
             const request = (try wire.parseWorkerHandoffRequest(temp, bytes)).value;
             const status = try self.upgrade(request, temp);
-            return tcp.send(native.io, fd, wire.WorkerHandoffReply{ .kind = "worker_upgrade", .id = request.plan.id, .hubId = self.hub_id.?, .status = status });
+            return frame.sendHandshake(native.io, fd, wire.WorkerHandoffReply{ .kind = "worker_upgrade", .id = request.plan.id, .hubId = self.hub_id.?, .status = status });
         }
         if (!trust.validRexRegistration(raw)) return error.InvalidWorkerRegistration;
         var incoming = (try wire.parseRexWorkerRegistration(temp, bytes)).value;
@@ -240,7 +241,7 @@ pub const Hub = struct {
         const slot = selected orelse return error.WorkerCapacity;
         if (slot.failed) return error.RegistrationUnavailable;
         try self.activate(slot, incoming, temp);
-        try tcp.send(native.io, fd, wire.RexEnrollmentAck{ .version = 1, .hubId = self.hub_id.?, .machineId = incoming.machineId, .port = slot.link.?.listener.socket.address.getPort() });
+        try frame.sendHandshake(native.io, fd, wire.RexEnrollmentAck{ .version = 1, .hubId = self.hub_id.?, .machineId = incoming.machineId, .port = slot.link.?.listener.socket.address.getPort() });
     }
     fn activate(self: *Hub, slot: *Slot, incoming: wire.RexWorkerRegistration, temp: std.mem.Allocator) !void {
         const native = self.native;
@@ -249,11 +250,11 @@ pub const Hub = struct {
             // A failed native/Pi handshake permanently fences this slot for this
             // process. Delayed ACKs cannot be mistaken for a new registration.
             errdefer slot.fence();
-            const frame = try std.json.Stringify.valueAlloc(temp, wire.RexRegistrationFrame{ .kind = "register", .registration = incoming }, .{});
+            const request = try std.json.Stringify.valueAlloc(temp, wire.RexRegistrationFrame{ .kind = "register", .registration = incoming }, .{});
             var header: [4]u8 = undefined;
-            std.mem.writeInt(u32, &header, @intCast(frame.len), .big);
+            std.mem.writeInt(u32, &header, @intCast(request.len), .big);
             try tcp.writeAll(native.io, slot.client_requests[1], &header);
-            try tcp.writeAll(native.io, slot.client_requests[1], frame);
+            try tcp.writeAll(native.io, slot.client_requests[1], request);
             try self.readPipe(slot.client_replies[0], &header);
             const length = std.mem.readInt(u32, &header, .big);
             if (length == 0 or length > 4096) return error.RegistrationUnavailable;

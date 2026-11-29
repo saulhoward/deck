@@ -1,6 +1,7 @@
 const std = @import("std");
 const Native = @import("native.zig");
 const tcp = @import("remote_io.zig");
+const frame = @import("frame.zig");
 const worker = @import("worker.zig");
 const storage = @import("private_store.zig");
 const io = std.testing.io;
@@ -50,7 +51,7 @@ test "live worker quiescence waits for accepted effects without cancelling or ac
         Native.close(control[1]);
         thread.join();
     };
-    try tcp.send(io, sockets[0], .{ .version = 1, .id = "1", .machineId = "local", .cwd = path, .operation = "bash", .args = .{ .command = "printf started > started; while [ ! -e release ]; do sleep 0.02; done; printf done >> effects", .timeout = 5 } });
+    try frame.sendHandshake(io, sockets[0], .{ .version = 1, .id = "1", .machineId = "local", .cwd = path, .operation = "bash", .args = .{ .command = "printf started > started; while [ ! -e release ]; do sleep 0.02; done; printf done >> effects", .timeout = 5 } });
     const start = tcp.now(io);
     while (true) {
         if (tmp.dir.access(io, "started", .{})) |_| break else |_| {}
@@ -61,9 +62,9 @@ test "live worker quiescence waits for accepted effects without cancelling or ac
     drain.requested.store(true, .release);
     try io.sleep(.fromMilliseconds(150), .awake);
     try std.testing.expect(!drain.idle.load(.acquire));
-    try tcp.send(io, sockets[0], .{ .version = 1, .id = "2", .machineId = "local", .cwd = path, .operation = "write", .args = .{ .path = "must-not-exist", .content = "bad" } });
+    try frame.sendHandshake(io, sockets[0], .{ .version = 1, .id = "2", .machineId = "local", .cwd = path, .operation = "write", .args = .{ .path = "must-not-exist", .content = "bad" } });
     try tmp.dir.writeFile(io, .{ .sub_path = "release", .data = "" });
-    const reply = try tcp.receive(io, sockets[0]);
+    const reply = try frame.receiveHandshake(io, sockets[0]);
     defer tcp.a.free(reply);
     const value = (try std.json.parseFromSlice(std.json.Value, a, reply, .{})).value;
     try std.testing.expect(value.object.get("result").?.object.get("ok").?.bool);

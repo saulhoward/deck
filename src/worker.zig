@@ -16,14 +16,6 @@ const contracts = @import("generated/contracts.zig");
 const Result = shell.Result;
 const Receipt = struct { hash: []const u8, result: ?Result = null };
 
-fn readExact(file: Io.File, bytes: []u8) !void {
-    var offset: usize = 0;
-    while (offset < bytes.len) {
-        const n = try std.posix.read(file.handle, bytes[offset..]);
-        if (n == 0) return error.EndOfStream;
-        offset += n;
-    }
-}
 fn save(io: Io, allocator: std.mem.Allocator, dir: Io.Dir, name: []const u8, receipt: Receipt) !void {
     const data = try std.json.Stringify.valueAlloc(allocator, receipt, .{});
     defer allocator.free(data);
@@ -239,17 +231,8 @@ const State = struct {
         const io = self.native.io;
         self.writes.lockUncancelable(io);
         defer self.writes.unlock(io);
-        var header: [4]u8 = undefined;
-        std.mem.writeInt(u32, &header, @intCast(response.len), .big);
-        if (self.network) {
-            const tcp = @import("remote_io.zig");
-            const deadline = tcp.now(io) + 5000;
-            try tcp.writeUntil(io, self.output.handle, &header, deadline);
-            try tcp.writeUntil(io, self.output.handle, response, deadline);
-        } else {
-            try self.output.writeStreamingAll(io, &header);
-            try self.output.writeStreamingAll(io, response);
-        }
+        const deadline = if (self.network) @import("remote_io.zig").now(io) + 5000 else null;
+        try @import("frame.zig").write(io, self.output.handle, response, frame_limit, .{ .deadline = deadline });
     }
     fn cancelAll(self: *State) void {
         self.stopping.store(true, .release);
@@ -268,7 +251,7 @@ fn control(state: *State, fd: std.posix.fd_t) void {
         var polls = [_]std.posix.pollfd{.{ .fd = fd, .events = std.posix.POLL.IN, .revents = 0 }};
         if ((std.posix.poll(&polls, 100) catch return) == 0) continue;
         var bytes: [8]u8 = undefined;
-        readExact(file, &bytes) catch return;
+        @import("remote_io.zig").readUntil(io, fd, &bytes, .{}) catch return;
         const id = std.mem.readInt(u64, &bytes, .big);
         if (!boundary.validCancellationId(id)) return;
         state.mutex.lockUncancelable(io);
@@ -420,16 +403,10 @@ fn serveImplTracked(native: Native, read_fd: std.posix.fd_t, write_fd: std.posix
         var arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
         defer arena.deinit();
         const allocator = arena.allocator();
-        var header: [4]u8 = undefined;
-        const tcp = @import("remote_io.zig");
-        const deadline = tcp.now(io) + 5000;
-        if (!network) readExact(input, &header) catch return else tcp.readUntil(io, input.handle, &header, deadline) catch return;
-        const length = std.mem.readInt(u32, &header, .big);
-        if (length == 0 or length > frame_limit) return;
+        const deadline = if (network) @import("remote_io.zig").now(io) + 5000 else null;
         var handed_off = false;
-        const body = std.heap.page_allocator.alloc(u8, length) catch return;
+        const body = @import("frame.zig").read(io, input.handle, std.heap.page_allocator, frame_limit, .{ .deadline = deadline }) catch return;
         defer if (!handed_off) std.heap.page_allocator.free(body);
-        if (!network) readExact(input, body) catch return else tcp.readUntil(io, input.handle, body, deadline) catch return;
         // Observed control failure refuses subsequent requests. In-flight file
         // operations still drain; process groups are independently cancelled.
         if (state.stopping.load(.acquire)) return;

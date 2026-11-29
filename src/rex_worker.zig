@@ -7,6 +7,7 @@ const wire = @import("generated/contracts.zig");
 const forward = @import("rex_forward.zig");
 const storage = @import("private_store.zig");
 const tcp = @import("remote_io.zig");
+const frame = @import("frame.zig");
 const state = @import("state.zig");
 const worker = @import("remote_worker.zig");
 var stopping = std.atomic.Value(bool).init(false);
@@ -190,8 +191,8 @@ fn connected(native: Native, a: std.mem.Allocator, dir: std.Io.Dir, cwd: []const
     const fd = try tcp.connect(try std.Io.net.IpAddress.parse("127.0.0.1", registration_tunnel.port));
     defer Native.close(fd);
     const registration: wire.RexWorkerRegistration = .{ .version = 1, .hubId = connection.hubId, .machineId = machine, .implementation = implementation, .capabilities = &worker.capabilities, .rexClient = connection.rexClient };
-    try tcp.send(native.io, fd, registration);
-    const reply = try tcp.receive(native.io, fd);
+    try frame.sendHandshake(native.io, fd, registration);
+    const reply = try frame.receiveHandshake(native.io, fd);
     defer tcp.a.free(reply);
     const ack = (try wire.parseRexEnrollmentAck(a, reply)).value;
     if (!std.mem.eql(u8, ack.machineId, machine)) return error.WorkerIdentityChanged;

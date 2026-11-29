@@ -2,6 +2,7 @@ const std = @import("std");
 const wire = @import("generated/contracts.zig");
 const Native = @import("native.zig");
 const tcp = @import("remote_io.zig");
+const frame = @import("frame.zig");
 const Link = @import("remote_link.zig").Link;
 const worker = @import("remote_worker.zig");
 const io = std.testing.io;
@@ -48,20 +49,17 @@ const Fixture = struct {
         std.Io.Dir.cwd().deleteTree(io, self.root) catch {};
     }
     fn send(self: *Fixture, bytes: []const u8) !void {
-        var header: [4]u8 = undefined;
-        std.mem.writeInt(u32, &header, @intCast(bytes.len), .big);
-        try tcp.writeAll(io, self.input, &header);
-        try tcp.writeAll(io, self.input, bytes);
+        try frame.write(io, self.input, bytes, tcp.cap, .{});
     }
     fn request(self: *Fixture, id: []const u8, cwd: []const u8, op: []const u8, args: anytype) ![]const u8 {
         return std.json.Stringify.valueAlloc(self.a, .{ .version = 1, .id = id, .machineId = machine, .cwd = cwd, .operation = op, .args = args }, .{});
     }
     fn reply(self: *Fixture) !std.json.Value {
-        var reader: tcp.Reader = .{};
-        defer reader.deinit();
+        var reader: frame.Reader = .remote;
+        defer reader.deinit(tcp.a);
         const start = tcp.now(io);
         while (tcp.now(io) - start < 5000) {
-            if (try reader.read(io, self.output)) |body| {
+            if (try reader.read(io, tcp.a, self.output)) |body| {
                 const parsed = try std.json.parseFromSlice(std.json.Value, self.a, body, .{ .allocate = .alloc_always });
                 return parsed.value.object.get("result").?;
             }
@@ -124,22 +122,22 @@ const Fake = struct {
     fn connect(fixture: *Fixture) !Fake {
         const data = try tcp.connect(fixture.address);
         errdefer Native.close(data);
-        try tcp.send(io, data, wire.RemoteLinkHeader{ .version = 1, .channel = .data, .hubId = "hub", .machineId = machine });
-        const challenge_bytes = try tcp.receive(io, data);
+        try frame.sendHandshake(io, data, wire.RemoteLinkHeader{ .version = 1, .channel = .data, .hubId = "hub", .machineId = machine });
+        const challenge_bytes = try frame.receiveHandshake(io, data);
         defer tcp.a.free(challenge_bytes);
         const challenge = try wire.parseRemoteWorkerHello(fixture.a, challenge_bytes);
-        try tcp.send(io, data, challenge.value);
-        const ack = try tcp.receive(io, data);
+        try frame.sendHandshake(io, data, challenge.value);
+        const ack = try frame.receiveHandshake(io, data);
         defer tcp.a.free(ack);
         const control = try tcp.connect(fixture.address);
         errdefer Native.close(control);
-        try tcp.send(io, control, wire.RemoteLinkHeader{ .version = 1, .channel = .control, .hubId = "hub", .machineId = machine, .connectionId = challenge.value.connectionId });
-        const control_ack = try tcp.receive(io, control);
+        try frame.sendHandshake(io, control, wire.RemoteLinkHeader{ .version = 1, .channel = .control, .hubId = "hub", .machineId = machine, .connectionId = challenge.value.connectionId });
+        const control_ack = try frame.receiveHandshake(io, control);
         defer tcp.a.free(control_ack);
         const clients = try tcp.connect(fixture.address);
         errdefer Native.close(clients);
-        try tcp.send(io, clients, wire.RemoteLinkHeader{ .version = 1, .channel = .clients, .hubId = "hub", .machineId = machine, .connectionId = challenge.value.connectionId });
-        const clients_ack = try tcp.receive(io, clients);
+        try frame.sendHandshake(io, clients, wire.RemoteLinkHeader{ .version = 1, .channel = .clients, .hubId = "hub", .machineId = machine, .connectionId = challenge.value.connectionId });
+        const clients_ack = try frame.receiveHandshake(io, clients);
         defer tcp.a.free(clients_ack);
         return .{ .data = data, .control = control, .clients = clients };
     }
@@ -171,9 +169,9 @@ test "link inventory is a hub-local bounded observation, never a worker effect" 
     try std.testing.expectEqualStrings("connected", online.object.get("output").?.string);
     try std.testing.expect(online.object.get("ok").?.bool);
     try tcp.nonblock(fake.data, true);
-    var reader: tcp.Reader = .{};
-    defer reader.deinit();
-    try std.testing.expectEqual(null, try reader.read(io, fake.data));
+    var reader: frame.Reader = .remote;
+    defer reader.deinit(tcp.a);
+    try std.testing.expectEqual(null, try reader.read(io, tcp.a, fake.data));
 }
 
 test "remote sockets preserve exact receipts across lost replies and explicit reconnect retry" {
@@ -196,7 +194,7 @@ test "remote sockets preserve exact receipts across lost replies and explicit re
     try std.testing.expectError(error.FileNotFound, tmp.dir.access(io, "file", .{}));
     const fake = try Fake.connect(&fixture);
     try fixture.send(exact);
-    const received = try tcp.receive(io, fake.data);
+    const received = try frame.receiveHandshake(io, fake.data);
     defer tcp.a.free(received);
     try std.testing.expectEqualStrings(exact, received);
     _ = try @import("worker.zig").operation(Native.testing(), a, journal, machine, received);
@@ -281,25 +279,25 @@ test "remote invalid and duplicate connection traffic cannot replace a live gene
     // A wrong implementation closes only the attempted connection.
     const invalid = try tcp.connect(fixture.address);
     defer Native.close(invalid);
-    try tcp.send(io, invalid, wire.RemoteLinkHeader{ .version = 1, .channel = .data, .hubId = "hub", .machineId = machine });
-    const bytes = try tcp.receive(io, invalid);
+    try frame.sendHandshake(io, invalid, wire.RemoteLinkHeader{ .version = 1, .channel = .data, .hubId = "hub", .machineId = machine });
+    const bytes = try frame.receiveHandshake(io, invalid);
     defer tcp.a.free(bytes);
     const hello = try wire.parseRemoteWorkerHello(a, bytes);
     var changed = hello.value;
     changed.implementation = "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc";
-    try tcp.send(io, invalid, changed);
-    try std.testing.expectError(error.EndOfStream, tcp.receive(io, invalid));
+    try frame.sendHandshake(io, invalid, changed);
+    try std.testing.expectError(error.EndOfStream, frame.receiveHandshake(io, invalid));
     const fake = try Fake.connect(&fixture);
     defer fake.close();
     const duplicate = try tcp.connect(fixture.address);
     defer Native.close(duplicate);
     // Do not replace the active generation, even for the registered peer.
-    try std.testing.expectError(error.EndOfStream, tcp.receive(io, duplicate));
+    try std.testing.expectError(error.EndOfStream, frame.receiveHandshake(io, duplicate));
     try fixture.send(try fixture.request("1", "/tmp", "read", .{ .path = "never-read" }));
-    const request = try tcp.receive(io, fake.data);
+    const request = try frame.receiveHandshake(io, fake.data);
     defer tcp.a.free(request);
     // A wrong-id result is not passed to Pi and permanently fences this socket.
-    try tcp.send(io, fake.data, .{ .version = 1, .id = "999", .result = .{ .ok = true, .output = "PRIVATE_BAD_REPLY" } });
+    try frame.sendHandshake(io, fake.data, .{ .version = 1, .id = "999", .result = .{ .ok = true, .output = "PRIVATE_BAD_REPLY" } });
     const outcome = try fixture.reply();
     try std.testing.expectEqualStrings("effect_uncertain", outcome.object.get("code").?.string);
     try std.testing.expect(std.mem.indexOf(u8, outcome.object.get("output").?.string, "PRIVATE") == null);
@@ -365,7 +363,7 @@ test "network frame deadlines are absolute despite partial progress" {
     const thread = try std.Thread.spawn(.{}, Dribble.run, .{server.socket.handle});
     defer thread.join();
     var bytes: [32]u8 = undefined;
-    try std.testing.expectError(error.FrameTimeout, tcp.readUntil(io, client, &bytes, tcp.now(io) + 70));
+    try std.testing.expectError(error.FrameTimeout, tcp.readUntil(io, client, &bytes, .{ .deadline = tcp.now(io) + 70 }));
 }
 
 fn relayTemp(a: std.mem.Allocator) ![]const u8 {
@@ -391,11 +389,11 @@ fn clientConnect(path: []const u8) !std.Io.net.Stream {
     return error.TestTimeout;
 }
 fn relayRequest(a: std.mem.Allocator, fd: tcp.fd_t) !std.json.Parsed(wire.TaskRelayFrame) {
-    var reader: tcp.Reader = .{};
-    defer reader.deinit();
+    var reader: frame.Reader = .remote;
+    defer reader.deinit(tcp.a);
     const deadline = tcp.now(io) + 5000;
     while (tcp.now(io) < deadline) {
-        if (try reader.read(io, fd)) |bytes| return std.json.parseFromSlice(wire.TaskRelayFrame, a, bytes, .{ .allocate = .alloc_always });
+        if (try reader.read(io, tcp.a, fd)) |bytes| return std.json.parseFromSlice(wire.TaskRelayFrame, a, bytes, .{ .allocate = .alloc_always });
         try io.sleep(.fromMilliseconds(5), .awake);
     }
     return error.TestTimeout;
@@ -405,10 +403,7 @@ fn relayReply(a: std.mem.Allocator, fd: tcp.fd_t, request: wire.TaskRelayFrame, 
     reply.body = body;
     const bytes = try std.json.Stringify.valueAlloc(a, reply, .{});
     defer a.free(bytes);
-    var header: [4]u8 = undefined;
-    std.mem.writeInt(u32, &header, @intCast(bytes.len), .big);
-    try tcp.writeAll(io, fd, &header);
-    try tcp.writeAll(io, fd, bytes);
+    try frame.write(io, fd, bytes, tcp.cap, .{});
 }
 test "verified third channel relays exact task calls; detach/reconnect never replays and stale results cannot reach successors" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
@@ -435,15 +430,11 @@ test "verified third channel relays exact task calls; detach/reconnect never rep
     defer oversized.close(io);
     const large_frame = try std.json.Stringify.valueAlloc(a, wire.TaskClientRequest{ .scope = scope, .body = large }, .{});
     try std.testing.expectEqual(tcp.cap, large_frame.len);
-    var large_header: [4]u8 = undefined;
-    std.mem.writeInt(u32, &large_header, @intCast(large_frame.len), .big);
-    const deadline = tcp.now(io) + 5000;
-    try tcp.writeUntil(io, oversized.socket.handle, &large_header, deadline);
-    try tcp.writeUntil(io, oversized.socket.handle, large_frame, deadline);
+    try frame.write(io, oversized.socket.handle, large_frame, tcp.cap, .{ .deadline = tcp.now(io) + 5000 });
     var eof: [1]u8 = undefined;
-    try std.testing.expectError(error.EndOfStream, tcp.readUntil(io, oversized.socket.handle, &eof, tcp.now(io) + 5000));
+    try std.testing.expectError(error.EndOfStream, tcp.readUntil(io, oversized.socket.handle, &eof, .{ .deadline = tcp.now(io) + 5000 }));
     const original = " \n{\"version\":1,\"id\":\"command\",\"command\":\"admit\",\"args\":{\"text\":\" exact 🧪 bytes \",\"requestId\":\"saved\"}}\n";
-    try tcp.send(io, local.socket.handle, wire.TaskClientRequest{ .scope = scope, .body = original });
+    try frame.sendHandshake(io, local.socket.handle, wire.TaskClientRequest{ .scope = scope, .body = original });
     const first = try relayRequest(a, fixture.clients[0]);
     try std.testing.expectEqualStrings(original, first.value.body);
     // Fill all eight client correlations without releasing a hub reply.
@@ -455,7 +446,7 @@ test "verified third channel relays exact task calls; detach/reconnect never rep
     for (0..7) |_| {
         const stream = try clientConnect(client.socket);
         errdefer stream.close(io);
-        try tcp.send(io, stream.socket.handle, wire.TaskClientRequest{ .scope = scope, .body = "{\"read\":true}" });
+        try frame.sendHandshake(io, stream.socket.handle, wire.TaskClientRequest{ .scope = scope, .body = "{\"read\":true}" });
         const request = try relayRequest(a, fixture.clients[0]);
         try additional.append(a, .{ .stream = stream, .request = request.value });
     }
@@ -470,7 +461,7 @@ test "verified third channel relays exact task calls; detach/reconnect never rep
     try std.testing.expectEqualStrings("cancelled", (try fixture.reply()).object.get("code").?.string);
     for (additional.items) |item| {
         try relayReply(a, fixture.clients[1], item.request, "{\"read\":true}");
-        const result = try tcp.receive(io, item.stream.socket.handle);
+        const result = try frame.receiveHandshake(io, item.stream.socket.handle);
         tcp.a.free(result);
     }
     runner.end();
@@ -493,7 +484,7 @@ test "verified third channel relays exact task calls; detach/reconnect never rep
         try std.Io.Dir.cwd().deleteFile(io, client.socket);
     }
     var dead: [1]u8 = undefined;
-    try std.testing.expectError(error.EndOfStream, tcp.readUntil(io, local.socket.handle, &dead, tcp.now(io) + 1000));
+    try std.testing.expectError(error.EndOfStream, tcp.readUntil(io, local.socket.handle, &dead, .{ .deadline = tcp.now(io) + 1000 }));
     runner.stop.store(false, .release);
     try runner.start();
     const next = try clientConnect(client.socket);
@@ -501,23 +492,23 @@ test "verified third channel relays exact task calls; detach/reconnect never rep
     // The old original command may have committed at Pi. Its late reply must be
     // consumed as old evidence, never sent to the new generation or re-executed.
     try relayReply(a, fixture.clients[1], first.value, "{\"old\":true}");
-    try tcp.send(io, next.socket.handle, wire.TaskClientRequest{ .scope = scope, .body = "{\"read\":true}" });
+    try frame.sendHandshake(io, next.socket.handle, wire.TaskClientRequest{ .scope = scope, .body = "{\"read\":true}" });
     const second = try relayRequest(a, fixture.clients[0]);
     try std.testing.expectEqualStrings("{\"read\":true}", second.value.body);
     try std.testing.expect(!std.mem.eql(u8, first.value.connectionId, second.value.connectionId));
     try std.testing.expect(!std.mem.eql(u8, first.value.id, second.value.id));
     try relayReply(a, fixture.clients[1], second.value, "{\"new\":true}");
-    const response = try tcp.receive(io, next.socket.handle);
+    const response = try frame.receiveHandshake(io, next.socket.handle);
     defer tcp.a.free(response);
     try std.testing.expectEqualStrings("{\"new\":true}", response);
     // A forged response scope fences this host instead of delivering other-task data.
     const forged_client = try clientConnect(client.socket);
     defer forged_client.close(io);
-    try tcp.send(io, forged_client.socket.handle, wire.TaskClientRequest{ .scope = scope, .body = "{\"read\":true}" });
+    try frame.sendHandshake(io, forged_client.socket.handle, wire.TaskClientRequest{ .scope = scope, .body = "{\"read\":true}" });
     var third = (try relayRequest(a, fixture.clients[0])).value;
     third.scope.?.chatId = "18";
     try relayReply(a, fixture.clients[1], third, "{\"private\":true}");
-    try std.testing.expectError(error.EndOfStream, tcp.readUntil(io, forged_client.socket.handle, &dead, tcp.now(io) + 5000));
+    try std.testing.expectError(error.EndOfStream, tcp.readUntil(io, forged_client.socket.handle, &dead, .{ .deadline = tcp.now(io) + 5000 }));
 }
 
 test "launcher relay isolates authority; exact bytes and late results never replay" {
@@ -536,7 +527,7 @@ test "launcher relay isolates authority; exact bytes and late results never repl
     const original = " {\"version\":1, \"command\":\"launch_create\", \"args\":{\"title\":\" exact 🧪 title \"}} ";
     const local = try clientConnect(client.socket);
     defer local.close(io);
-    try tcp.send(io, local.socket.handle, wire.TaskClientRequest{ .launcher = authority, .body = original });
+    try frame.sendHandshake(io, local.socket.handle, wire.TaskClientRequest{ .launcher = authority, .body = original });
     var eof: [1]u8 = undefined;
     const first = try relayRequest(a, fixture.clients[0]);
     try std.testing.expectEqualStrings(original, first.value.body);
@@ -548,11 +539,8 @@ test "launcher relay isolates authority; exact bytes and late results never repl
         const bytes = try a.alloc(u8, 128 * 1024 + 1);
         @memset(bytes, 'x');
         const encoded = try std.json.Stringify.valueAlloc(a, wire.TaskClientRequest{ .launcher = authority, .scope = if (oversized) null else scope, .body = if (oversized) bytes else "{}" }, .{});
-        var header: [4]u8 = undefined;
-        std.mem.writeInt(u32, &header, @intCast(encoded.len), .big);
-        try tcp.writeUntil(io, bad.socket.handle, &header, tcp.now(io) + 5000);
-        try tcp.writeUntil(io, bad.socket.handle, encoded, tcp.now(io) + 5000);
-        try std.testing.expectError(error.EndOfStream, tcp.readUntil(io, bad.socket.handle, &eof, tcp.now(io) + 5000));
+        try frame.write(io, bad.socket.handle, encoded, tcp.cap, .{ .deadline = tcp.now(io) + 5000 });
+        try std.testing.expectError(error.EndOfStream, tcp.readUntil(io, bad.socket.handle, &eof, .{ .deadline = tcp.now(io) + 5000 }));
     }
     runner.end();
     runner.stop.store(false, .release);
@@ -560,20 +548,20 @@ test "launcher relay isolates authority; exact bytes and late results never repl
     try relayReply(a, fixture.clients[1], first.value, "{\"old\":true}");
     const next = try clientConnect(client.socket);
     defer next.close(io);
-    try tcp.send(io, next.socket.handle, wire.TaskClientRequest{ .launcher = authority, .body = "{\"observe\":true}" });
+    try frame.sendHandshake(io, next.socket.handle, wire.TaskClientRequest{ .launcher = authority, .body = "{\"observe\":true}" });
     const second = try relayRequest(a, fixture.clients[0]);
     try std.testing.expectEqualStrings("{\"observe\":true}", second.value.body);
     try std.testing.expect(!std.mem.eql(u8, first.value.connectionId, second.value.connectionId));
     try relayReply(a, fixture.clients[1], second.value, "{\"new\":true}");
-    const result = try tcp.receive(io, next.socket.handle);
+    const result = try frame.receiveHandshake(io, next.socket.handle);
     defer tcp.a.free(result);
     try std.testing.expectEqualStrings("{\"new\":true}", result);
     const forged_client = try clientConnect(client.socket);
     defer forged_client.close(io);
-    try tcp.send(io, forged_client.socket.handle, wire.TaskClientRequest{ .launcher = authority, .body = "{}" });
+    try frame.sendHandshake(io, forged_client.socket.handle, wire.TaskClientRequest{ .launcher = authority, .body = "{}" });
     var forged = (try relayRequest(a, fixture.clients[0])).value;
     forged.launcher = null;
     forged.scope = scope;
     try relayReply(a, fixture.clients[1], forged, "{\"private\":true}");
-    try std.testing.expectError(error.EndOfStream, tcp.readUntil(io, forged_client.socket.handle, &eof, tcp.now(io) + 5000));
+    try std.testing.expectError(error.EndOfStream, tcp.readUntil(io, forged_client.socket.handle, &eof, .{ .deadline = tcp.now(io) + 5000 }));
 }

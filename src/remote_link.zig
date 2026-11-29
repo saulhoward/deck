@@ -6,6 +6,7 @@ const wire = @import("generated/contracts.zig");
 const boundary = @import("native_contracts.zig");
 const trust = @import("remote_contracts.zig");
 const tcp = @import("remote_io.zig");
+const frame = @import("frame.zig");
 const a = tcp.a;
 const relay = @import("task_relay.zig");
 pub const Link = struct {
@@ -57,7 +58,7 @@ pub const Link = struct {
         errdefer Native.close(fd);
         try tcp.timeout(fd);
         try tcp.requireLoopback(fd);
-        const bytes = try tcp.receive(self.native.io, fd);
+        const bytes = try frame.receiveHandshake(self.native.io, fd);
         defer a.free(bytes);
         const intro = try wire.parseRemoteLinkHeader(a, bytes);
         defer intro.deinit();
@@ -66,13 +67,13 @@ pub const Link = struct {
         const ticket = try gate.challenge(registered.machineId);
         errdefer _ = gate.disconnect(ticket);
         const challenge: wire.RemoteWorkerHello = .{ .version = 1, .hubId = registered.hubId.?, .machineId = registered.machineId, .connectionId = &ticket.connection, .implementation = registered.implementation, .capabilities = registered.capabilities, .rexClient = registered.rexClient };
-        try tcp.send(self.native.io, fd, challenge);
-        const answer = try tcp.receive(self.native.io, fd);
+        try frame.sendHandshake(self.native.io, fd, challenge);
+        const answer = try frame.receiveHandshake(self.native.io, fd);
         defer a.free(answer);
         const hello = try wire.parseRemoteWorkerHello(a, answer);
         defer hello.deinit();
         try gate.accept(ticket, hello.value);
-        try tcp.send(self.native.io, fd, wire.RemoteLinkHeader{ .version = 1, .channel = .data, .hubId = challenge.hubId, .machineId = challenge.machineId, .connectionId = challenge.connectionId });
+        try frame.sendHandshake(self.native.io, fd, wire.RemoteLinkHeader{ .version = 1, .channel = .data, .hubId = challenge.hubId, .machineId = challenge.machineId, .connectionId = challenge.connectionId });
         const control = try self.pair(.control, ticket);
         errdefer Native.close(control);
         const clients = try self.pair(.clients, ticket);
@@ -87,12 +88,12 @@ pub const Link = struct {
         errdefer Native.close(fd);
         try tcp.timeout(fd);
         try tcp.requireLoopback(fd);
-        const bytes = try tcp.receive(self.native.io, fd);
+        const bytes = try frame.receiveHandshake(self.native.io, fd);
         defer a.free(bytes);
         const header = try wire.parseRemoteLinkHeader(a, bytes);
         defer header.deinit();
         if (header.value.channel != channel or header.value.connectionId == null or !std.mem.eql(u8, header.value.connectionId.?, &ticket.connection) or !std.mem.eql(u8, header.value.hubId, self.rex.hubId.?) or !std.mem.eql(u8, header.value.machineId, self.rex.machineId)) return error.InvalidHandshake;
-        try tcp.send(self.native.io, fd, header.value);
+        try frame.sendHandshake(self.native.io, fd, header.value);
         try tcp.nonblock(fd, true);
         return fd;
     }
@@ -106,7 +107,7 @@ pub const Link = struct {
         defer Native.close(self.clients.output);
         self.loop() catch {}; // Only this host's private pipes fence on local failure.
     }
-    fn failure(queue: *tcp.Queue, request: wire.NativeRequest, uncertain: bool) !void {
+    fn failure(queue: *frame.Queue, request: wire.NativeRequest, uncertain: bool) !void {
         const bytes = if (request.operation == .bash_progress)
             try std.json.Stringify.valueAlloc(a, .{ .version = 1, .id = request.id, .progress = .{ .output = "", .truncated = false, .lossyUtf8 = false } }, .{})
         else
@@ -124,13 +125,13 @@ pub const Link = struct {
         defer client_relay.deinit();
         var connection: ?Connection = null;
         defer if (connection) |c| c.close();
-        var input: tcp.Reader = .{};
-        defer input.deinit();
-        var replies: tcp.Reader = .{};
-        defer replies.deinit();
-        var to_worker: tcp.Queue = .{};
+        var input: frame.Reader = .remote;
+        defer input.deinit(tcp.a);
+        var replies: frame.Reader = .remote;
+        defer replies.deinit(tcp.a);
+        var to_worker: frame.Queue = .{};
         defer to_worker.deinit();
-        var to_pi: tcp.Queue = .{};
+        var to_pi: frame.Queue = .{};
         defer to_pi.deinit();
         var pending: std.ArrayList(Pending) = .empty;
         defer {
@@ -242,7 +243,7 @@ pub const Link = struct {
                 to_worker.flush(c.data, io) catch {
                     lost = true;
                 };
-                const reply = replies.read(io, c.data) catch blk: {
+                const reply = replies.read(io, tcp.a, c.data) catch blk: {
                     lost = true;
                     break :blk null;
                 };
@@ -299,7 +300,7 @@ pub const Link = struct {
                 }
             }
             if (pending.items.len + to_pi.items.items.len < 20) {
-                if (try input.read(io, self.input)) |body| {
+                if (try input.read(io, tcp.a, self.input)) |body| {
                     const copy = try a.dupe(u8, body);
                     var retained = false;
                     defer if (!retained) a.free(copy);
