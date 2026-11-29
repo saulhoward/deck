@@ -19,7 +19,7 @@ async function fixture() {
   const root = join(parent, `deck-message-${randomBytes(16).toString("hex")}`);
   await mkdir(root, { mode: 0o700 });
   const path = join(root, "control.json"), message = join(root, "message.md");
-  const control = { version: 1, cwd: parent, argv: ["/usr/bin/true"] };
+  const control = { version: 1, cwd: parent, argv: ["/bin/sh", "-c", ":"] };
   await writeFile(path, JSON.stringify(control), { mode: 0o600 });
   await writeFile(message, "retained text", { mode: 0o600 });
   return { parent, root, path, message, control };
@@ -97,7 +97,7 @@ test("native viewer helper strictly rejects untrusted control files without clea
         case "bad-version": await writeFile(f.path, JSON.stringify({ ...f.control, version: 2 })); break;
         case "unknown-field": await writeFile(f.path, JSON.stringify({ ...f.control, cleanup: f.parent })); break;
         case "relative-program": await writeFile(f.path, JSON.stringify({ ...f.control, argv: ["true"] })); break;
-        case "too-many-args": await writeFile(f.path, JSON.stringify({ ...f.control, argv: Array(33).fill("/usr/bin/true") })); break;
+        case "too-many-args": await writeFile(f.path, JSON.stringify({ ...f.control, argv: Array(33).fill("/bin/sh") })); break;
         case "wrong-directory": path = join(f.parent, "control.json"); await writeFile(path, JSON.stringify(f.control), { mode: 0o600 }); break;
       }
       const child = spawnSync(binary!, [command, path], { encoding: "utf8", timeout: 3000 });
@@ -115,7 +115,7 @@ test("native helper cleans only its two fixed files, including on viewer failure
     try {
       const backup = join(f.root, "editor-backup"), outside = join(f.parent, "unrelated");
       await writeFile(outside, "untouched"); await symlink(outside, backup);
-      await writeFile(f.path, JSON.stringify({ ...f.control, argv: [fail ? "/no/such/viewer" : "/usr/bin/true"] }));
+      await writeFile(f.path, JSON.stringify({ ...f.control, argv: fail ? ["/no/such/viewer"] : ["/bin/sh", "-c", ":"] }));
       const child = spawn(binary!, [command, f.path], { stdio: ["ignore", "ignore", "pipe"] });
       child.stderr.resume();
       const [code] = await once(child, "close");

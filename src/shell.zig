@@ -178,9 +178,9 @@ test "raw launcher context forwards only full Rex hints and never routing or inj
     const native: Native = .{ .io = std.testing.io, .environ = .{ .block = .{ .slice = &env } } };
     var cancelled = std.atomic.Value(bool).init(false);
     const context: RexContext = .{ .session = "session:00000000-0000-4000-8000-000000000001", .block = "block:00000000-0000-4000-8000-000000000001" };
-    const plain = try runArgvCaptured(native, a, "/", &.{"/usr/bin/env"}, 2, &cancelled);
+    const plain = try runArgvCaptured(native, a, "/", &.{ "/bin/sh", "-c", "export -p" }, 2, &cancelled);
     try std.testing.expect(plain.result.ok and std.mem.indexOf(u8, plain.stdout, "REX_") == null);
-    const here = try runArgvCapturedContext(native, a, "/", &.{"/usr/bin/env"}, 2, &cancelled, context);
+    const here = try runArgvCapturedContext(native, a, "/", &.{ "/bin/sh", "-c", "export -p" }, 2, &cancelled, context);
     try std.testing.expect(here.result.ok and std.mem.indexOf(u8, here.stdout, context.session) != null and std.mem.indexOf(u8, here.stdout, context.block) != null);
     for ([_][]const u8{ "REX_SERVER", "BASH_ENV", "NODE_OPTIONS", "OPENAI_API_KEY", "ambient" }) |forbidden| try std.testing.expect(std.mem.indexOf(u8, here.stdout, forbidden) == null);
     try std.testing.expectError(error.InvalidArguments, runArgvCapturedContext(native, a, "/", &.{"/never-execute"}, 2, &cancelled, .{ .session = "short", .block = context.block }));

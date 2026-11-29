@@ -10,7 +10,7 @@ const fixture =
     \\base=${0%/*}
     \\printf '%s\n' "$@" >> "$base/calls"
     \\test -z "${OPENAI_API_KEY-}${REX_SESSION-}${REX_BLOCK-}${REX_SERVER-}" || exit 8
-    \\mode=$(/bin/cat "$base/mode")
+    \\read -r mode < "$base/mode"
     \\case "$*" in
     \\  *'server status --json')
     \\    if [ "$mode" = remote ]; then transport=tcp; else transport=unix; fi
@@ -52,7 +52,7 @@ const Fixture = struct {
         try env.put("REX_SESSION", session);
         try env.put("REX_BLOCK", block);
         try env.put("REX_SERVER", "unix:///tmp/deck-viewer-fake.sock");
-        try env.put("EDITOR", "/bin/echo --wait 'two words' '$HOME;$(touch INJECTED)' \"\"");
+        try env.put("EDITOR", "/bin/sh -c : --wait 'two words' '$HOME;$(touch INJECTED)' \"\"");
         try env.put("OPENAI_API_KEY", "SECRET");
         return .{ .tmp = tmp, .root = root, .env = env, .native = .{ .io = std.testing.io, .environ = .{ .block = try env.createPosixBlock(a, .{}) } } };
     }
@@ -105,7 +105,7 @@ test "message viewer preflight rejects cap, missing programs and native Rex cont
     const big = try a.alloc(u8, viewer.limit + 1);
     try std.testing.expectError(error.MessageTooLarge, viewer.open(f.native, a, &f.env, big, .nvim, &cancelled));
     try std.testing.expectError(error.LeafUnavailable, viewer.open(f.native, a, &f.env, "", .leaf, &cancelled));
-    // No fallback to EDITOR (the fixture has a working /bin/echo).
+    // No fallback to EDITOR (the fixture EDITOR is a working `/bin/sh -c :`).
     try f.tmp.dir.rename("nvim", f.tmp.dir, "hidden-nvim", f.native.io);
     try std.testing.expectError(error.NvimUnavailable, viewer.open(f.native, a, &f.env, "", .nvim, &cancelled));
     try f.tmp.dir.rename("hidden-nvim", f.tmp.dir, "nvim", f.native.io);
