@@ -218,7 +218,7 @@
       "type": "string", "minLength": 1, "maxLength": 200000
     },
     "StatusArgs": {
-      "type": "object", "properties": { "chatId": { "$ref": "#/$defs/PiId" } }, "required": [], "additionalProperties": true
+      "type": "object", "properties": { "chatId": { "$ref": "#/$defs/PiId" } }, "required": [], "additionalProperties": false
     },
     "StatusBinding": {
       "description": "Read-only saved metadata projection; empty/offline bindings are not current worker authority. Older peers may omit display metadata.",
@@ -330,10 +330,10 @@
     },
     "LoginId": { "description": "Opaque transient login/prompt identity. Legacy 200000 UTF-16-unit input limit remains semantic; not a durable mutation ID.", "$ref": "#/$defs/CommandString" },
     "LoginText": { "type": "string", "maxLength": 200000 },
-    "LoginStartArgs": { "type": "object", "properties": { "requestId": { "$ref": "#/$defs/LoginId" } }, "required": ["requestId"], "additionalProperties": true },
-    "LoginStatusArgs": { "type": "object", "properties": {}, "required": [], "additionalProperties": true },
-    "LoginCancelArgs": { "type": "object", "properties": { "loginId": { "$ref": "#/$defs/LoginId" } }, "required": ["loginId"], "additionalProperties": true },
-    "LoginReplyArgs": { "type": "object", "properties": { "loginId": { "$ref": "#/$defs/LoginId" }, "promptId": { "$ref": "#/$defs/LoginId" }, "answer": { "$ref": "#/$defs/CommandString" } }, "required": ["loginId", "promptId", "answer"], "additionalProperties": true },
+    "LoginStartArgs": { "type": "object", "properties": { "requestId": { "$ref": "#/$defs/LoginId" } }, "required": ["requestId"], "additionalProperties": false },
+    "LoginStatusArgs": { "type": "object", "properties": {}, "required": [], "additionalProperties": false },
+    "LoginCancelArgs": { "type": "object", "properties": { "loginId": { "$ref": "#/$defs/LoginId" } }, "required": ["loginId"], "additionalProperties": false },
+    "LoginReplyArgs": { "type": "object", "properties": { "loginId": { "$ref": "#/$defs/LoginId" }, "promptId": { "$ref": "#/$defs/LoginId" }, "answer": { "$ref": "#/$defs/CommandString" } }, "required": ["loginId", "promptId", "answer"], "additionalProperties": false },
     "LoginReplyAck": { "type": "object", "properties": { "accepted": { "const": true } }, "required": ["accepted"], "additionalProperties": false },
     "LoginCancelAck": { "type": "object", "properties": { "cancelled": { "const": true } }, "required": ["cancelled"], "additionalProperties": false },
     "LoginLinks": { "type": "array", "maxItems": 64, "items": { "type": "object", "properties": { "url": { "$ref": "#/$defs/CommandString" }, "label": { "$ref": "#/$defs/LoginText" } }, "required": ["url"], "additionalProperties": false } },
@@ -361,10 +361,10 @@
     ] },
     "AdmissionMode": { "enum": ["steer", "followUp"] },
     "AdmitArgs": {
-      "description": "Legacy v1 extensions remain accepted but are not forwarded to Pi; origin cannot be supplied through this command.",
+      "description": "Origin cannot be supplied through this command.",
       "type": "object",
       "properties": { "chatId": { "$ref": "#/$defs/PiId" }, "requestId": { "$ref": "#/$defs/DurableRequestId" }, "text": { "$ref": "#/$defs/CommandString" }, "mode": { "$ref": "#/$defs/AdmissionMode" } },
-      "required": ["chatId", "requestId", "text", "mode"], "additionalProperties": true
+      "required": ["chatId", "requestId", "text", "mode"], "additionalProperties": false
     },
     "CreateTaskArgs": {
       "description": "Either brief field, even empty, selects brief creation: bounded title and cwd semantically, a distinct receipt hash, and an exact brief echo in the ACK. Title-only creation keeps its original bounds and hash.",
@@ -404,10 +404,10 @@
       "required": ["chatId", "requestId", "taskId", "admitted", "completion"], "additionalProperties": false
     },
     "ListChatsArgs": {
-      "description": "Canonical conversation scan, not a lifecycle/health catalog. Legacy request extensions remain ignored. Omitted limit defaults to 50; after is the exclusive last-scanned Pi ID.",
+      "description": "Canonical conversation scan, not a lifecycle/health catalog. Omitted limit defaults to 50; after is the exclusive last-scanned Pi ID.",
       "type": "object",
       "properties": { "limit": { "type": "integer", "minimum": 1, "maximum": 100 }, "after": { "$ref": "#/$defs/PiId" }, "includeObservations": { "type": "boolean" } },
-      "required": [], "additionalProperties": true
+      "required": [], "additionalProperties": false
     },
     "ChatListKind": { "enum": ["main", "task", "subagent"] },
     "ChatListLabel": { "description": "Well-formed display metadata only, not host/path authority or a command argument. No trimming/normalization of canonical metadata.", "type": "string", "maxLength": 200000 },
@@ -424,8 +424,8 @@
       "required": ["items"], "additionalProperties": false
     },
     "LiveViewArgs": {
-      "description": "Read-only activity/progress selection; omitted chat defaults to main. Activity may opt into the bounded Pi agent-status observation. Legacy ignored extensions remain accepted.",
-      "type": "object", "properties": { "chatId": { "$ref": "#/$defs/PiId" }, "includeAgentStatus": { "type": "boolean" }, "includeSubagents": { "type": "boolean" }, "includeChildren": { "type": "boolean" } }, "required": [], "additionalProperties": true
+      "description": "Read-only activity/progress selection; omitted chat defaults to main. Activity may opt into the bounded Pi agent-status observation.",
+      "type": "object", "properties": { "chatId": { "$ref": "#/$defs/PiId" }, "includeAgentStatus": { "type": "boolean" }, "includeSubagents": { "type": "boolean" }, "includeChildren": { "type": "boolean" } }, "required": [], "additionalProperties": false
     },
     "InstructionStatusArgs": {
       "type": "object", "properties": { "chatId": { "$ref": "#/$defs/PiId" }, "taskId": { "$ref": "#/$defs/PiId" } }, "required": [], "additionalProperties": false
@@ -529,10 +529,10 @@
       "required": ["chatId", "entryId", "offset", "totalBytes", "sha256", "text"]
     },
     "HistoryArgs": {
-      "description": "Legacy ignored extensions remain accepted. before/after are mutually exclusive; after zero bootstraps an empty chat. Limit defaults to 100.",
+      "description": "before/after are mutually exclusive; after zero bootstraps an empty chat. Limit defaults to 100.",
       "type": "object",
       "properties": { "chatId": { "$ref": "#/$defs/PiId" }, "limit": { "type": "integer", "minimum": 1, "maximum": 100 }, "before": { "$ref": "#/$defs/PiId" }, "after": { "$ref": "#/$defs/HistoryAfter" }, "includeActivity": { "type": "boolean" }, "includeAgentStatus": { "type": "boolean" }, "includeSubagents": { "type": "boolean" }, "includeChildren": { "type": "boolean" }, "includeProgress": { "type": "boolean" }, "includeInstructions": { "type": "boolean" } },
-      "required": ["chatId"], "additionalProperties": true
+      "required": ["chatId"], "additionalProperties": false
     },
     "HistoryText": { "type": "string", "maxLength": 1048576 },
     "HistoryInputData": {
@@ -567,8 +567,8 @@
       "required": ["items"], "additionalProperties": false
     },
     "StopArgs": {
-      "description": "Selected-chat stop request. Legacy ignored extensions remain accepted; no durable request or cancellation-completion receipt is created.",
-      "type": "object", "properties": { "chatId": { "$ref": "#/$defs/PiId" } }, "required": ["chatId"], "additionalProperties": true
+      "description": "Selected-chat stop request. No durable request or cancellation-completion receipt is created.",
+      "type": "object", "properties": { "chatId": { "$ref": "#/$defs/PiId" } }, "required": ["chatId"], "additionalProperties": false
     },
     "StopAck": {
       "description": "The stop was requested, not proof Pi is idle, effects drained or rolled back.",

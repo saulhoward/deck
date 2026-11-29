@@ -14,8 +14,8 @@ const startup = { chatId: "2", allocationId: allocation, blockId: `block:${alloc
 const ack = { version: 1, ...startup, taskId: "9", registered: true, observation: "unbound", historical: true, live: "not_checked" };
 
 test("generated administrative ACKs preserve requested-vs-drained and historical-vs-live distinctions", () => {
-  const stop = { command: "stop", args: { chatId: "2", legacyExtension: true } };
-  assert.equal(validMutationArgs("stop", stop.args), true); assert.equal(validMutationAck(stop, { requested: true }), true);
+  const stop = { command: "stop", args: { chatId: "2" } };
+  assert.equal(validMutationArgs("stop", stop.args), true); assert.equal(validMutationArgs("stop", { ...stop.args, extension: true }), false); assert.equal(validMutationAck(stop, { requested: true }), true);
   for (const value of [{}, { requested: false }, { requested: 1 }, { requested: true, drained: true }]) {
     assert.equal(validMutationAck(stop, value), false);
     assert.throws(() => responseResult({ version: 1, id: "stop", ok: true, result: value }, "stop", stop), /outcome unconfirmed/);
@@ -52,7 +52,8 @@ test("IPC validates admin args before mutation, stop ACK does not wait for drain
   try {
     for (const args of [{}, { chatId: 2 }, { chatId: "2\n" }, { chatId: "9007199254740992" }]) assert.equal((await command("stop", args)).error.code, "invalid");
     assert.equal(stops, 0); assert.deepEqual(lookups, []);
-    assert.deepEqual((await command("stop", { chatId: "2", ignored: "PRIVATE" })).result, { requested: true });
+    assert.equal((await command("stop", { chatId: "2", ignored: "PRIVATE" })).error.code, "invalid");
+    assert.deepEqual((await command("stop", { chatId: "2" })).result, { requested: true });
     assert.equal(stops, 1); assert.equal(drained, false); assert.deepEqual(lookups, ["2"]);
     for (const args of [{}, { ...startup, label: "not-provenance" }, { ...startup, blockId: "block:short" }]) assert.equal((await command("rex_startup", args, "hub")).error.code, "invalid");
     assert.equal((await command("rex_startup", startup)).error.code, "invalid");

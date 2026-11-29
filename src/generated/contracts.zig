@@ -9021,6 +9021,9 @@ fn v506(x: std.json.Value) bool {
     if (x.object.get("chatId")) |value| {
         if (!v507(value)) return false;
     }
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "chatId"))) return false;
+    }
     return true;
 }
 fn v507(x: std.json.Value) bool {
@@ -9515,6 +9518,9 @@ fn v587(x: std.json.Value) bool {
     if (x.object.get("requestId")) |value| {
         if (!v588(value)) return false;
     } else return false;
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "requestId"))) return false;
+    }
     return true;
 }
 fn v588(x: std.json.Value) bool {
@@ -9523,6 +9529,7 @@ fn v588(x: std.json.Value) bool {
 fn v589(x: std.json.Value) bool {
     if (x != .object) return false;
 
+    if (x.object.count() != 0) return false;
     return true;
 }
 fn v590(x: std.json.Value) bool {
@@ -9530,6 +9537,9 @@ fn v590(x: std.json.Value) bool {
     if (x.object.get("loginId")) |value| {
         if (!v591(value)) return false;
     } else return false;
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "loginId"))) return false;
+    }
     return true;
 }
 fn v591(x: std.json.Value) bool {
@@ -9546,6 +9556,9 @@ fn v592(x: std.json.Value) bool {
     if (x.object.get("answer")) |value| {
         if (!v595(value)) return false;
     } else return false;
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "loginId") or std.mem.eql(u8, key, "promptId") or std.mem.eql(u8, key, "answer"))) return false;
+    }
     return true;
 }
 fn v593(x: std.json.Value) bool {
@@ -10021,6 +10034,9 @@ fn v670(x: std.json.Value) bool {
     if (x.object.get("mode")) |value| {
         if (!v674(value)) return false;
     } else return false;
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "chatId") or std.mem.eql(u8, key, "requestId") or std.mem.eql(u8, key, "text") or std.mem.eql(u8, key, "mode"))) return false;
+    }
     return true;
 }
 fn v671(x: std.json.Value) bool {
@@ -10272,6 +10288,9 @@ fn v709(x: std.json.Value) bool {
     if (x.object.get("includeObservations")) |value| {
         if (!v712(value)) return false;
     }
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "limit") or std.mem.eql(u8, key, "after") or std.mem.eql(u8, key, "includeObservations"))) return false;
+    }
     return true;
 }
 fn v710(x: std.json.Value) bool {
@@ -10419,6 +10438,9 @@ fn v733(x: std.json.Value) bool {
     }
     if (x.object.get("includeChildren")) |value| {
         if (!v737(value)) return false;
+    }
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "chatId") or std.mem.eql(u8, key, "includeAgentStatus") or std.mem.eql(u8, key, "includeSubagents") or std.mem.eql(u8, key, "includeChildren"))) return false;
     }
     return true;
 }
@@ -11258,6 +11280,9 @@ fn v869(x: std.json.Value) bool {
     if (x.object.get("includeInstructions")) |value| {
         if (!v879(value)) return false;
     }
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "chatId") or std.mem.eql(u8, key, "limit") or std.mem.eql(u8, key, "before") or std.mem.eql(u8, key, "after") or std.mem.eql(u8, key, "includeActivity") or std.mem.eql(u8, key, "includeAgentStatus") or std.mem.eql(u8, key, "includeSubagents") or std.mem.eql(u8, key, "includeChildren") or std.mem.eql(u8, key, "includeProgress") or std.mem.eql(u8, key, "includeInstructions"))) return false;
+    }
     return true;
 }
 fn v870(x: std.json.Value) bool {
@@ -11543,6 +11568,9 @@ fn v921(x: std.json.Value) bool {
     if (x.object.get("chatId")) |value| {
         if (!v922(value)) return false;
     } else return false;
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "chatId"))) return false;
+    }
     return true;
 }
 fn v922(x: std.json.Value) bool {

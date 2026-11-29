@@ -43,7 +43,8 @@ test("history IPC guards args before scan and serialized results before egress, 
       const reply = await call(args); assert.equal(reply.ok, false); assert.equal((reply.error as { code: string }).code, "invalid");
     }
     assert.equal(calls.length, 0);
-    const request = { chatId: "1", after: "3", limit: 1, extension: "ignored" };
+    const request = { chatId: "1", after: "3", limit: 1 };
+    assert.equal(((await call({ ...request, extension: "refused" })).error as { code: string }).code, "invalid");
     assert.equal((await call(request)).ok, true);
     assert.deepEqual(calls, [["1", { after: "3", limit: 1 }]]);
     for (const invalid of [

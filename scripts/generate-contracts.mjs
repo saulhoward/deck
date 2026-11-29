@@ -183,7 +183,7 @@ ${Object.entries(node.properties).map(([key, child]) => {
     if (node.type === "integer") return `typeof x === "number" && Number.isSafeInteger(x) && x >= ${node.minimum} && x <= ${node.maximum}`;
     if (node.type === "null") return "x === null";
     if (node.type === "boolean") return 'typeof x === "boolean"';
-    if (node.type === "object") return ["object(x)", ...Object.entries(node.properties).map(([key, child]) => node.required.includes(key) ? `(Object.hasOwn(x, ${quote(key)}) && ${fn(child)}(x.${key}))` : `(!Object.hasOwn(x, ${quote(key)}) || ${fn(child)}(x.${key}))`), ...(node.additionalProperties ? [] : [`Object.keys(x).every((key) => ${quote(Object.keys(node.properties))}.includes(key))`])].join(" && ");
+    if (node.type === "object") return ["object(x)", ...Object.entries(node.properties).map(([key, child]) => node.required.includes(key) ? `(Object.hasOwn(x, ${quote(key)}) && ${fn(child)}(x.${key}))` : `(!Object.hasOwn(x, ${quote(key)}) || ${fn(child)}(x.${key}))`), ...(node.additionalProperties ? [] : [Object.keys(node.properties).length ? `Object.keys(x).every((key) => ${quote(Object.keys(node.properties))}.includes(key))` : "Object.keys(x).length === 0"])].join(" && ");
     return "true";
   };
   const zigBody = (node) => {

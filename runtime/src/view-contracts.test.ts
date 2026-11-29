@@ -78,8 +78,9 @@ test("all read commands validate before dispatch and serialized egress, preserve
     for (const command of ["activity", "progress", "instruction_status"]) {
       assert.equal((await call(command)).ok, true); assert.equal((await call(command, null)).ok, true);
       const original = values[command];
-      const args = { chatId: "1", ...(command === "instruction_status" ? { taskId: "9" } : { ignored: true }) };
+      const args = { chatId: "1", ...(command === "instruction_status" ? { taskId: "9" } : {}) };
       assert.equal((await call(command, args)).ok, true);
+      assert.equal((await call(command, { ...args, ignored: true })).error.code, "invalid");
       for (const result of [{ ...original as object, chatId: "2" }, { ...original as object, private: "PRIVATE" }, { toJSON: () => ({ ...original as object, private: "PRIVATE" }) }, { toJSON() { throw new Error("PRIVATE"); } }]) {
         values[command] = result;
         const count: number = calls.length, reply = await call(command, args);

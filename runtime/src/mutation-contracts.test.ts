@@ -26,8 +26,9 @@ test("generated mutation arguments retain safe-ID/legacy UTF-16 semantic caps wi
   assert.equal(validAdmitArgs(text), true); assert.equal(validMutationArgs("admit", text), false);
   assert.equal(validMutationArgs("admit", { ...args.admit, text: "\ud800" }), false);
   // Nonblank input, cwd coherence, ownership, online worker and admission remain
-  // runtime checks, not inferred from shape. Legacy extensions are never copied.
-  assert.equal(validMutationArgs("admit", { ...args.admit, text: "   ", origin: { kind: "forged" } }), true);
+  // runtime checks, not inferred from shape. Unknown fields refuse.
+  assert.equal(validMutationArgs("admit", { ...args.admit, text: "   " }), true);
+  assert.equal(validMutationArgs("admit", { ...args.admit, origin: { kind: "forged" } }), false);
   assert.equal(validMutationArgs("create_task", { ...args.create_task, cwd: "relative" }), true);
   assert.equal(validMutationArgs("create_task", { ...args.create_task, ignored: true }), false);
   assert.equal(validMutationArgs("import_instructions", { ...args.import_instructions, path: "other.md" }), false);
@@ -75,8 +76,8 @@ test("IPC refuses invalid mutation args before dispatch and invalid post-commit 
       const response = await command(name, invalid); assert.equal(response.ok, false); assert.equal(response.error.code, "invalid");
     }
     assert.equal(calls.length, 0);
-    const extras = { ...args.admit, origin: { kind: "forged" }, ignored: "PRIVATE" };
-    assert.deepEqual((await command("admit", extras)).result, acks.admit);
+    assert.equal((await command("admit", { ...args.admit, origin: { kind: "forged" } })).error.code, "invalid");
+    assert.deepEqual((await command("admit", args.admit)).result, acks.admit);
     assert.deepEqual(calls[0], ["2", { requestId: "original-input", text: "Original input", mode: "followUp" }]);
     assert.equal((await command("create_task", { ...args.create_task, ignored: "PRIVATE" })).error.code, "invalid");
     assert.deepEqual((await command("create_task", args.create_task)).result, acks.create_task);

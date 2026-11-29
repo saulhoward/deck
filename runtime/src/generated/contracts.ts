@@ -172,7 +172,7 @@ export type DurableRequestId = TransportId;
 export const validDurableRequestId = (x: unknown): x is DurableRequestId => v505(x);
 export type CommandString = string;
 export const validCommandString = (x: unknown): x is CommandString => v387(x);
-export type StatusArgs = { chatId?: PiId; [key: string]: unknown };
+export type StatusArgs = { chatId?: PiId };
 export const validStatusArgs = (x: unknown): x is StatusArgs => v506(x);
 export type StatusBinding = { managedParentChatId?: PiId; agentRune?: AgentRune; agentName?: AgentName; agentNameAlgorithm?: AgentName; machineId: ChatListLabel; cwd: ChatListLabel; kind?: ChatListKind; title?: ChatListLabel; parentChatId?: PiId; ownerTaskId?: PiId; brief?: TaskBrief };
 export const validStatusBinding = (x: unknown): x is StatusBinding => v508(x);
@@ -204,13 +204,13 @@ export type LoginId = CommandString;
 export const validLoginId = (x: unknown): x is LoginId => v585(x);
 export type LoginText = string;
 export const validLoginText = (x: unknown): x is LoginText => v586(x);
-export type LoginStartArgs = { requestId: LoginId; [key: string]: unknown };
+export type LoginStartArgs = { requestId: LoginId };
 export const validLoginStartArgs = (x: unknown): x is LoginStartArgs => v587(x);
-export type LoginStatusArgs = { [key: string]: unknown };
+export type LoginStatusArgs = {  };
 export const validLoginStatusArgs = (x: unknown): x is LoginStatusArgs => v589(x);
-export type LoginCancelArgs = { loginId: LoginId; [key: string]: unknown };
+export type LoginCancelArgs = { loginId: LoginId };
 export const validLoginCancelArgs = (x: unknown): x is LoginCancelArgs => v590(x);
-export type LoginReplyArgs = { loginId: LoginId; promptId: LoginId; answer: CommandString; [key: string]: unknown };
+export type LoginReplyArgs = { loginId: LoginId; promptId: LoginId; answer: CommandString };
 export const validLoginReplyArgs = (x: unknown): x is LoginReplyArgs => v592(x);
 export type LoginReplyAck = { accepted: true };
 export const validLoginReplyAck = (x: unknown): x is LoginReplyAck => v596(x);
@@ -230,7 +230,7 @@ export type LoginSnapshot = { status: "idle" } | { status: "unsupported" } | { s
 export const validLoginSnapshot = (x: unknown): x is LoginSnapshot => v647(x);
 export type AdmissionMode = "steer" | "followUp";
 export const validAdmissionMode = (x: unknown): x is AdmissionMode => v669(x);
-export type AdmitArgs = { chatId: PiId; requestId: DurableRequestId; text: CommandString; mode: AdmissionMode; [key: string]: unknown };
+export type AdmitArgs = { chatId: PiId; requestId: DurableRequestId; text: CommandString; mode: AdmissionMode };
 export const validAdmitArgs = (x: unknown): x is AdmitArgs => v670(x);
 export type CreateTaskArgs = { requestId: DurableRequestId; title: CommandString; machineId: CommandString; cwd: CommandString; problem?: string; description?: string };
 export const validCreateTaskArgs = (x: unknown): x is CreateTaskArgs => v675(x);
@@ -246,7 +246,7 @@ export type CreateTaskAck = { chatId: PiId; brief?: TaskBrief };
 export const validCreateTaskAck = (x: unknown): x is CreateTaskAck => v700(x);
 export type InstructionImportAck = { chatId: PiId; requestId: DurableRequestId; taskId: PiId; admitted: true; completion: "not_waited" };
 export const validInstructionImportAck = (x: unknown): x is InstructionImportAck => v703(x);
-export type ListChatsArgs = { limit?: number; after?: PiId; includeObservations?: boolean; [key: string]: unknown };
+export type ListChatsArgs = { limit?: number; after?: PiId; includeObservations?: boolean };
 export const validListChatsArgs = (x: unknown): x is ListChatsArgs => v709(x);
 export type ChatListKind = "main" | "task" | "subagent";
 export const validChatListKind = (x: unknown): x is ChatListKind => v517(x);
@@ -258,7 +258,7 @@ export type ChatListItems = (ChatListItem)[];
 export const validChatListItems = (x: unknown): x is ChatListItems => v728(x);
 export type ChatListPage = { items: ChatListItems; next?: PiId };
 export const validChatListPage = (x: unknown): x is ChatListPage => v730(x);
-export type LiveViewArgs = { chatId?: PiId; includeAgentStatus?: boolean; includeSubagents?: boolean; includeChildren?: boolean; [key: string]: unknown };
+export type LiveViewArgs = { chatId?: PiId; includeAgentStatus?: boolean; includeSubagents?: boolean; includeChildren?: boolean };
 export const validLiveViewArgs = (x: unknown): x is LiveViewArgs => v733(x);
 export type InstructionStatusArgs = { chatId?: PiId; taskId?: PiId };
 export const validInstructionStatusArgs = (x: unknown): x is InstructionStatusArgs => v738(x);
@@ -318,7 +318,7 @@ export type MessageContentArgs = { chatId: PiId; entryId: PiId; offset: number }
 export const validMessageContentArgs = (x: unknown): x is MessageContentArgs => v857(x);
 export type MessageContentPage = { chatId: PiId; entryId: PiId; offset: number; totalBytes: number; sha256: Sha256; text: string; next?: number };
 export const validMessageContentPage = (x: unknown): x is MessageContentPage => v861(x);
-export type HistoryArgs = { chatId: PiId; limit?: number; before?: PiId; after?: HistoryAfter; includeActivity?: boolean; includeAgentStatus?: boolean; includeSubagents?: boolean; includeChildren?: boolean; includeProgress?: boolean; includeInstructions?: boolean; [key: string]: unknown };
+export type HistoryArgs = { chatId: PiId; limit?: number; before?: PiId; after?: HistoryAfter; includeActivity?: boolean; includeAgentStatus?: boolean; includeSubagents?: boolean; includeChildren?: boolean; includeProgress?: boolean; includeInstructions?: boolean };
 export const validHistoryArgs = (x: unknown): x is HistoryArgs => v869(x);
 export type HistoryText = string;
 export const validHistoryText = (x: unknown): x is HistoryText => v880(x);
@@ -338,7 +338,7 @@ export type HistoryEntry = { id: number; kind: string; data?: unknown; model?: u
 export const validHistoryEntry = (x: unknown): x is HistoryEntry => v909(x);
 export type HistoryPage = { items: (HistoryEntry)[]; next?: PiId; activity?: ActivitySnapshot; progress?: ProgressSnapshot; instructions?: InstructionSnapshot };
 export const validHistoryPage = (x: unknown): x is HistoryPage => v914(x);
-export type StopArgs = { chatId: PiId; [key: string]: unknown };
+export type StopArgs = { chatId: PiId };
 export const validStopArgs = (x: unknown): x is StopArgs => v921(x);
 export type StopAck = { requested: true };
 export const validStopAck = (x: unknown): x is StopAck => v923(x);
@@ -1008,7 +1008,7 @@ function v502(x: unknown): boolean { return v503(x) || v504(x); }
 function v503(x: unknown): boolean { return v492(x); }
 function v504(x: unknown): boolean { return v497(x); }
 function v505(x: unknown): boolean { return v3(x); }
-function v506(x: unknown): boolean { return object(x) && (!Object.hasOwn(x, "chatId") || v507(x.chatId)); }
+function v506(x: unknown): boolean { return object(x) && (!Object.hasOwn(x, "chatId") || v507(x.chatId)) && Object.keys(x).every((key) => ["chatId"].includes(key)); }
 function v507(x: unknown): boolean { return v26(x); }
 function v508(x: unknown): boolean { return object(x) && (!Object.hasOwn(x, "managedParentChatId") || v509(x.managedParentChatId)) && (!Object.hasOwn(x, "agentRune") || v510(x.agentRune)) && (!Object.hasOwn(x, "agentName") || v511(x.agentName)) && (!Object.hasOwn(x, "agentNameAlgorithm") || v512(x.agentNameAlgorithm)) && (Object.hasOwn(x, "machineId") && v513(x.machineId)) && (Object.hasOwn(x, "cwd") && v515(x.cwd)) && (!Object.hasOwn(x, "kind") || v516(x.kind)) && (!Object.hasOwn(x, "title") || v518(x.title)) && (!Object.hasOwn(x, "parentChatId") || v519(x.parentChatId)) && (!Object.hasOwn(x, "ownerTaskId") || v520(x.ownerTaskId)) && (!Object.hasOwn(x, "brief") || v521(x.brief)) && Object.keys(x).every((key) => ["managedParentChatId","agentRune","agentName","agentNameAlgorithm","machineId","cwd","kind","title","parentChatId","ownerTaskId","brief"].includes(key)); }
 function v509(x: unknown): boolean { return v26(x); }
@@ -1089,12 +1089,12 @@ function v583(x: unknown): boolean { return string(x, 1, 32); }
 function v584(x: unknown): boolean { return x === 1; }
 function v585(x: unknown): boolean { return v387(x); }
 function v586(x: unknown): boolean { return string(x, 0, 200000); }
-function v587(x: unknown): boolean { return object(x) && (Object.hasOwn(x, "requestId") && v588(x.requestId)); }
+function v587(x: unknown): boolean { return object(x) && (Object.hasOwn(x, "requestId") && v588(x.requestId)) && Object.keys(x).every((key) => ["requestId"].includes(key)); }
 function v588(x: unknown): boolean { return v585(x); }
-function v589(x: unknown): boolean { return object(x); }
-function v590(x: unknown): boolean { return object(x) && (Object.hasOwn(x, "loginId") && v591(x.loginId)); }
+function v589(x: unknown): boolean { return object(x) && Object.keys(x).length === 0; }
+function v590(x: unknown): boolean { return object(x) && (Object.hasOwn(x, "loginId") && v591(x.loginId)) && Object.keys(x).every((key) => ["loginId"].includes(key)); }
 function v591(x: unknown): boolean { return v585(x); }
-function v592(x: unknown): boolean { return object(x) && (Object.hasOwn(x, "loginId") && v593(x.loginId)) && (Object.hasOwn(x, "promptId") && v594(x.promptId)) && (Object.hasOwn(x, "answer") && v595(x.answer)); }
+function v592(x: unknown): boolean { return object(x) && (Object.hasOwn(x, "loginId") && v593(x.loginId)) && (Object.hasOwn(x, "promptId") && v594(x.promptId)) && (Object.hasOwn(x, "answer") && v595(x.answer)) && Object.keys(x).every((key) => ["loginId","promptId","answer"].includes(key)); }
 function v593(x: unknown): boolean { return v585(x); }
 function v594(x: unknown): boolean { return v585(x); }
 function v595(x: unknown): boolean { return v387(x); }
@@ -1172,7 +1172,7 @@ function v666(x: unknown): boolean { return x === "cancelled"; }
 function v667(x: unknown): boolean { return v585(x); }
 function v668(x: unknown): boolean { return v627(x); }
 function v669(x: unknown): boolean { return x === "steer" || x === "followUp"; }
-function v670(x: unknown): boolean { return object(x) && (Object.hasOwn(x, "chatId") && v671(x.chatId)) && (Object.hasOwn(x, "requestId") && v672(x.requestId)) && (Object.hasOwn(x, "text") && v673(x.text)) && (Object.hasOwn(x, "mode") && v674(x.mode)); }
+function v670(x: unknown): boolean { return object(x) && (Object.hasOwn(x, "chatId") && v671(x.chatId)) && (Object.hasOwn(x, "requestId") && v672(x.requestId)) && (Object.hasOwn(x, "text") && v673(x.text)) && (Object.hasOwn(x, "mode") && v674(x.mode)) && Object.keys(x).every((key) => ["chatId","requestId","text","mode"].includes(key)); }
 function v671(x: unknown): boolean { return v26(x); }
 function v672(x: unknown): boolean { return v505(x); }
 function v673(x: unknown): boolean { return v387(x); }
@@ -1211,7 +1211,7 @@ function v705(x: unknown): boolean { return v505(x); }
 function v706(x: unknown): boolean { return v26(x); }
 function v707(x: unknown): boolean { return x === true; }
 function v708(x: unknown): boolean { return x === "not_waited"; }
-function v709(x: unknown): boolean { return object(x) && (!Object.hasOwn(x, "limit") || v710(x.limit)) && (!Object.hasOwn(x, "after") || v711(x.after)) && (!Object.hasOwn(x, "includeObservations") || v712(x.includeObservations)); }
+function v709(x: unknown): boolean { return object(x) && (!Object.hasOwn(x, "limit") || v710(x.limit)) && (!Object.hasOwn(x, "after") || v711(x.after)) && (!Object.hasOwn(x, "includeObservations") || v712(x.includeObservations)) && Object.keys(x).every((key) => ["limit","after","includeObservations"].includes(key)); }
 function v710(x: unknown): boolean { return typeof x === "number" && Number.isSafeInteger(x) && x >= 1 && x <= 100; }
 function v711(x: unknown): boolean { return v26(x); }
 function v712(x: unknown): boolean { return typeof x === "boolean"; }
@@ -1235,7 +1235,7 @@ function v729(x: unknown): boolean { return v713(x); }
 function v730(x: unknown): boolean { return object(x) && (Object.hasOwn(x, "items") && v731(x.items)) && (!Object.hasOwn(x, "next") || v732(x.next)) && Object.keys(x).every((key) => ["items","next"].includes(key)); }
 function v731(x: unknown): boolean { return v728(x); }
 function v732(x: unknown): boolean { return v26(x); }
-function v733(x: unknown): boolean { return object(x) && (!Object.hasOwn(x, "chatId") || v734(x.chatId)) && (!Object.hasOwn(x, "includeAgentStatus") || v735(x.includeAgentStatus)) && (!Object.hasOwn(x, "includeSubagents") || v736(x.includeSubagents)) && (!Object.hasOwn(x, "includeChildren") || v737(x.includeChildren)); }
+function v733(x: unknown): boolean { return object(x) && (!Object.hasOwn(x, "chatId") || v734(x.chatId)) && (!Object.hasOwn(x, "includeAgentStatus") || v735(x.includeAgentStatus)) && (!Object.hasOwn(x, "includeSubagents") || v736(x.includeSubagents)) && (!Object.hasOwn(x, "includeChildren") || v737(x.includeChildren)) && Object.keys(x).every((key) => ["chatId","includeAgentStatus","includeSubagents","includeChildren"].includes(key)); }
 function v734(x: unknown): boolean { return v26(x); }
 function v735(x: unknown): boolean { return typeof x === "boolean"; }
 function v736(x: unknown): boolean { return typeof x === "boolean"; }
@@ -1371,7 +1371,7 @@ function v865(x: unknown): boolean { return typeof x === "number" && Number.isSa
 function v866(x: unknown): boolean { return v39(x); }
 function v867(x: unknown): boolean { return string(x, 0, 32768); }
 function v868(x: unknown): boolean { return typeof x === "number" && Number.isSafeInteger(x) && x >= 0 && x <= 16777216; }
-function v869(x: unknown): boolean { return object(x) && (Object.hasOwn(x, "chatId") && v870(x.chatId)) && (!Object.hasOwn(x, "limit") || v871(x.limit)) && (!Object.hasOwn(x, "before") || v872(x.before)) && (!Object.hasOwn(x, "after") || v873(x.after)) && (!Object.hasOwn(x, "includeActivity") || v874(x.includeActivity)) && (!Object.hasOwn(x, "includeAgentStatus") || v875(x.includeAgentStatus)) && (!Object.hasOwn(x, "includeSubagents") || v876(x.includeSubagents)) && (!Object.hasOwn(x, "includeChildren") || v877(x.includeChildren)) && (!Object.hasOwn(x, "includeProgress") || v878(x.includeProgress)) && (!Object.hasOwn(x, "includeInstructions") || v879(x.includeInstructions)); }
+function v869(x: unknown): boolean { return object(x) && (Object.hasOwn(x, "chatId") && v870(x.chatId)) && (!Object.hasOwn(x, "limit") || v871(x.limit)) && (!Object.hasOwn(x, "before") || v872(x.before)) && (!Object.hasOwn(x, "after") || v873(x.after)) && (!Object.hasOwn(x, "includeActivity") || v874(x.includeActivity)) && (!Object.hasOwn(x, "includeAgentStatus") || v875(x.includeAgentStatus)) && (!Object.hasOwn(x, "includeSubagents") || v876(x.includeSubagents)) && (!Object.hasOwn(x, "includeChildren") || v877(x.includeChildren)) && (!Object.hasOwn(x, "includeProgress") || v878(x.includeProgress)) && (!Object.hasOwn(x, "includeInstructions") || v879(x.includeInstructions)) && Object.keys(x).every((key) => ["chatId","limit","before","after","includeActivity","includeAgentStatus","includeSubagents","includeChildren","includeProgress","includeInstructions"].includes(key)); }
 function v870(x: unknown): boolean { return v26(x); }
 function v871(x: unknown): boolean { return typeof x === "number" && Number.isSafeInteger(x) && x >= 1 && x <= 100; }
 function v872(x: unknown): boolean { return v26(x); }
@@ -1423,7 +1423,7 @@ function v917(x: unknown): boolean { return v26(x); }
 function v918(x: unknown): boolean { return v780(x); }
 function v919(x: unknown): boolean { return v807(x); }
 function v920(x: unknown): boolean { return v846(x); }
-function v921(x: unknown): boolean { return object(x) && (Object.hasOwn(x, "chatId") && v922(x.chatId)); }
+function v921(x: unknown): boolean { return object(x) && (Object.hasOwn(x, "chatId") && v922(x.chatId)) && Object.keys(x).every((key) => ["chatId"].includes(key)); }
 function v922(x: unknown): boolean { return v26(x); }
 function v923(x: unknown): boolean { return object(x) && (Object.hasOwn(x, "requested") && v924(x.requested)) && Object.keys(x).every((key) => ["requested"].includes(key)); }
 function v924(x: unknown): boolean { return x === true; }

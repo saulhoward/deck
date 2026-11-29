@@ -11,8 +11,8 @@ import { responseResult } from "./responses.js";
 const row = (chatId: string) => ({ chatId, kind: "task", title: "Saved", machineId: "offline-worker", cwd: "/saved/cwd" });
 
 test("discovery requires bounded, safe, ordered and request-scoped pages, not health/ownership evidence", () => {
-  for (const args of [{}, { limit: 1, ignored: true }, { after: "9007199254740991" }]) assert.equal(validDiscoveryArgs(args), true);
-  for (const args of [{ limit: 0 }, { limit: null }, { limit: "1" }, { after: "1\n" }, { after: "9007199254740992" }]) assert.equal(validDiscoveryArgs(args), false);
+  for (const args of [{}, { limit: 1 }, { after: "9007199254740991" }]) assert.equal(validDiscoveryArgs(args), true);
+  for (const args of [{ limit: 1, ignored: true }, { limit: 0 }, { limit: null }, { limit: "1" }, { after: "1\n" }, { after: "9007199254740992" }]) assert.equal(validDiscoveryArgs(args), false);
   for (const page of [{ items: [] }, { items: [], next: "8" }, { items: [row("4")], next: "9" }, { items: [row("4")], next: "4" }]) {
     assert.equal(validDiscoveryPage(page, { limit: 1, after: "3" }), true);
     assert.deepEqual(responseResult({ version: 1, id: "read", ok: true, result: page }, "read", { command: "list_chats", args: { limit: 1, after: "3" } }), page);
@@ -61,10 +61,11 @@ test("IPC rejects invalid discovery args before reading and invalid serialized p
       const reply = await call(args); assert.equal(reply.ok, false); assert.equal((reply.error as { code: string }).code, "invalid");
     }
     assert.equal(calls.length, 0);
-    assert.equal((await call({ limit: 1, extension: "ignored" })).ok, true);
-    assert.deepEqual(calls, [{ limit: 1 }]); // Extensions are not forwarded.
+    assert.equal(((await call({ limit: 1, extension: "refused" })).error as { code: string }).code, "invalid");
+    assert.equal((await call({ limit: 1 })).ok, true);
+    assert.deepEqual(calls, [{ limit: 1 }]);
     for (const includeObservations of [true, false]) {
-      assert.equal((await call({ limit: 1, includeObservations, extension: "ignored" })).ok, true);
+      assert.equal((await call({ limit: 1, includeObservations })).ok, true);
       assert.deepEqual(calls.at(-1), { limit: 1, includeObservations });
     }
     assert.equal((await call()).ok, true); assert.equal((await call(null)).ok, true);
