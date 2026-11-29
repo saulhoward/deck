@@ -29,6 +29,8 @@ const Fixture = struct {
     control: tcp.fd_t,
     a: std.mem.Allocator,
     clients: ?[2]tcp.fd_t = null,
+    client: ?wire.WorkerRexClient = null,
+    root: ?[]const u8 = null,
     fn init(a: std.mem.Allocator) !Fixture {
         return initClient(a, null);
     }
@@ -36,9 +38,18 @@ const Fixture = struct {
         return initCapabilities(a, client, false);
     }
     fn initCapabilities(a: std.mem.Allocator, client: ?wire.WorkerRexClient, mcp: bool) !Fixture {
-        return initLauncher(a, client, mcp, false, "hub");
+        return launch(a, client, mcp, false, "hub", false);
     }
-    fn initLauncher(a: std.mem.Allocator, client: ?wire.WorkerRexClient, mcp: bool, launcher: bool, hub_id: []const u8) !Fixture {
+    // A loopback Rex link, as automatic enrollment builds it. Every Rex
+    // registration pins a task client and the launcher capability.
+    fn initRex(a: std.mem.Allocator, hub_id: []const u8) !Fixture {
+        const root = try relayTemp(a);
+        errdefer std.Io.Dir.cwd().deleteTree(io, root) catch {};
+        var fixture = try launch(a, .{ .executable = "/bin/echo", .socket = try std.fs.path.join(a, &.{ root, "client.sock" }) }, false, true, hub_id, true);
+        fixture.root = root;
+        return fixture;
+    }
+    fn launch(a: std.mem.Allocator, client: ?wire.WorkerRexClient, mcp: bool, launcher: bool, hub_id: []const u8, rex: bool) !Fixture {
         tcp.ignorePipe();
         const address = try std.Io.net.IpAddress.parse("127.0.0.1", 0);
         const listener = try address.listen(io, .{ .reuse_address = true });
@@ -47,14 +58,22 @@ const Fixture = struct {
         const control = try Native.pipe();
         const client_requests = if (client != null) try Native.pipe() else null;
         const client_replies = if (client != null) try Native.pipe() else null;
-        const hosts = try a.alloc(wire.RemoteHost, 1);
-        hosts[0] = .{ .machineId = machine, .peer = peer, .client = false, .implementation = implementation, .capabilities = worker.configuredCapabilities(client, mcp, launcher), .rexClient = client };
+        const capabilities = worker.configuredCapabilities(client, mcp, launcher);
         const link = try a.create(Link);
-        link.* = .{ .native = Native.testing(), .registry = .{ .version = 1, .hubId = hub_id, .hosts = hosts }, .index = 0, .tailscale = "test-only", .listener = listener, .verify = verified, .input = requests[0], .output = response[1], .control = control[0], .clients = if (client_requests) |r| .{ .output = r[1], .input = client_replies.?[0] } else null };
+        link.* = .{ .native = Native.testing(), .listener = listener, .input = requests[0], .output = response[1], .control = control[0], .clients = if (client_requests) |r| .{ .output = r[1], .input = client_replies.?[0] } else null };
+        if (rex) {
+            link.rex = .{ .version = 1, .hubId = hub_id, .machineId = machine, .implementation = implementation, .capabilities = capabilities, .rexClient = client.? };
+        } else {
+            const hosts = try a.alloc(wire.RemoteHost, 1);
+            hosts[0] = .{ .machineId = machine, .peer = peer, .client = false, .implementation = implementation, .capabilities = capabilities, .rexClient = client };
+            link.registry = .{ .version = 1, .hubId = hub_id, .hosts = hosts };
+            link.tailscale = "test-only";
+            link.verify = verified;
+        }
         const thread = try std.Thread.spawn(.{}, Link.serve, .{link});
         try tcp.nonblock(response[0], true);
         if (client_requests) |r| try tcp.nonblock(r[0], true);
-        return .{ .a = a, .link = link, .address = listener.socket.address, .thread = thread, .input = requests[1], .output = response[0], .control = control[1], .clients = if (client_requests) |r| .{ r[0], client_replies.?[1] } else null };
+        return .{ .a = a, .link = link, .address = listener.socket.address, .thread = thread, .input = requests[1], .output = response[0], .control = control[1], .clients = if (client_requests) |r| .{ r[0], client_replies.?[1] } else null, .client = client };
     }
     fn deinit(self: *Fixture) void {
         Native.close(self.control);
@@ -62,6 +81,7 @@ const Fixture = struct {
         if (self.clients) |fds| for (fds) |fd| Native.close(fd);
         self.thread.join();
         Native.close(self.output);
+        if (self.root) |root| std.Io.Dir.cwd().deleteTree(io, root) catch {};
     }
     fn send(self: *Fixture, bytes: []const u8) !void {
         var header: [4]u8 = undefined;
@@ -94,6 +114,8 @@ const Fixture = struct {
 const Runner = struct {
     address: std.Io.net.IpAddress,
     journal: []const u8,
+    // Set for a loopback Rex link; null drives the registry link.
+    link: ?*Link = null,
     stop: std.atomic.Value(bool) = .init(false),
     thread: ?std.Thread = null,
     error_seen: ?anyerror = null,
@@ -102,8 +124,15 @@ const Runner = struct {
     mcp: ?[]const u8 = null,
     launcher: bool = false,
     native: ?Native = null,
+    fn rex(fixture: *const Fixture, journal: []const u8) Runner {
+        return .{ .address = fixture.address, .journal = journal, .link = fixture.link, .client = fixture.client, .hub_id = fixture.link.rex.?.hubId.?, .launcher = true };
+    }
     fn run(self: *Runner) void {
-        worker.session(self.native orelse Native.testing(), .{ .version = 1, .hubId = self.hub_id, .machineId = machine, .hubPeer = peer, .hubAddress = "test-injected-address", .rexClient = self.client, .mcp = self.mcp, .launcher = if (self.launcher) true else null }, implementation, "test-only", self.journal, self.address, verified, &self.stop) catch |err| {
+        const native = self.native orelse Native.testing();
+        (if (self.link != null)
+            worker.sessionLoopback(native, .{ .hubId = self.hub_id, .machineId = machine, .rexClient = self.client, .launcher = self.launcher }, implementation, self.journal, self.address, &self.stop, null)
+        else
+            worker.session(native, .{ .version = 1, .hubId = self.hub_id, .machineId = machine, .hubPeer = peer, .hubAddress = "test-injected-address", .rexClient = self.client, .mcp = self.mcp, .launcher = if (self.launcher) true else null }, implementation, "test-only", self.journal, self.address, verified, &self.stop)) catch |err| {
             self.error_seen = err;
         };
     }
@@ -111,7 +140,7 @@ const Runner = struct {
         const previous = checks.load(.monotonic);
         self.thread = try std.Thread.spawn(.{}, run, .{self});
         const start_time = tcp.now(io);
-        while (checks.load(.monotonic) < previous + (if (self.client != null) @as(usize, 6) else 4)) {
+        while (if (self.link) |link| !link.connected.load(.acquire) else checks.load(.monotonic) < previous + (if (self.client != null) @as(usize, 6) else 4)) {
             if (tcp.now(io) - start_time > 5000) return error.TestTimeout;
             try io.sleep(.fromMilliseconds(10), .awake);
         }
@@ -121,6 +150,11 @@ const Runner = struct {
         if (self.thread) |thread| {
             thread.join();
             self.thread = null;
+            // A restart must not mistake the old generation for its own.
+            if (self.link) |link| {
+                const start_time = tcp.now(io);
+                while (link.connected.load(.acquire) and tcp.now(io) - start_time < 5000) io.sleep(.fromMilliseconds(10), .awake) catch return;
+            }
         }
     }
 };
@@ -138,6 +172,7 @@ fn waitFile(dir: std.Io.Dir, name: []const u8) !void {
 const Fake = struct {
     data: tcp.fd_t,
     control: tcp.fd_t,
+    clients: ?tcp.fd_t = null,
     fn connect(fixture: *Fixture) !Fake {
         const data = try tcp.connect(fixture.address);
         errdefer Native.close(data);
@@ -153,13 +188,23 @@ const Fake = struct {
         try tcp.send(io, control, wire.RemoteLinkHeader{ .version = 1, .channel = .control, .hubId = "hub", .machineId = machine, .connectionId = challenge.value.connectionId });
         const control_ack = try tcp.receive(io, control);
         defer tcp.a.free(control_ack);
-        return .{ .data = data, .control = control };
+        if (fixture.clients == null) return .{ .data = data, .control = control };
+        const clients = try tcp.connect(fixture.address);
+        errdefer Native.close(clients);
+        try tcp.send(io, clients, wire.RemoteLinkHeader{ .version = 1, .channel = .clients, .hubId = "hub", .machineId = machine, .connectionId = challenge.value.connectionId });
+        const clients_ack = try tcp.receive(io, clients);
+        defer tcp.a.free(clients_ack);
+        return .{ .data = data, .control = control, .clients = clients };
     }
     fn close(self: Fake) void {
         tcp.shutdown(self.data);
         tcp.shutdown(self.control);
         Native.close(self.data);
         Native.close(self.control);
+        if (self.clients) |fd| {
+            tcp.shutdown(fd);
+            Native.close(fd);
+        }
     }
 };
 
@@ -245,7 +290,7 @@ test "link inventory is a hub-local bounded observation, never a worker effect" 
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
     const a = arena.allocator();
-    var fixture = try Fixture.init(a);
+    var fixture = try Fixture.initRex(a, "hub");
     defer fixture.deinit();
     const probe = try fixture.request("9223372036854775808", "/", "link_status", wire.NativeArguments{});
     try fixture.send(probe);
@@ -275,7 +320,7 @@ test "remote sockets preserve exact receipts across lost replies and explicit re
     const journal_path = try std.fs.path.join(a, &.{ cwd, "ops" });
     var journal = try tmp.dir.openDir(io, "ops", .{});
     defer journal.close(io);
-    var fixture = try Fixture.init(a);
+    var fixture = try Fixture.initRex(a, "hub");
     defer fixture.deinit();
     const write = try fixture.request("1", cwd, "write", .{ .path = "file", .content = "once" });
     const exact = try std.mem.concat(a, u8, &.{ "\n ", write, "\n" });
@@ -293,7 +338,7 @@ test "remote sockets preserve exact receipts across lost replies and explicit re
     try std.testing.expectEqualStrings("effect_uncertain", (try fixture.reply()).object.get("code").?.string);
     const receipt = try journal.readFileAlloc(io, "1.json", a, .limited(4096));
     try tmp.dir.writeFile(io, .{ .sub_path = "file", .data = "external" });
-    var runner: Runner = .{ .address = fixture.address, .journal = journal_path };
+    var runner = Runner.rex(&fixture, journal_path);
     defer runner.end();
     try runner.start();
     // Reconnection alone does not replay any accepted request.
@@ -332,14 +377,14 @@ test "remote cancellation drains bash independently and another host survives di
     const cwd = try tmp.dir.realPathFileAlloc(io, ".", a);
     try tmp.dir.createDir(io, "ops1", .default_dir);
     try tmp.dir.createDir(io, "ops2", .default_dir);
-    var first = try Fixture.init(a);
+    var first = try Fixture.initRex(a, "hub");
     defer first.deinit();
-    var second = try Fixture.init(a);
+    var second = try Fixture.initRex(a, "hub");
     defer second.deinit();
-    var one: Runner = .{ .address = first.address, .journal = try std.fs.path.join(a, &.{ cwd, "ops1" }) };
+    var one = Runner.rex(&first, try std.fs.path.join(a, &.{ cwd, "ops1" }));
     defer one.end();
     try one.start();
-    var two: Runner = .{ .address = second.address, .journal = try std.fs.path.join(a, &.{ cwd, "ops2" }) };
+    var two = Runner.rex(&second, try std.fs.path.join(a, &.{ cwd, "ops2" }));
     defer two.end();
     try two.start();
     try first.send(try first.request("10", cwd, "bash", .{ .command = "touch started; sleep 30; touch escaped", .timeout = 60 }));
@@ -364,7 +409,7 @@ test "remote invalid and duplicate connection traffic cannot replace a live gene
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
     const a = arena.allocator();
-    var fixture = try Fixture.init(a);
+    var fixture = try Fixture.initRex(a, "hub");
     defer fixture.deinit();
     // A wrong implementation closes only the attempted connection.
     const invalid = try tcp.connect(fixture.address);
@@ -403,9 +448,9 @@ test "remote cancellation remains live while result pipes are saturated" {
     defer tmp.cleanup();
     const cwd = try tmp.dir.realPathFileAlloc(io, ".", a);
     try tmp.dir.createDir(io, "ops", .default_dir);
-    var fixture = try Fixture.init(a);
+    var fixture = try Fixture.initRex(a, "hub");
     defer fixture.deinit();
-    var runner: Runner = .{ .address = fixture.address, .journal = try std.fs.path.join(a, &.{ cwd, "ops" }) };
+    var runner = Runner.rex(&fixture, try std.fs.path.join(a, &.{ cwd, "ops" }));
     defer runner.end();
     try runner.start();
     const large = try a.alloc(u8, 64000);
@@ -574,18 +619,14 @@ test "verified third channel relays exact task calls; detach/reconnect never rep
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
     const journal = try tmp.dir.realPathFileAlloc(io, ".", a);
-    const root = try relayTemp(a);
-    defer std.Io.Dir.cwd().deleteTree(io, root) catch {};
-    const client: wire.WorkerRexClient = .{ .executable = "/bin/echo", .socket = try std.fs.path.join(a, &.{ root, "client.sock" }) };
-    var fixture = try Fixture.initClient(a, client);
+    var fixture = try Fixture.initRex(a, "hub");
     defer fixture.deinit();
-    var runner: Runner = .{ .address = fixture.address, .journal = journal, .client = client };
+    const client = fixture.client.?;
+    var runner = Runner.rex(&fixture, journal);
     defer runner.end();
-    const before = checks.load(.monotonic);
     try runner.start();
     const local = try clientConnect(client.socket);
     defer local.close(io);
-    try std.testing.expect(checks.load(.monotonic) >= before + 6); // both ends, all three actual sockets
     const scope: wire.TaskClientScope = .{ .hubId = "12345678-1234-1234-1234-123456789abc", .chatId = "17", .allocationId = "12345678-1234-1234-1234-123456789abc", .blockId = "block:12345678-1234-1234-1234-123456789abc" };
     // A full local frame that cannot fit the larger network envelope is refused
     // locally; it must not fence native effects or other task clients.
@@ -777,71 +818,60 @@ test "the worker independently refuses a wrong peer on its third socket before p
     try std.testing.expectEqualStrings("offline", (try fixture.reply()).object.get("code").?.string);
 }
 
-test "launcher opt-in isolates authority on verified relay; exact bytes and late results never replay" {
+test "launcher relay isolates authority; exact bytes and late results never replay" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
     const a = arena.allocator();
     const hub_id = "12345678-1234-4234-8234-123456789abc";
-    for ([_]bool{ false, true }) |approved| {
-        const root = try relayTemp(a);
-        defer std.Io.Dir.cwd().deleteTree(io, root) catch {};
-        const client: wire.WorkerRexClient = .{ .executable = "/bin/echo", .socket = try std.fs.path.join(a, &.{ root, "client.sock" }) };
-        var fixture = try Fixture.initLauncher(a, client, false, approved, hub_id);
-        defer fixture.deinit();
-        var runner: Runner = .{ .address = fixture.address, .journal = root, .client = client, .hub_id = hub_id, .launcher = approved };
-        defer runner.end();
-        try runner.start();
-        const authority: wire.LauncherScope = .{ .hubId = hub_id };
-        const scope: wire.TaskClientScope = .{ .hubId = hub_id, .chatId = "2", .allocationId = hub_id, .blockId = "block:12345678-1234-4234-8234-123456789abc" };
-        const original = " {\"version\":1, \"command\":\"launch_create\", \"args\":{\"title\":\" exact 🧪 title \"}} ";
-        const local = try clientConnect(client.socket);
-        defer local.close(io);
-        try tcp.send(io, local.socket.handle, wire.TaskClientRequest{ .launcher = authority, .body = original });
-        var eof: [1]u8 = undefined;
-        if (!approved) {
-            try std.testing.expectError(error.EndOfStream, tcp.readUntil(io, local.socket.handle, &eof, tcp.now(io) + 5000));
-            var reader: tcp.Reader = .{};
-            defer reader.deinit();
-            try std.testing.expect(try reader.read(io, fixture.clients.?[0]) == null);
-            continue;
-        }
-        const first = try relayRequest(a, fixture.clients.?[0]);
-        try std.testing.expectEqualStrings(original, first.value.body);
-        try std.testing.expect(first.value.scope == null);
-        try std.testing.expectEqualStrings(hub_id, first.value.launcher.?.hubId);
-        for ([_]bool{ false, true }) |oversized| {
-            const bad = try clientConnect(client.socket);
-            defer bad.close(io);
-            const bytes = try a.alloc(u8, 128 * 1024 + 1);
-            @memset(bytes, 'x');
-            const encoded = try std.json.Stringify.valueAlloc(a, wire.TaskClientRequest{ .launcher = authority, .scope = if (oversized) null else scope, .body = if (oversized) bytes else "{}" }, .{});
-            var header: [4]u8 = undefined;
-            std.mem.writeInt(u32, &header, @intCast(encoded.len), .big);
-            try tcp.writeUntil(io, bad.socket.handle, &header, tcp.now(io) + 5000);
-            try tcp.writeUntil(io, bad.socket.handle, encoded, tcp.now(io) + 5000);
-            try std.testing.expectError(error.EndOfStream, tcp.readUntil(io, bad.socket.handle, &eof, tcp.now(io) + 5000));
-        }
-        runner.end();
-        runner.stop.store(false, .release);
-        try runner.start();
-        try relayReply(a, fixture.clients.?[1], first.value, "{\"old\":true}");
-        const next = try clientConnect(client.socket);
-        defer next.close(io);
-        try tcp.send(io, next.socket.handle, wire.TaskClientRequest{ .launcher = authority, .body = "{\"observe\":true}" });
-        const second = try relayRequest(a, fixture.clients.?[0]);
-        try std.testing.expectEqualStrings("{\"observe\":true}", second.value.body);
-        try std.testing.expect(!std.mem.eql(u8, first.value.connectionId, second.value.connectionId));
-        try relayReply(a, fixture.clients.?[1], second.value, "{\"new\":true}");
-        const result = try tcp.receive(io, next.socket.handle);
-        defer tcp.a.free(result);
-        try std.testing.expectEqualStrings("{\"new\":true}", result);
-        const forged_client = try clientConnect(client.socket);
-        defer forged_client.close(io);
-        try tcp.send(io, forged_client.socket.handle, wire.TaskClientRequest{ .launcher = authority, .body = "{}" });
-        var forged = (try relayRequest(a, fixture.clients.?[0])).value;
-        forged.launcher = null;
-        forged.scope = scope;
-        try relayReply(a, fixture.clients.?[1], forged, "{\"private\":true}");
-        try std.testing.expectError(error.EndOfStream, tcp.readUntil(io, forged_client.socket.handle, &eof, tcp.now(io) + 5000));
+    var fixture = try Fixture.initRex(a, hub_id);
+    defer fixture.deinit();
+    const client = fixture.client.?;
+    var runner = Runner.rex(&fixture, fixture.root.?);
+    defer runner.end();
+    try runner.start();
+    const authority: wire.LauncherScope = .{ .hubId = hub_id };
+    const scope: wire.TaskClientScope = .{ .hubId = hub_id, .chatId = "2", .allocationId = hub_id, .blockId = "block:12345678-1234-4234-8234-123456789abc" };
+    const original = " {\"version\":1, \"command\":\"launch_create\", \"args\":{\"title\":\" exact 🧪 title \"}} ";
+    const local = try clientConnect(client.socket);
+    defer local.close(io);
+    try tcp.send(io, local.socket.handle, wire.TaskClientRequest{ .launcher = authority, .body = original });
+    var eof: [1]u8 = undefined;
+    const first = try relayRequest(a, fixture.clients.?[0]);
+    try std.testing.expectEqualStrings(original, first.value.body);
+    try std.testing.expect(first.value.scope == null);
+    try std.testing.expectEqualStrings(hub_id, first.value.launcher.?.hubId);
+    for ([_]bool{ false, true }) |oversized| {
+        const bad = try clientConnect(client.socket);
+        defer bad.close(io);
+        const bytes = try a.alloc(u8, 128 * 1024 + 1);
+        @memset(bytes, 'x');
+        const encoded = try std.json.Stringify.valueAlloc(a, wire.TaskClientRequest{ .launcher = authority, .scope = if (oversized) null else scope, .body = if (oversized) bytes else "{}" }, .{});
+        var header: [4]u8 = undefined;
+        std.mem.writeInt(u32, &header, @intCast(encoded.len), .big);
+        try tcp.writeUntil(io, bad.socket.handle, &header, tcp.now(io) + 5000);
+        try tcp.writeUntil(io, bad.socket.handle, encoded, tcp.now(io) + 5000);
+        try std.testing.expectError(error.EndOfStream, tcp.readUntil(io, bad.socket.handle, &eof, tcp.now(io) + 5000));
     }
+    runner.end();
+    runner.stop.store(false, .release);
+    try runner.start();
+    try relayReply(a, fixture.clients.?[1], first.value, "{\"old\":true}");
+    const next = try clientConnect(client.socket);
+    defer next.close(io);
+    try tcp.send(io, next.socket.handle, wire.TaskClientRequest{ .launcher = authority, .body = "{\"observe\":true}" });
+    const second = try relayRequest(a, fixture.clients.?[0]);
+    try std.testing.expectEqualStrings("{\"observe\":true}", second.value.body);
+    try std.testing.expect(!std.mem.eql(u8, first.value.connectionId, second.value.connectionId));
+    try relayReply(a, fixture.clients.?[1], second.value, "{\"new\":true}");
+    const result = try tcp.receive(io, next.socket.handle);
+    defer tcp.a.free(result);
+    try std.testing.expectEqualStrings("{\"new\":true}", result);
+    const forged_client = try clientConnect(client.socket);
+    defer forged_client.close(io);
+    try tcp.send(io, forged_client.socket.handle, wire.TaskClientRequest{ .launcher = authority, .body = "{}" });
+    var forged = (try relayRequest(a, fixture.clients.?[0])).value;
+    forged.launcher = null;
+    forged.scope = scope;
+    try relayReply(a, fixture.clients.?[1], forged, "{\"private\":true}");
+    try std.testing.expectError(error.EndOfStream, tcp.readUntil(io, forged_client.socket.handle, &eof, tcp.now(io) + 5000));
 }

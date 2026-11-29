@@ -138,7 +138,11 @@ const TransportTrust = union(enum) {
 // peer verification. Broken streams retain the same uncertainty/receipt rules.
 pub fn sessionRex(native: Native, config: SessionConfig, implementation: []const u8, journal: []const u8, tunnel: *@import("rex_forward.zig").Tunnel, stop_flag: *std.atomic.Value(bool), mcp: ?*const @import("mcp_profiles.zig").Profiles) !void {
     if (!try tunnel.alive()) return error.RexForwardUnavailable;
-    return sessionWithTrust(native, config, implementation, journal, try std.Io.net.IpAddress.parse("127.0.0.1", tunnel.port), .rex, stop_flag, mcp);
+    return sessionLoopback(native, config, implementation, journal, try std.Io.net.IpAddress.parse("127.0.0.1", tunnel.port), stop_flag, mcp);
+}
+// The forwarded tunnel's local end. Tests reach the hub link directly here.
+pub fn sessionLoopback(native: Native, config: SessionConfig, implementation: []const u8, journal: []const u8, address: std.Io.net.IpAddress, stop_flag: *std.atomic.Value(bool), mcp: ?*const @import("mcp_profiles.zig").Profiles) !void {
+    return sessionWithTrust(native, config, implementation, journal, address, .rex, stop_flag, mcp);
 }
 fn sessionWithTrust(native: Native, config: SessionConfig, implementation: []const u8, journal: []const u8, address: std.Io.net.IpAddress, transport_trust: TransportTrust, stop_flag: *std.atomic.Value(bool), mcp: ?*const @import("mcp_profiles.zig").Profiles) !void {
     if (config.launcher) |enabled| if (!enabled or config.rexClient == null) return error.InvalidWorkerConfig;
