@@ -1,17 +1,17 @@
 import * as wire from "./generated/contracts.js";
-import { validSafePiId, type ReplyContext } from "./mutation-contracts.js";
+import { type ReplyContext } from "./mutation-contracts.js";
 
 export const thinkingLevels: readonly wire.ThinkingLevel[] = ["off", "minimal", "low", "medium", "high", "xhigh", "max"];
 export function sameSelection(a: wire.ModelSelection, b: wire.ModelSelection): boolean {
   return a.provider === b.provider && a.modelId === b.modelId && a.thinkingLevel === b.thinkingLevel;
 }
 export function validModelSettingsArgs(command: string, value: unknown): boolean {
-  if (command === "model_settings") return wire.validModelSettingsArgs(value) && validSafePiId(value.chatId);
-  if (command === "set_model_settings") return wire.validSetModelSettingsArgs(value) && validSafePiId(value.chatId);
+  if (command === "model_settings") return wire.validModelSettingsArgs(value) && wire.validPiId(value.chatId);
+  if (command === "set_model_settings") return wire.validSetModelSettingsArgs(value) && wire.validPiId(value.chatId);
   return true;
 }
 export function validModelSettingsSnapshot(value: unknown): value is wire.ModelSettingsSnapshot {
-  if (!wire.validModelSettingsSnapshot(value) || !validSafePiId(value.chatId)) return false;
+  if (!wire.validModelSettingsSnapshot(value) || !wire.validPiId(value.chatId)) return false;
   const ids = new Set<string>();
   return value.models.every((m) => {
     const id = JSON.stringify([m.provider, m.modelId]);

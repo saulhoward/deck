@@ -2,12 +2,8 @@ const std = @import("std");
 const wire = @import("generated/contracts.zig");
 const V = std.json.Value;
 
-pub fn safeId(value: V) bool {
-    if (!wire.validPiId(value)) return false;
-    return (std.fmt.parseInt(u64, value.string, 10) catch return false) <= 9007199254740991;
-}
 pub fn precedes(parent: V, child: V) bool {
-    if (!safeId(parent) or !safeId(child)) return false;
+    if (!wire.validPiId(parent) or !wire.validPiId(child)) return false;
     return (std.fmt.parseInt(u64, parent.string, 10) catch return false) < (std.fmt.parseInt(u64, child.string, 10) catch return false);
 }
 // Navigation metadata, never captured-child ownership. The containing generated

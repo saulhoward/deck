@@ -81,10 +81,6 @@ test "private exchange budget includes partial replies and blocked request write
     try std.testing.expectError(error.RuntimeTimeout, transfer(io, &child, .write, large, pipe_io.now(io) + 100));
 }
 
-fn safePiId(value: std.json.Value) bool {
-    if (!contracts.validPiId(value)) return false;
-    return (std.fmt.parseInt(u64, value.string, 10) catch return false) <= 9007199254740991;
-}
 fn units(value: std.json.Value, maximum: usize) bool {
     if (value != .string) return false;
     var iter = (std.unicode.Utf8View.init(value.string) catch return false).iterator();
@@ -106,20 +102,20 @@ pub fn validCommandArgs(command: []const u8, raw: std.json.Value) bool {
     if (std.mem.eql(u8, command, "list_hosts")) return args == .object and args.object.count() == 0;
     if (std.mem.eql(u8, command, "list_chats")) {
         if (!contracts.validListChatsArgs(args)) return false;
-        return if (args.object.get("after")) |after| safePiId(after) else true;
+        return if (args.object.get("after")) |after| contracts.validPiId(after) else true;
     }
     if (std.mem.eql(u8, command, "history")) {
-        if (!contracts.validHistoryArgs(args) or !safePiId(args.object.get("chatId").?)) return false;
+        if (!contracts.validHistoryArgs(args) or !contracts.validPiId(args.object.get("chatId").?)) return false;
         const before = args.object.get("before");
         const after = args.object.get("after");
         if (before != null and after != null) return false;
-        if (before) |value| if (!safePiId(value)) return false;
-        if (after) |value| if (!std.mem.eql(u8, value.string, "0") and !safePiId(value)) return false;
+        if (before) |value| if (!contracts.validPiId(value)) return false;
+        if (after) |value| if (!std.mem.eql(u8, value.string, "0") and !contracts.validPiId(value)) return false;
     }
-    if (std.mem.eql(u8, command, "admit")) return contracts.validAdmitArgs(args) and safePiId(args.object.get("chatId").?) and units(args.object.get("requestId").?, 200) and units(args.object.get("text").?, 200000);
+    if (std.mem.eql(u8, command, "admit")) return contracts.validAdmitArgs(args) and contracts.validPiId(args.object.get("chatId").?) and units(args.object.get("requestId").?, 200) and units(args.object.get("text").?, 200000);
     if (std.mem.eql(u8, command, "create_managed_child")) {
         if (!contracts.validCreateManagedChildArgs(args)) return false;
-        return safePiId(args.object.get("parentChatId").?) and units(args.object.get("requestId").?, 200) and (if (args.object.get("title")) |title| @import("task_brief.zig").title(title.string) else managed_child.problemBrief(args)) and @import("task_brief.zig").fields(args);
+        return contracts.validPiId(args.object.get("parentChatId").?) and units(args.object.get("requestId").?, 200) and (if (args.object.get("title")) |title| @import("task_brief.zig").title(title.string) else managed_child.problemBrief(args)) and @import("task_brief.zig").fields(args);
     }
     if (std.mem.eql(u8, command, "create_task")) {
         if (!contracts.validCreateTaskArgs(args) or !units(args.object.get("requestId").?, 200) or !units(args.object.get("machineId").?, 200000)) return false;
@@ -129,11 +125,11 @@ pub fn validCommandArgs(command: []const u8, raw: std.json.Value) bool {
         return units(args.object.get("title").?, 200000) and units(args.object.get("cwd").?, 200000);
     }
     if (std.mem.eql(u8, command, "import_instructions")) {
-        if (!contracts.validInstructionImportArgs(args) or !safePiId(args.object.get("chatId").?)) return false;
+        if (!contracts.validInstructionImportArgs(args) or !contracts.validPiId(args.object.get("chatId").?)) return false;
         return units(args.object.get("requestId").?, 200) and units(args.object.get("machineId").?, 200000) and units(args.object.get("cwd").?, 200000);
     }
-    if (std.mem.eql(u8, command, "stop")) return contracts.validStopArgs(args) and safePiId(args.object.get("chatId").?);
-    if (std.mem.eql(u8, command, "rex_startup")) return contracts.validRexStartupArgs(args) and safePiId(args.object.get("chatId").?);
+    if (std.mem.eql(u8, command, "stop")) return contracts.validStopArgs(args) and contracts.validPiId(args.object.get("chatId").?);
+    if (std.mem.eql(u8, command, "rex_startup")) return contracts.validRexStartupArgs(args) and contracts.validPiId(args.object.get("chatId").?);
     return true;
 }
 pub fn validClientRequest(request: std.json.Value) bool {
@@ -158,11 +154,11 @@ fn subagentReadArgs(allocator: std.mem.Allocator, args: std.json.Value, child: s
     return nested;
 }
 fn subagentChild(parent: std.json.Value, child: std.json.Value) bool {
-    if (!safePiId(parent) or !safePiId(child)) return false;
+    if (!contracts.validPiId(parent) or !contracts.validPiId(child)) return false;
     return (std.fmt.parseInt(u64, child.string, 10) catch return false) > (std.fmt.parseInt(u64, parent.string, 10) catch return false);
 }
 fn validSubagentViewArgs(args: std.json.Value) bool {
-    if (!contracts.validSubagentViewArgs(args) or !safePiId(args.object.get("chatId").?)) return false;
+    if (!contracts.validSubagentViewArgs(args) or !contracts.validPiId(args.object.get("chatId").?)) return false;
     const name = args.object.get("name");
     const child = args.object.get("childId");
     if ((name == null) == (child == null)) return false;
@@ -221,7 +217,7 @@ fn validSubagentViewReply(args: std.json.Value, expected_hub: ?std.json.Value, v
         const kind = binding.object.get("kind") orelse return false;
         if (!std.mem.eql(u8, kind.string, "subagent")) return false;
         const parent = binding.object.get("parentChatId") orelse return false;
-        if (!std.mem.eql(u8, parent.string, args.object.get("chatId").?.string) or !safePiId(binding.object.get("ownerTaskId") orelse return false)) return false;
+        if (!std.mem.eql(u8, parent.string, args.object.get("chatId").?.string) or !contracts.validPiId(binding.object.get("ownerTaskId") orelse return false)) return false;
     }
     return (!std.mem.eql(u8, operation, "message_content") or message_content.validPage(nested, result)) and
         (!std.mem.eql(u8, operation, "history") or validHistoryReply(nested, result)) and
@@ -238,7 +234,7 @@ fn hasBrief(args: std.json.Value) bool {
     return args.object.contains("problem") or args.object.contains("description");
 }
 pub fn validCreationAck(args: std.json.Value, result: std.json.Value) bool {
-    if (!validCommandArgs("create_task", args) or !contracts.validCreateTaskAck(result) or !safePiId(result.object.get("chatId").?)) return false;
+    if (!validCommandArgs("create_task", args) or !contracts.validCreateTaskAck(result) or !contracts.validPiId(result.object.get("chatId").?)) return false;
     const brief = result.object.get("brief");
     if (!hasBrief(args)) return brief == null;
     if (brief == null or !@import("task_brief.zig").valid(brief.?)) return false;
@@ -286,7 +282,7 @@ fn validDiscoveryReply(args: std.json.Value, result: std.json.Value) bool {
             else => unreachable, // Generated integer guard ran above.
         };
         if (args.object.get("after")) |value| {
-            if (!safePiId(value)) return false;
+            if (!contracts.validPiId(value)) return false;
             after = std.fmt.parseInt(u64, value.string, 10) catch return false;
         }
     }
@@ -295,7 +291,7 @@ fn validDiscoveryReply(args: std.json.Value, result: std.json.Value) bool {
     var previous = after;
     for (items) |item| {
         const id = item.object.get("chatId").?;
-        if (!safePiId(id)) return false;
+        if (!contracts.validPiId(id)) return false;
         const current = std.fmt.parseInt(u64, id.string, 10) catch return false;
         if (current <= previous) return false;
         previous = current;
@@ -303,11 +299,11 @@ fn validDiscoveryReply(args: std.json.Value, result: std.json.Value) bool {
         const parent = item.object.get("parentChatId");
         const owner = item.object.get("ownerTaskId");
         if ((parent == null) != (owner == null)) return false;
-        if (parent) |value| if (!safePiId(value) or !safePiId(owner.?)) return false;
+        if (parent) |value| if (!contracts.validPiId(value) or !contracts.validPiId(owner.?)) return false;
         if (item.object.get("brief")) |brief| if (!@import("task_brief.zig").valid(brief)) return false;
     }
     if (result.object.get("next")) |value| {
-        if (!safePiId(value)) return false;
+        if (!contracts.validPiId(value)) return false;
         const next = std.fmt.parseInt(u64, value.string, 10) catch return false;
         if (next <= after or next < previous) return false;
     }
@@ -324,12 +320,12 @@ fn historyNumber(value: std.json.Value) u64 {
 }
 fn validHistoryReply(args: std.json.Value, result: std.json.Value) bool {
     if (!validCommandArgs("history", args) or !contracts.validHistoryPage(result) or !views.validAttachments(args, result)) return false;
-    if (!safePiId(args.object.get("chatId").?)) return false;
+    if (!contracts.validPiId(args.object.get("chatId").?)) return false;
     const before = args.object.get("before");
     const after = args.object.get("after");
     if (before != null and after != null) return false;
-    if (before) |value| if (!safePiId(value)) return false;
-    if (after) |value| if (!std.mem.eql(u8, value.string, "0") and !safePiId(value)) return false;
+    if (before) |value| if (!contracts.validPiId(value)) return false;
+    if (after) |value| if (!std.mem.eql(u8, value.string, "0") and !contracts.validPiId(value)) return false;
     const items = result.object.get("items").?.array.items;
     const limit = if (args.object.get("limit")) |value| historyNumber(value) else 100;
     if (items.len > limit) return false;
@@ -346,8 +342,8 @@ fn validHistoryReply(args: std.json.Value, result: std.json.Value) bool {
                 if (origin == .object) {
                     if (origin.object.get("kind")) |tag| {
                         if (tag == .string and std.mem.eql(u8, tag.string, "task-tool")) {
-                            if (!contracts.validHistoryAgentOrigin(origin) or !safePiId(origin.object.get("chatId").?) or !safePiId(origin.object.get("taskId").?)) return false;
-                            if (origin.object.get("chain")) |chain| if (!safePiId(chain.object.get("rootChatId").?) or !safePiId(chain.object.get("replyToChatId").?)) return false;
+                            if (!contracts.validHistoryAgentOrigin(origin) or !contracts.validPiId(origin.object.get("chatId").?) or !contracts.validPiId(origin.object.get("taskId").?)) return false;
+                            if (origin.object.get("chain")) |chain| if (!contracts.validPiId(chain.object.get("rootChatId").?) or !contracts.validPiId(chain.object.get("replyToChatId").?)) return false;
                         }
                     }
                 }
@@ -368,7 +364,7 @@ fn validHistoryReply(args: std.json.Value, result: std.json.Value) bool {
         }
     }
     if (result.object.get("next")) |value| {
-        if (!safePiId(value) or items.len == 0) return false;
+        if (!contracts.validPiId(value) or items.len == 0) return false;
         const next = std.fmt.parseInt(u64, value.string, 10) catch return false;
         if (next != previous) return false;
     }
@@ -404,14 +400,14 @@ pub fn validReply(request: std.json.Value, reply: std.json.Value) bool {
     if (std.mem.eql(u8, command, "list_chats")) return validDiscoveryReply(args, result);
     if (std.mem.eql(u8, command, "message_content")) return message_content.validPage(args, result);
     if (std.mem.eql(u8, command, "history")) return validHistoryReply(args, result);
-    if (std.mem.eql(u8, command, "admit")) return contracts.validAdmitArgs(args) and safePiId(args.object.get("chatId").?) and contracts.validAdmitAck(result) and safePiId(result.object.get("submissionId").?);
+    if (std.mem.eql(u8, command, "admit")) return contracts.validAdmitArgs(args) and contracts.validPiId(args.object.get("chatId").?) and contracts.validAdmitAck(result) and contracts.validPiId(result.object.get("submissionId").?);
     if (std.mem.eql(u8, command, "create_managed_child")) return validManagedChildAck(args, result);
     if (std.mem.eql(u8, command, "create_task")) return validCreationAck(args, result);
-    if (std.mem.eql(u8, command, "import_instructions")) return contracts.validInstructionImportArgs(args) and safePiId(args.object.get("chatId").?) and contracts.validInstructionImportAck(result) and safePiId(result.object.get("chatId").?) and safePiId(result.object.get("taskId").?) and std.mem.eql(u8, args.object.get("chatId").?.string, result.object.get("chatId").?.string) and std.mem.eql(u8, args.object.get("requestId").?.string, result.object.get("requestId").?.string);
-    if (std.mem.eql(u8, command, "stop")) return contracts.validStopArgs(args) and safePiId(args.object.get("chatId").?) and contracts.validStopAck(result);
+    if (std.mem.eql(u8, command, "import_instructions")) return contracts.validInstructionImportArgs(args) and contracts.validPiId(args.object.get("chatId").?) and contracts.validInstructionImportAck(result) and contracts.validPiId(result.object.get("chatId").?) and contracts.validPiId(result.object.get("taskId").?) and std.mem.eql(u8, args.object.get("chatId").?.string, result.object.get("chatId").?.string) and std.mem.eql(u8, args.object.get("requestId").?.string, result.object.get("requestId").?.string);
+    if (std.mem.eql(u8, command, "stop")) return contracts.validStopArgs(args) and contracts.validPiId(args.object.get("chatId").?) and contracts.validStopAck(result);
     if (std.mem.eql(u8, command, "rex_startup")) {
         const hub_id = request.object.get("hubId") orelse return false;
-        if (!contracts.validTransportId(hub_id) or !contracts.validRexStartupArgs(args) or !safePiId(args.object.get("chatId").?) or !contracts.validRexStartupAck(result) or !safePiId(result.object.get("chatId").?) or !safePiId(result.object.get("taskId").?)) return false;
+        if (!contracts.validTransportId(hub_id) or !contracts.validRexStartupArgs(args) or !contracts.validPiId(args.object.get("chatId").?) or !contracts.validRexStartupAck(result) or !contracts.validPiId(result.object.get("chatId").?) or !contracts.validPiId(result.object.get("taskId").?)) return false;
         return std.mem.eql(u8, args.object.get("chatId").?.string, result.object.get("chatId").?.string) and
             std.mem.eql(u8, args.object.get("allocationId").?.string, result.object.get("allocationId").?.string) and
             std.mem.eql(u8, args.object.get("blockId").?.string, result.object.get("blockId").?.string);

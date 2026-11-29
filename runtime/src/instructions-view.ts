@@ -1,12 +1,10 @@
 // Bounded, text-free public projection. No Pi/worker runtime is loaded by the client.
-import { validSafePiId } from "./mutation-contracts.js";
-import { validInstructionTaskState, validInstructionOutcome, validInstructionRejection, type InstructionSourceView, type InstructionResultView, type InstructionTaskView, type InstructionSnapshot } from "./generated/contracts.js";
+import { validInstructionTaskState, validInstructionOutcome, validInstructionRejection, type InstructionSourceView, type InstructionResultView, type InstructionTaskView, type InstructionSnapshot, validPiId } from "./generated/contracts.js";
 import { validSource, validInstructionTask } from "./view-contracts.js";
 import { prefixUnits } from "./view-text.js";
 import type { JsonValue } from "@earendil-works/chord";
 import type { TaskRecord } from "@earendil-works/pi-durable";
 function object(value: unknown): Record<string, unknown> | undefined { return value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : undefined; }
-const validInstructionId = validSafePiId;
 // Domain projection may omit invalid/private stored data; wire ingress below
 // never normalizes a malformed sample into a valid one.
 function sourceView(value: unknown): InstructionSourceView | undefined {
@@ -23,7 +21,7 @@ function resultView(value: unknown): InstructionResultView | undefined {
 }
 function importView(value: unknown): InstructionTaskView | undefined {
   const task = object(value);
-  if (!task || !validInstructionId(task.taskId) || !validInstructionTaskState(task.state)) return;
+  if (!task || !validPiId(task.taskId) || !validInstructionTaskState(task.state)) return;
   const outcome = task.state === "terminal" && validInstructionOutcome(task.outcome) ? task.outcome : undefined;
   const projected = outcome === "completed" ? resultView(task.result) : undefined;
   const result = projected?.status === "applied" && projected.source.taskId !== task.taskId ? undefined : projected;

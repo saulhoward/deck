@@ -1,8 +1,7 @@
-import { validToolInventory as validWireInventory, validToolInventoryStatus, type ToolInventory, type ToolInventoryStatus } from "./generated/contracts.js";
-import { validSafePiId } from "./mutation-contracts.js";
+import { validToolInventory as validWireInventory, validToolInventoryStatus, type ToolInventory, type ToolInventoryStatus, validPiId } from "./generated/contracts.js";
 
 export function validToolInventory(value: unknown, chatId?: string): value is ToolInventory {
-  if (!validWireInventory(value) || !validSafePiId(value.chatId) || (chatId !== undefined && value.chatId !== chatId)) return false;
+  if (!validWireInventory(value) || !validPiId(value.chatId) || (chatId !== undefined && value.chatId !== chatId)) return false;
   if (Buffer.byteLength(JSON.stringify(value)) > 64 * 1024) return false;
   const names = new Set<string>(), profiles = new Set<string>();
   for (const tool of value.builtins) {

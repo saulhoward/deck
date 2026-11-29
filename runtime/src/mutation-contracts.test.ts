@@ -4,7 +4,7 @@ import test from "node:test";
 import type { DeckRuntime } from "./deck.js";
 import { validAdmitArgs, validInstructionImportAck, validPiId } from "./generated/contracts.js";
 import { serveIpc } from "./ipc.js";
-import { validMutationAck, validMutationArgs, validSafePiId } from "./mutation-contracts.js";
+import { validMutationAck, validMutationArgs } from "./mutation-contracts.js";
 import { encodeFrame, FrameDecoder } from "./protocol.js";
 import { responseFrame, responseResult } from "./responses.js";
 
@@ -18,7 +18,7 @@ const commands = ["admit", "create_task", "import_instructions"] as const;
 
 test("generated mutation arguments retain safe-ID/legacy UTF-16 semantic caps without pretending to validate authority", () => {
   for (const command of commands) assert.equal(validMutationArgs(command, args[command]), true);
-  assert.equal(validPiId("9007199254740992"), true); assert.equal(validSafePiId("9007199254740992"), false);
+  assert.equal(validPiId("9007199254740991"), true); assert.equal(validPiId("9007199254740992"), false);
   for (const id of ["0", 2, "2\n", "02", "2e0", "9007199254740992"]) assert.equal(validMutationArgs("admit", { ...args.admit, chatId: id }), false);
   const unicode = { ...args.admit, requestId: "🤖".repeat(101) };
   assert.equal(validAdmitArgs(unicode), true); assert.equal(validMutationArgs("admit", unicode), false);

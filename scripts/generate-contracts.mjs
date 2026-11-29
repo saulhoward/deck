@@ -5,6 +5,8 @@ import { fileURLToPath } from "node:url";
 // Deliberately small compiler, not a general JSON Schema implementation. Unsupported
 // keywords, references, regex constructs and type shapes fail generation, never pass
 // unchecked into one language. Extend the subset only with parity fixtures/tests.
+// The one supported string format, safe-integer, means ASCII decimal digits whose
+// value is at most 2^53-1, so JavaScript can hold the identity as a Number.
 const dialect = "https://json-schema.org/draft/2020-12/schema";
 const quote = JSON.stringify;
 const zigQuote = (text) => '"' + [...Buffer.from(text)].map((byte) => byte === 34 || byte === 92 ? `\\${String.fromCharCode(byte)}` : byte >= 32 && byte < 127 ? String.fromCharCode(byte) : `\\x${byte.toString(16).padStart(2, "0")}`).join("") + '"';
@@ -69,7 +71,7 @@ export function compileSchema(schema) {
   const visit = (node) => {
     insist(!walking.has(node), "recursive references unsupported");
     if (checked.has(node)) return;
-    keys(node, ["description", "$ref", "type", "const", "enum", "anyOf", "oneOf", "properties", "required", "additionalProperties", "minLength", "maxLength", "pattern", "minimum", "maximum", "items", "minItems", "maxItems"]);
+    keys(node, ["description", "$ref", "type", "const", "enum", "anyOf", "oneOf", "properties", "required", "additionalProperties", "minLength", "maxLength", "pattern", "format", "minimum", "maximum", "items", "minItems", "maxItems"]);
     if (node.description !== undefined) insist(typeof node.description === "string", "invalid description");
     const shapeKeys = Object.keys(node).filter((key) => key !== "description");
     checked.add(node); walking.add(node);
@@ -106,7 +108,8 @@ export function compileSchema(schema) {
       insist(node.minItems === undefined || (Number.isSafeInteger(node.minItems) && node.minItems >= 0 && node.minItems <= node.maxItems), "invalid array minimum");
       visit(node.items);
     } else if (node.type === "string") {
-      insist(shapeKeys.every((key) => ["type", "minLength", "maxLength", "pattern"].includes(key)), "unsupported string constraint");
+      insist(shapeKeys.every((key) => ["type", "minLength", "maxLength", "pattern", "format"].includes(key)), "unsupported string constraint");
+      insist(node.format === undefined || node.format === "safe-integer", "unsupported format");
       for (const key of ["minLength", "maxLength"]) if (node[key] !== undefined) insist(Number.isSafeInteger(node[key]) && node[key] >= 0, "invalid string bound");
       insist((node.maxLength ?? Infinity) >= (node.minLength ?? 0), "inverted string bounds");
       if (node.pattern !== undefined) patternTokens(node.pattern);
@@ -194,7 +197,7 @@ ${Object.entries(node.properties).map(([key, child]) => {
     if (node.anyOf || node.oneOf) return (node.anyOf ?? node.oneOf).map((child) => `${fn(child)}(x)`).join(" || ");
     if (node.enum) return node.enum.map((value) => `x === ${quote(value)}`).join(" || ");
     if (Object.hasOwn(node, "const")) return `x === ${quote(node.const)}`;
-    if (node.type === "string") return [`string(x, ${node.minLength ?? 0}, ${node.maxLength ?? "Infinity"})`, ...(node.pattern === undefined ? [] : [`(new RegExp(${quote(node.pattern)}).exec(x)?.[0] === x)`])].join(" && ");
+    if (node.type === "string") return [`string(x, ${node.minLength ?? 0}, ${node.maxLength ?? "Infinity"})`, ...(node.pattern === undefined ? [] : [`(new RegExp(${quote(node.pattern)}).exec(x)?.[0] === x)`]), ...(node.format === undefined ? [] : ["safeInteger(x)"])].join(" && ");
     if (node.type === "array") return `array(x, ${node.minItems ?? 0}, ${node.maxItems}, ${fn(node.items)})`;
     if (node.type === "integer") return `typeof x === "number" && Number.isSafeInteger(x) && x >= ${node.minimum} && x <= ${node.maximum}`;
     if (node.type === "null") return "x === null";
@@ -207,7 +210,7 @@ ${Object.entries(node.properties).map(([key, child]) => {
     if (node.anyOf || node.oneOf) return `return ${(node.anyOf ?? node.oneOf).map((child) => `${fn(child)}(x)`).join(" or ")};`;
     if (node.enum) return `return x == .string and (${node.enum.map((value) => `std.mem.eql(u8, x.string, ${zigQuote(value)})`).join(" or ")});`;
     if (Object.hasOwn(node, "const")) return typeof node.const === "string" ? `return x == .string and std.mem.eql(u8, x.string, ${zigQuote(node.const)});` : typeof node.const === "boolean" ? `return x == .bool and x.bool == ${node.const};` : `return integer(x, ${node.const}, ${node.const});`;
-    if (node.type === "string") return `if (x != .string) return false;\n    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;\n    ${node.minLength === undefined && node.maxLength === undefined ? "_ = length;" : `if (${[...(node.minLength === undefined ? [] : [`length < ${node.minLength}`]), ...(node.maxLength === undefined ? [] : [`length > ${node.maxLength}`])].join(" or ")}) return false;`}\n    return ${node.pattern === undefined ? "true" : `pattern(x.string, &.{ ${patternTokens(node.pattern).map((token) => `.{ .chars = ${zigQuote(token.chars)}, .min = ${token.min}, .max = ${token.max} }`).join(", ")} })`};`;
+    if (node.type === "string") return `if (x != .string) return false;\n    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;\n    ${node.minLength === undefined && node.maxLength === undefined ? "_ = length;" : `if (${[...(node.minLength === undefined ? [] : [`length < ${node.minLength}`]), ...(node.maxLength === undefined ? [] : [`length > ${node.maxLength}`])].join(" or ")}) return false;`}\n    return ${[...(node.pattern === undefined ? [] : [`pattern(x.string, &.{ ${patternTokens(node.pattern).map((token) => `.{ .chars = ${zigQuote(token.chars)}, .min = ${token.min}, .max = ${token.max} }`).join(", ")} })`]), ...(node.format === undefined ? [] : ["safeInteger(x.string)"])].join(" and ") || "true"};`;
     if (node.type === "array") return `if (x != .array or x.array.items.len < ${node.minItems ?? 0} or x.array.items.len > ${node.maxItems}) return false;\n    for (x.array.items) |value| { if (!${fn(node.items)}(value)) return false; }\n    return true;`;
     if (node.type === "integer") return `return integer(x, ${node.minimum}, ${node.maximum});`;
     if (node.type === "null") return "return x == .null;";
@@ -216,7 +219,7 @@ ${Object.entries(node.properties).map(([key, child]) => {
     return "_ = x;\n    return true;";
   };
   const header = "// Generated by scripts/generate-contracts.mjs from contracts/wire.schema.json. DO NOT EDIT.\n";
-  const ts = header + `function object(x: unknown): x is Record<string, unknown> { return x !== null && typeof x === "object" && !Array.isArray(x); }\nfunction string(x: unknown, min: number, max: number): x is string {\n  if (typeof x !== "string" || !x.isWellFormed()) return false;\n  if (min === 0 && max === Infinity) return true;\n  let length = 0;\n  for (const _ of x) { if (++length > max) return false; }\n  return length >= min;\n}\nfunction array(x: unknown, min: number, max: number, item: (x: unknown) => boolean): boolean {\n  if (!Array.isArray(x) || x.length < min || x.length > max) return false;\n  for (let i = 0; i < x.length; i++) if (!Object.hasOwn(x, i) || !item(x[i])) return false;\n  return true;\n}\n` + Object.entries(definitions).map(([name, node]) => `export type ${name} = ${tsType(node)};\nexport const valid${name} = (x: unknown): x is ${name} => ${tsChecks(node)};\n`).join("") + [...helpers].sort(([a], [b]) => a < b ? -1 : 1).map(([name, body]) => `function ${name}(x: unknown): boolean { return ${body.ts}; }\n`).join("");
+  const ts = header + `function object(x: unknown): x is Record<string, unknown> { return x !== null && typeof x === "object" && !Array.isArray(x); }\nfunction string(x: unknown, min: number, max: number): x is string {\n  if (typeof x !== "string" || !x.isWellFormed()) return false;\n  if (min === 0 && max === Infinity) return true;\n  let length = 0;\n  for (const _ of x) { if (++length > max) return false; }\n  return length >= min;\n}\nfunction array(x: unknown, min: number, max: number, item: (x: unknown) => boolean): boolean {\n  if (!Array.isArray(x) || x.length < min || x.length > max) return false;\n  for (let i = 0; i < x.length; i++) if (!Object.hasOwn(x, i) || !item(x[i])) return false;\n  return true;\n}\nfunction safeInteger(x: string): boolean { return /^[0-9]+$/.test(x) && Number.isSafeInteger(Number(x)); }\n` + Object.entries(definitions).map(([name, node]) => `export type ${name} = ${tsType(node)};\nexport const valid${name} = (x: unknown): x is ${name} => ${tsChecks(node)};\n`).join("") + [...helpers].sort(([a], [b]) => a < b ? -1 : 1).map(([name, body]) => `function ${name}(x: unknown): boolean { return ${body.ts}; }\n`).join("");
   // Validate the entire tree before typed decode. The decoder must ignore
   // extensions globally: a closed root may contain an extensible nested object.
   // The generated guards, not this decoding option, enforce unknown-field policy.
@@ -237,6 +240,16 @@ fn pattern(value: []const u8, tokens: []const Token) bool {
         if (count < token.min) return false;
     }
     return offset == value.len;
+}
+fn safeInteger(value: []const u8) bool {
+    if (value.len == 0) return false;
+    var n: u64 = 0;
+    for (value) |byte| {
+        if (byte < '0' or byte > '9') return false;
+        n = n * 10 + (byte - '0');
+        if (n > 9007199254740991) return false;
+    }
+    return true;
 }
 ` + Object.entries(definitions).map(([name, node]) => `pub const ${name} = ${zigType(node)};\npub fn valid${name}(x: std.json.Value) bool {\n    ${zigBody(node)}\n}\npub fn parse${name}(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(${name}) {\n    const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});\n    defer raw.deinit();\n    if (!valid${name}(raw.value)) return error.InvalidContract;\n    return std.json.parseFromSlice(${name}, allocator, encoded, .{ .ignore_unknown_fields = true });\n}\n`).join("") + [...helpers].sort(([a], [b]) => a < b ? -1 : 1).map(([name, body]) => `fn ${name}(x: std.json.Value) bool {\n    ${body.zig}\n}\n`).join("");
   return { ts, zig };

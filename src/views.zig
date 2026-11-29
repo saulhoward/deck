@@ -1,11 +1,8 @@
 const std = @import("std");
 const wire = @import("generated/contracts.zig");
 
-fn safeId(value: std.json.Value) bool {
-    return wire.validPiId(value) and (std.fmt.parseInt(u64, value.string, 10) catch return false) <= 9007199254740991;
-}
 fn same(actual: std.json.Value, expected: ?std.json.Value) bool {
-    return safeId(actual) and (if (expected) |id| safeId(id) and std.mem.eql(u8, actual.string, id.string) else true);
+    return wire.validPiId(actual) and (if (expected) |id| wire.validPiId(id) and std.mem.eql(u8, actual.string, id.string) else true);
 }
 fn unitsWithin(value: std.json.Value, maximum: usize) bool {
     const view = std.unicode.Utf8View.init(value.string) catch return false;
@@ -20,13 +17,13 @@ fn unitsWithin(value: std.json.Value, maximum: usize) bool {
 fn liveArgs(args: std.json.Value) bool {
     if (args == .null) return true; // Legacy omitted/null envelope args default.
     if (!wire.validLiveViewArgs(args)) return false;
-    return if (args.object.get("chatId")) |id| safeId(id) else true;
+    return if (args.object.get("chatId")) |id| wire.validPiId(id) else true;
 }
 fn instructionArgs(args: std.json.Value) bool {
     if (args == .null) return true;
     if (!wire.validInstructionStatusArgs(args)) return false;
-    if (args.object.get("chatId")) |id| if (!safeId(id)) return false;
-    if (args.object.get("taskId")) |id| if (!safeId(id)) return false;
+    if (args.object.get("chatId")) |id| if (!wire.validPiId(id)) return false;
+    if (args.object.get("taskId")) |id| if (!wire.validPiId(id)) return false;
     return true;
 }
 pub fn validArgs(command: []const u8, args: std.json.Value) bool {
@@ -38,8 +35,8 @@ pub fn validAgentStatus(value: std.json.Value) bool {
     if (!wire.validAgentStatus(value)) return false;
     const state = value.object.get("state").?.string;
     const id = value.object.get("taskId");
-    if (value.object.get("settledTaskId")) |settled| if (!std.mem.eql(u8, state, "working") or !safeId(settled)) return false;
-    if (std.mem.eql(u8, state, "done") or std.mem.eql(u8, state, "error")) return if (id) |v| safeId(v) else false;
+    if (value.object.get("settledTaskId")) |settled| if (!std.mem.eql(u8, state, "working") or !wire.validPiId(settled)) return false;
+    if (std.mem.eql(u8, state, "done") or std.mem.eql(u8, state, "error")) return if (id) |v| wire.validPiId(v) else false;
     return id == null;
 }
 pub fn validSubagents(value: std.json.Value, chat: ?std.json.Value) bool {
@@ -54,7 +51,7 @@ fn validChildItems(value: std.json.Value) bool {
     var previous: u64 = std.math.maxInt(u64);
     for (value.object.get("items").?.array.items) |child| {
         const id = child.object.get("chatId").?;
-        if (!safeId(id)) return false;
+        if (!wire.validPiId(id)) return false;
         const n = std.fmt.parseInt(u64, id.string, 10) catch return false;
         if (n <= parent or n >= previous or !unitsWithin(child.object.get("title").?, 160)) return false;
         if (child.object.get("agentRune")) |rune| if (std.mem.eql(u8, rune.string, "Δ")) return false;
@@ -68,33 +65,33 @@ fn activity(value: std.json.Value, chat: ?std.json.Value) bool {
     if (value.object.get("agentStatus")) |status| if (!validAgentStatus(status)) return false;
     if (value.object.get("subagents")) |children| if (!validSubagents(children, value.object.get("chatId"))) return false;
     if (value.object.get("children")) |children| if (!validManagedChildren(children, value.object.get("chatId"))) return false;
-    if (value.object.get("runTaskId")) |id| if (!safeId(id)) return false;
+    if (value.object.get("runTaskId")) |id| if (!wire.validPiId(id)) return false;
     for (value.object.get("tools").?.array.items) |tool| {
         if (!unitsWithin(tool.object.get("callId").?, 128) or !unitsWithin(tool.object.get("name").?, 80)) return false;
-        if (tool.object.get("taskId")) |id| if (!safeId(id)) return false;
+        if (tool.object.get("taskId")) |id| if (!wire.validPiId(id)) return false;
     }
     return true;
 }
 fn progress(value: std.json.Value, chat: ?std.json.Value) bool {
     if (!wire.validProgressSnapshot(value) or !same(value.object.get("chatId").?, chat)) return false;
     const run = value.object.get("runTaskId");
-    if (run) |id| if (!safeId(id)) return false;
+    if (run) |id| if (!wire.validPiId(id)) return false;
     if (run == null and (value.object.contains("generation") or value.object.contains("tools") or value.object.contains("toolSlotsOmitted"))) return false;
     if (value.object.get("generation")) |generation| if (!unitsWithin(generation.object.get("text").?, 2048)) return false;
     if (value.object.get("tools")) |tools| {
         for (tools.array.items) |tool| {
-            if (!safeId(tool.object.get("taskId").?) or !unitsWithin(tool.object.get("text").?, 512)) return false;
+            if (!wire.validPiId(tool.object.get("taskId").?) or !unitsWithin(tool.object.get("text").?, 512)) return false;
         }
     }
     return true;
 }
 fn source(value: std.json.Value) bool {
-    if (!wire.validInstructionSourceView(value) or !safeId(value.object.get("taskId").?)) return false;
+    if (!wire.validInstructionSourceView(value) or !wire.validPiId(value.object.get("taskId").?)) return false;
     const cwd = value.object.get("cwd").?;
     return std.mem.startsWith(u8, cwd.string, "/") and unitsWithin(cwd, 256) and unitsWithin(value.object.get("machineId").?, 80);
 }
 fn instructionTask(value: std.json.Value) bool {
-    if (!wire.validInstructionTaskView(value) or !safeId(value.object.get("taskId").?)) return false;
+    if (!wire.validInstructionTaskView(value) or !wire.validPiId(value.object.get("taskId").?)) return false;
     const outcome = value.object.get("outcome");
     const result = value.object.get("result");
     const omitted = value.object.contains("resultOmitted");

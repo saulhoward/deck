@@ -2,7 +2,7 @@ import type { LiveState } from "@earendil-works/pi-durable";
 
 import type { ProgressSnapshot, ProgressTool } from "./generated/contracts.js";
 import { PREVIEW_UNITS, TOOL_PREVIEW_UNITS, TOOL_PREVIEW_LIMIT } from "./view-contracts.js";
-import { validSafePiId as id } from "./mutation-contracts.js";
+import { validPiId as id } from "./generated/contracts.js";
 import { tailUnits } from "./view-text.js";
 export { PREVIEW_UNITS, TOOL_PREVIEW_UNITS, TOOL_PREVIEW_LIMIT } from "./view-contracts.js";
 export type { ProgressSnapshot } from "./generated/contracts.js";

@@ -1,6 +1,6 @@
 import { validMessageContentPage } from "./message-content-contracts.js";
 import { validSubagentViewReply } from "./subagent-view-contracts.js";
-import { validAgentNameQuery } from "./generated/contracts.js";
+import { validAgentNameQuery, validPiId } from "./generated/contracts.js";
 // Client-only adapter: shared HTTP validation and existing local drafts, no Pi
 // session, store, execution or replay loop. The renderer owns presentation.
 import { displayText, projectEntry, partBytes, entryBytes } from "./tui-content.js";
@@ -17,7 +17,7 @@ import { DraftStore, type Draft } from "./drafts.js";
 import { hubCommand } from "./hub-client.js";
 import { HubError } from "./responses.js";
 import { validInventoryToolName, validMachineIdentity, validRexUuid, validTuiRequest, validTuiResponse, type TuiRequest, type TuiSnapshot, type TuiEntry, type TuiResponse } from "./generated/contracts.js";
-import { validManagedChildProblem, validManagedParent, validSafePiId, validMutationArgs } from "./mutation-contracts.js";
+import { validManagedChildProblem, validManagedParent, validMutationArgs } from "./mutation-contracts.js";
 
 import { validTaskTarget } from "./task-target.js";
 import { validForm, validBrief, taskCreationCommand, taskCreationArgs } from "./task-brief.js";
@@ -29,11 +29,11 @@ export class TuiRequestNotSent extends Error {}
 
 export function validRequest(value: unknown): value is TuiRequest {
   if (!validTuiRequest(value)) return false;
-  if (["select", "childOpen"].includes(value.action) ? !validSafePiId(value.chatId) : value.chatId !== undefined) return false;
-  if (value.action === "messageContent" ? !validSafePiId(value.entryId) || value.offset === undefined : value.entryId !== undefined || value.offset !== undefined) return false;
-  if (value.after !== undefined && (!["tasks", "newer"].includes(value.action) || !validSafePiId(value.after))) return false;
+  if (["select", "childOpen"].includes(value.action) ? !validPiId(value.chatId) : value.chatId !== undefined) return false;
+  if (value.action === "messageContent" ? !validPiId(value.entryId) || value.offset === undefined : value.entryId !== undefined || value.offset !== undefined) return false;
+  if (value.after !== undefined && (!["tasks", "newer"].includes(value.action) || !validPiId(value.after))) return false;
   if (value.action === "newer" && value.after === undefined) return false;
-  if (value.before !== undefined && (value.action !== "older" || !validSafePiId(value.before))) return false;
+  if (value.before !== undefined && (value.action !== "older" || !validPiId(value.before))) return false;
   if (value.hold !== undefined && value.action !== "poll") return false;
   if (value.action === "configure" ? value.configuration === undefined : value.configuration !== undefined) return false;
   if (value.taskForm !== undefined) return value.action === "create" && value.text === undefined && value.taskTarget === undefined && validForm(value.taskForm);
@@ -48,8 +48,8 @@ export function validReply(value: unknown, id: string, hubId?: string, chatId?: 
   if (!value.ok) return true;
   const s = value.snapshot;
   if (action === "newer") {
-    if (!validSafePiId(after) || s.newerAfter !== after || typeof s.newerFound !== "boolean") return false;
-    if (s.newerNext !== undefined && (!validSafePiId(s.newerNext) || Number(s.newerNext) <= Number(after))) return false;
+    if (!validPiId(after) || s.newerAfter !== after || typeof s.newerFound !== "boolean") return false;
+    if (s.newerNext !== undefined && (!validPiId(s.newerNext) || Number(s.newerNext) <= Number(after))) return false;
     if (s.newerFound && (!s.entries.some(isMessage) || s.entries.some(e => e.id <= Number(after)) ||
       (s.newerNext !== undefined && Number(s.newerNext) < s.entries.at(-1)!.id))) return false;
   } else if (s.newerAfter !== undefined || s.newerFound !== undefined || s.newerNext !== undefined) return false;
@@ -60,11 +60,11 @@ export function validReply(value: unknown, id: string, hubId?: string, chatId?: 
   if (action === "parent" && (!inspectParentChatId || s.inspectParentChatId !== undefined)) return false;
   if (action === "subagent" && s.inspectParentChatId !== (inspectParentChatId ?? chatId)) return false;
   if (action !== undefined && !["subagent", "parent", "select"].includes(action) && s.inspectParentChatId !== inspectParentChatId) return false;
-  if (s.inspectParentChatId !== undefined && (!validSafePiId(s.inspectParentChatId) || Number(s.inspectParentChatId) >= Number(s.chatId) || s.kind !== "subagent" || s.draft !== null || s.tasks !== undefined || s.hosts !== undefined || s.rex !== undefined || (s.clientMode === "task" && s.inspectParentChatId === s.hubChatId))) return false;
-  if (action === "childOpen" && (!validSafePiId(target) || Number(target) <= Number(s.chatId) || s.inspectParentChatId !== undefined || s.kind === "subagent" || !canParticipate(s.clientMode, s.chatId, s.hubChatId))) return false;
-  if (action === "select" && (!validSafePiId(target) || s.inspectParentChatId !== undefined)) return false;
-  if (!validSafePiId(s.chatId) || (hubId !== undefined && hubId !== s.hubId) || (expectedChat !== undefined && expectedChat !== s.chatId)) return false;
-  if (!validSafePiId(s.hubChatId) || (mode !== undefined && s.clientMode !== mode) || (hubChatId !== undefined && s.hubChatId !== hubChatId)) return false;
+  if (s.inspectParentChatId !== undefined && (!validPiId(s.inspectParentChatId) || Number(s.inspectParentChatId) >= Number(s.chatId) || s.kind !== "subagent" || s.draft !== null || s.tasks !== undefined || s.hosts !== undefined || s.rex !== undefined || (s.clientMode === "task" && s.inspectParentChatId === s.hubChatId))) return false;
+  if (action === "childOpen" && (!validPiId(target) || Number(target) <= Number(s.chatId) || s.inspectParentChatId !== undefined || s.kind === "subagent" || !canParticipate(s.clientMode, s.chatId, s.hubChatId))) return false;
+  if (action === "select" && (!validPiId(target) || s.inspectParentChatId !== undefined)) return false;
+  if (!validPiId(s.chatId) || (hubId !== undefined && hubId !== s.hubId) || (expectedChat !== undefined && expectedChat !== s.chatId)) return false;
+  if (!validPiId(s.hubChatId) || (mode !== undefined && s.clientMode !== mode) || (hubChatId !== undefined && s.hubChatId !== hubChatId)) return false;
   if (s.clientMode === "task" && (s.chatId === s.hubChatId || s.tasks !== undefined || s.hosts !== undefined || action === "hosts" || action === "select" || action === "tasks")) return false;
   if (!canParticipate(s.clientMode, s.chatId, s.hubChatId) && s.draft !== null) return false;
   if (s.hosts !== undefined && !validHosts(s.hosts) || action === "hosts" && !s.hosts) return false;
@@ -72,9 +72,9 @@ export function validReply(value: unknown, id: string, hubId?: string, chatId?: 
   if (action === "tasks" && (!s.tasks || s.tasks.after !== after)) return false;
   if (s.tasks) {
     let previous = Number(s.tasks.after ?? 0);
-    if (s.tasks.after !== undefined && !validSafePiId(s.tasks.after)) return false;
-    for (const row of s.tasks.items) { if (!validManagedParent(row.chatId, row) || !validSafePiId(row.chatId) || Number(row.chatId) <= previous || (row.parentChatId !== undefined && (!validSafePiId(row.parentChatId) || row.kind !== "subagent" || Number(row.parentChatId) >= Number(row.chatId)))) return false; previous = Number(row.chatId); }
-    if (s.tasks.next !== undefined && (!validSafePiId(s.tasks.next) || Number(s.tasks.next) <= Number(s.tasks.after ?? 0) || Number(s.tasks.next) < previous)) return false;
+    if (s.tasks.after !== undefined && !validPiId(s.tasks.after)) return false;
+    for (const row of s.tasks.items) { if (!validManagedParent(row.chatId, row) || !validPiId(row.chatId) || Number(row.chatId) <= previous || (row.parentChatId !== undefined && (!validPiId(row.parentChatId) || row.kind !== "subagent" || Number(row.parentChatId) >= Number(row.chatId)))) return false; previous = Number(row.chatId); }
+    if (s.tasks.next !== undefined && (!validPiId(s.tasks.next) || Number(s.tasks.next) <= Number(s.tasks.after ?? 0) || Number(s.tasks.next) < previous)) return false;
   }
   if ((action === "rexStatus" || action === "rexInspect") && !s.rex) return false;
   if (action === "rexInspect" && !s.rex?.inspection) return false;
@@ -138,7 +138,7 @@ export class TuiSession {
     this.startupBlocked = false;
   }
   async registerAttachment(machineId: string, cwd?: string) {
-    if (this.state || this.startupBlocked || !validMachineIdentity(machineId) || !validRexUuid(this.expectedHub) || !validSafePiId(this.selected)) throw new Error("Task attachment requires a pinned hub/task/worker");
+    if (this.state || this.startupBlocked || !validMachineIdentity(machineId) || !validRexUuid(this.expectedHub) || !validPiId(this.selected)) throw new Error("Task attachment requires a pinned hub/task/worker");
     this.startupBlocked = true; this.mode = "task"; this.attachmentMachine = machineId;
     await this.initialize();
     if (cwd !== undefined && this.binding?.cwd !== cwd) throw new Error("Created task workspace changed; no input enabled");
@@ -372,7 +372,7 @@ export class TuiSession {
   }
   private async openChild(childId: string) {
     requireParticipation(this.mode, this.chatId, this.hubChatId);
-    if (!this.supportsManaged || !validSafePiId(childId) || Number(childId) <= Number(this.chatId)) throw new Error("Same-session managed child opening unavailable; no request sent");
+    if (!this.supportsManaged || !validPiId(childId) || Number(childId) <= Number(this.chatId)) throw new Error("Same-session managed child opening unavailable; no request sent");
     return this.command("open_managed_child", { chatId: this.chatId, childId, requestId: randomUUID(), port: this.port }, this.hubId);
   }
   private observeManagedCapabilities(status: any) {

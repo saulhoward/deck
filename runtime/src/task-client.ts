@@ -6,16 +6,15 @@ import { randomUUID } from "node:crypto";
 import { lstat } from "node:fs/promises";
 import { dirname, isAbsolute } from "node:path";
 import { createConnection } from "node:net";
-import { validTaskClientScope, type TaskClientScope } from "./generated/contracts.js";
+import { validTaskClientScope, type TaskClientScope, validPiId } from "./generated/contracts.js";
 import { validClientRequest } from "./command-contracts.js";
-import { validSafePiId } from "./mutation-contracts.js";
 import { HubCallError } from "./hub-client.js";
 import { HubError, responseResult } from "./responses.js";
 import { failurePolicy } from "./command-policy.js";
 import { FrameDecoder, encodeFrame } from "./protocol.js";
 export function taskScope(hubId: unknown, chatId: unknown, allocationId: unknown, blockId: unknown): TaskClientScope {
   const scope = { hubId, chatId, allocationId, blockId };
-  if (!validTaskClientScope(scope) || !validSafePiId(scope.chatId)) throw new Error("Worker task clients require a pinned hub/task/allocation and full REX_BLOCK");
+  if (!validTaskClientScope(scope) || !validPiId(scope.chatId)) throw new Error("Worker task clients require a pinned hub/task/allocation and full REX_BLOCK");
   return scope;
 }
 export async function taskCommand(path: string, scope: TaskClientScope, command: string, args: Record<string, unknown>, expectedHubId?: string, signal?: AbortSignal): Promise<unknown> {

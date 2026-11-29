@@ -11,9 +11,8 @@ import { RexDoc, REX_KIND, type RexInput } from "./rex-allocation.js";
 import { dispatch } from "./ipc.js";
 import { launcherResponse } from "./launcher-hub.js";
 import { validWorkerFrame, validRexRegistration } from "./remote-contracts.js";
-import { validRexRegistrationFrame, type RexWorkerRegistration, type RexRuntimeReady } from "./generated/contracts.js";
+import { validRexRegistrationFrame, type RexWorkerRegistration, type RexRuntimeReady, validPiId } from "./generated/contracts.js";
 import { validClientRequest } from "./command-contracts.js";
-import { validSafePiId } from "./mutation-contracts.js";
 import { validRexAllocationPlan, type TaskRelayFrame, type WorkerRexClient, type ResponseEnvelope } from "./generated/contracts.js";
 import { FrameDecoder, encodeFrame } from "./protocol.js";
 import { responseFrame } from "./responses.js";
@@ -28,7 +27,7 @@ export async function taskClientResponse(runtime: DeckRuntime, machineId: string
   const guard = async () => {
     const refuse = () => { throw new DeckError("conflict", "Remote task scope unavailable; earlier requests may have applied"); };
     try {
-      if (!allowed.has(request.command) || scope.hubId !== runtime.hubId || request.hubId !== scope.hubId || !taskRequestMatchesScope(request.command, args, scope.chatId) || !validSafePiId(scope.chatId) || scope.chatId === String(runtime.main.id)) refuse();
+      if (!allowed.has(request.command) || scope.hubId !== runtime.hubId || request.hubId !== scope.hubId || !taskRequestMatchesScope(request.command, args, scope.chatId) || !validPiId(scope.chatId) || scope.chatId === String(runtime.main.id)) refuse();
       const chat = await runtime.chat(scope.chatId);
       const record = await runtime.harness.commit(tx => tx.conversation(chat.id), context);
       const [binding, agent, doc] = await Promise.all([runtime.harness.snapshot(ChatDoc, chat.id, context), runtime.harness.snapshot(AgentDoc, chat.id, context), runtime.harness.snapshot(RexDoc, chat.id, context)]);

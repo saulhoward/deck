@@ -3,7 +3,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
 import { clampThinkingLevel, getSupportedThinkingLevels, type Models } from "@earendil-works/pi-ai/models";
 import { agentStatus } from "./agent-status.js";
-import { validAgentName, validAgentRune, type SubagentSnapshot, type ManagedChildSnapshot } from "./generated/contracts.js";
+import { validAgentName, validAgentRune, validPiId, type SubagentSnapshot, type ManagedChildSnapshot } from "./generated/contracts.js";
 import { sameSelection } from "./model-settings-contracts.js";
 import { validSetModelSettingsArgs, type ModelRef, type ModelSelection, type ModelSettingsSnapshot, type ModelSettingsAck, type SetModelSettingsArgs } from "./generated/contracts.js";
 import { AgentDoc, createRegistry, configure as configureAgent, defineDoc, defineDocFamily, Harness, LiveDoc, InboxDoc, type ConversationId, type Conversation, type AgentChange, type Cursor, type TaskId, type Tx } from "@earendil-works/pi-durable";
@@ -52,9 +52,8 @@ const TaskRequest = defineDocFamily<{ hash: string; chatId: number }, string>({
 });
 const Identity = defineDoc<{ id: string }>({ kind: "deck.identity", version: 1, scope: "session", initial: () => ({ id: randomUUID() }), checkpointWhen: () => true });
 function positiveId(id: string, kind: string): number {
-  const value = Number(id);
-  if (typeof id !== "string" || !/^[1-9]\d*$/.test(id) || !Number.isSafeInteger(value)) throw new DeckError("invalid", `Invalid ${kind} ID`);
-  return value;
+  if (!validPiId(id)) throw new DeckError("invalid", `Invalid ${kind} ID`);
+  return Number(id);
 }
 function chatId(id: string): ConversationId { return positiveId(id, "conversation") as ConversationId; }
 export type Input = { requestId: string; text: string; mode: "steer" | "followUp"; origin?: { kind: "task-tool"; chatId: string; taskId: string; chain?: MessageChain } };

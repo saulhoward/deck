@@ -3,16 +3,15 @@
 import { defineDoc, GenerationTask, hook, type ToolExecutionApi, type EntryId, type Cursor } from "@earendil-works/pi-durable";
 import type { Context } from "@earendil-works/chord";
 import type { DeckRuntime } from "./deck.js";
-import { validMessageChain, type MessageChain } from "./generated/contracts.js";
+import { validMessageChain, validPiId, type MessageChain } from "./generated/contracts.js";
 export type { MessageChain } from "./generated/contracts.js";
 export const MAX_MESSAGE_HOPS = 8;
 type Cause = { cutoff: number | null; chain: MessageChain | null };
 export const MessageCause = defineDoc<Cause>({ kind: "deck.message-cause", version: 1, scope: "task", initial: () => ({ cutoff: null, chain: null }), checkpointWhen: () => true });
 function object(x: unknown): Record<string, any> { return x && typeof x === "object" && !Array.isArray(x) ? x as Record<string, any> : {}; }
-const id = (v: unknown): v is string => typeof v === "string" && /^[1-9]\d*$/.test(v) && Number.isSafeInteger(Number(v));
 const request = (v: unknown): v is string => typeof v === "string" && v.length > 0 && v.length <= 200;
 export function validChain(c: unknown): c is MessageChain {
-  const v = object(c); return validMessageChain(c) && id(v.rootChatId) && request(v.rootRequestId) && id(v.replyToChatId) && request(v.replyToRequestId) && Number.isInteger(v.hop) && v.hop >= 0 && v.hop <= MAX_MESSAGE_HOPS;
+  const v = object(c); return validMessageChain(c) && validPiId(v.rootChatId) && request(v.rootRequestId) && validPiId(v.replyToChatId) && request(v.replyToRequestId) && Number.isInteger(v.hop) && v.hop >= 0 && v.hop <= MAX_MESSAGE_HOPS;
 }
 export function messageCausality(runtime: () => DeckRuntime) {
   return hook(GenerationTask, { beforeRequest: async (_request, api, context) => {

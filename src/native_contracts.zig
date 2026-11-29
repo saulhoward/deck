@@ -18,10 +18,6 @@ fn id(v: V) ?u64 {
     for (v.string) |b| if (!std.ascii.isDigit(b)) return null;
     return std.fmt.parseInt(u64, v.string, 10) catch null;
 }
-fn safe(v: V) bool {
-    const n = id(v) orelse return false;
-    return n <= 9007199254740991;
-}
 pub fn validCancellationId(n: u64) bool {
     return n > 0 and (n <= 9007199254740991 or n >= (@as(u64, 1) << 63));
 }
@@ -40,7 +36,7 @@ pub fn validRequest(allocator: std.mem.Allocator, v: V) bool {
     const request_id = field(v, "id");
     if (eq(operation, "bash_progress")) {
         const target = field(args, "target");
-        return wire.validNativeProgressArgs(args) and safe(target) and std.mem.startsWith(u8, request_id.string, "progress:") and std.mem.eql(u8, request_id.string[9..], target.string);
+        return wire.validNativeProgressArgs(args) and wire.validPiId(target) and std.mem.startsWith(u8, request_id.string, "progress:") and std.mem.eql(u8, request_id.string[9..], target.string);
     }
     const n = id(request_id) orelse return false;
     if (!validCancellationId(n)) return false;
@@ -58,15 +54,15 @@ pub fn validRequest(allocator: std.mem.Allocator, v: V) bool {
     defer parsed.deinit();
     const plan = parsed.value;
     if (eq(operation, "mcp_call")) {
-        if (!wire.validMachineIdentity(field(v, "machineId")) or !wire.validMcpCallPlan(plan) or !safe(field(plan, "conversationId")) or text(field(plan, "argumentsJSON")).len > 32768 or std.mem.indexOfAny(u8, text(field(plan, "argumentsJSON")), "\r\n") != null) return false;
+        if (!wire.validMachineIdentity(field(v, "machineId")) or !wire.validMcpCallPlan(plan) or !wire.validPiId(field(plan, "conversationId")) or text(field(plan, "argumentsJSON")).len > 32768 or std.mem.indexOfAny(u8, text(field(plan, "argumentsJSON")), "\r\n") != null) return false;
         const args_json = std.json.parseFromSlice(V, allocator, text(field(plan, "argumentsJSON")), .{}) catch return false;
         defer args_json.deinit();
         return args_json.value == .object and @import("mcp_schema.zig").boundedJson(args_json.value);
     }
-    if (eq(operation, "rex_allocate")) return wire.validRexAllocationPlan(plan) and safe(field(plan, "chatId"));
+    if (eq(operation, "rex_allocate")) return wire.validRexAllocationPlan(plan) and wire.validPiId(field(plan, "chatId"));
     if (eq(operation, "rex_inspect")) return @import("rex_open.zig").validInspectionQuery(plan);
     if (eq(operation, "rex_resolve")) return wire.validRexTargetOptions(plan);
-    return wire.validRexAllocationReceiptQuery(plan) and safe(field(plan, "operationId")) and text(field(plan, "request")).len <= 128 * 1024;
+    return wire.validRexAllocationReceiptQuery(plan) and wire.validPiId(field(plan, "operationId")) and text(field(plan, "request")).len <= 128 * 1024;
 }
 pub fn parseRequest(allocator: std.mem.Allocator, body: []const u8) !std.json.Parsed(wire.NativeRequest) {
     if (body.len == 0 or body.len > 1024 * 1024 or !std.unicode.utf8ValidateSlice(body)) return error.InvalidContract;
@@ -102,7 +98,7 @@ pub fn validResult(operation: wire.NativeOperation, v: V) bool {
             const raw = std.json.parseFromSlice(V, std.heap.page_allocator, text(field(v, "output")), .{}) catch return false;
             defer raw.deinit();
             const rid = field(raw.value, "id");
-            if (rid != .string or !std.mem.startsWith(u8, rid.string, "call:") or !safe(.{ .string = rid.string[5..] }) or !@import("mcp_stdio.zig").validRpcReply(raw.value, rid.string)) return false;
+            if (rid != .string or !std.mem.startsWith(u8, rid.string, "call:") or !wire.validPiId(.{ .string = rid.string[5..] }) or !@import("mcp_stdio.zig").validRpcReply(raw.value, rid.string)) return false;
             const r = field(raw.value, "result");
             const failed = field(r, "isError") == .bool and field(r, "isError").bool;
             if (eq(field(v, "code"), "mcp_rpc_error")) return !field(v, "ok").bool and field(raw.value, "error") == .object;

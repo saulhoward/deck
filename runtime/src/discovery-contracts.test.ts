@@ -32,9 +32,9 @@ test("discovery requires bounded, safe, ordered and request-scoped pages, not he
     assert.equal(validDiscoveryPage(page, { limit: 2, after: "3" }), false, JSON.stringify(page));
     assert.throws(() => responseResult({ version: 1, id: "read", ok: true, result: page }, "read", { command: "list_chats", args: { limit: 2, after: "3" } }), /^Error: Invalid chat discovery response; cursor unchanged$/);
   }
-  // These constraints are semantic, not secretly authored in a language type.
+  assert.equal(validChatListPage({ items: [row("9007199254740992")] }), false);
+  // Ordering is semantic, not secretly authored in a language type.
   assert.equal(validChatListPage({ items: [row("5"), row("4")] }), true);
-  assert.equal(validChatListPage({ items: [row("9007199254740992")] }), true);
   assert.equal(validDiscoveryPage({ items: [row("4")] }, { after: "9007199254740992" }), false);
   assert.equal(validDiscoveryPage({ items: [row("4")] }, { limit: 1 }), true);
   assert.equal(validDiscoveryPage({ items: [row("4"), row("5")] }, { limit: 1 }), false);

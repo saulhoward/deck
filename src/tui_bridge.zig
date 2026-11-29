@@ -185,16 +185,16 @@ pub fn validRequest(value: std.json.Value) bool {
     const action = value.object.get("action").?.string;
     const text = value.object.get("text");
     if (std.mem.eql(u8, action, "select") or std.mem.eql(u8, action, "childOpen")) {
-        if (!safeId(value.object.get("chatId") orelse return false)) return false;
+        if (!wire.validPiId(value.object.get("chatId") orelse return false)) return false;
     } else if (value.object.contains("chatId")) return false;
     if (std.mem.eql(u8, action, "messageContent")) {
-        if (!safeId(value.object.get("entryId") orelse return false)) return false;
+        if (!wire.validPiId(value.object.get("entryId") orelse return false)) return false;
         const offset = value.object.get("offset") orelse return false;
         if (offset != .integer or offset.integer < 0 or offset.integer > 16 * 1024 * 1024) return false;
     } else if (value.object.contains("entryId") or value.object.contains("offset")) return false;
-    if (value.object.get("after")) |after| if ((!std.mem.eql(u8, action, "tasks") and !std.mem.eql(u8, action, "newer")) or !safeId(after)) return false;
+    if (value.object.get("after")) |after| if ((!std.mem.eql(u8, action, "tasks") and !std.mem.eql(u8, action, "newer")) or !wire.validPiId(after)) return false;
     if (std.mem.eql(u8, action, "newer") and !value.object.contains("after")) return false;
-    if (value.object.get("before")) |before| if (!std.mem.eql(u8, action, "older") or !safeId(before)) return false;
+    if (value.object.get("before")) |before| if (!std.mem.eql(u8, action, "older") or !wire.validPiId(before)) return false;
     if (value.object.contains("hold") and !std.mem.eql(u8, action, "poll")) return false;
     if ((value.object.contains("taskTarget") or value.object.contains("taskForm")) and !std.mem.eql(u8, action, "create")) return false;
     if (value.object.contains("taskTarget") and value.object.contains("taskForm")) return false;
@@ -212,9 +212,6 @@ pub fn validRequest(value: std.json.Value) bool {
         return content.string.len <= (if (std.mem.eql(u8, action, "create")) @as(usize, 200) else 16384) and std.mem.trim(u8, content.string, " \t\r\n").len > 0;
     }
     return text == null;
-}
-fn safeId(value: std.json.Value) bool {
-    return wire.validPiId(value) and (std.fmt.parseInt(u64, value.string, 10) catch return false) <= 9007199254740991;
 }
 /// Display bytes of one entry: each part's text, tool headings and one
 /// separator between parts. The projector bounds this to 8192 per entry.
@@ -258,7 +255,7 @@ fn validReplyContext(value: std.json.Value, expected: []const u8, hub_id: ?[]con
         const after = request_value.?.after orelse return false;
         const echo = s.object.get("newerAfter") orelse return false;
         const found = s.object.get("newerFound") orelse return false;
-        if (!safeId(echo) or !std.mem.eql(u8, after, echo.string)) return false;
+        if (!wire.validPiId(echo) or !std.mem.eql(u8, after, echo.string)) return false;
         const boundary = std.fmt.parseInt(i64, after, 10) catch return false;
         var last = boundary;
         var message = false;
@@ -274,7 +271,7 @@ fn validReplyContext(value: std.json.Value, expected: []const u8, hub_id: ?[]con
         };
         if (found.bool and !message) return false;
         if (s.object.get("newerNext")) |next| {
-            if (!safeId(next)) return false;
+            if (!wire.validPiId(next)) return false;
             const n = std.fmt.parseInt(i64, next.string, 10) catch return false;
             if (n <= boundary or n < last) return false;
         }
@@ -282,11 +279,10 @@ fn validReplyContext(value: std.json.Value, expected: []const u8, hub_id: ?[]con
     if (hub_id) |id| if (!std.mem.eql(u8, id, s.object.get("hubId").?.string)) return false;
     const chat = s.object.get("chatId").?.string;
     if (!@import("managed_child.zig").validLink(s.object.get("chatId").?, s)) return false;
-    if ((std.fmt.parseInt(u64, chat, 10) catch return false) > 9007199254740991) return false;
     if (chat_id) |id| if (!std.mem.eql(u8, id, chat)) return false;
     if (!@import("tool_inventory.zig").validInventoryFields(s)) return false;
     const hub_chat = s.object.get("hubChatId").?;
-    if (!safeId(hub_chat)) return false;
+    if (!wire.validPiId(hub_chat)) return false;
     const task_mode = std.mem.eql(u8, s.object.get("clientMode").?.string, "task");
     const at_hub = std.mem.eql(u8, chat, hub_chat.string);
     if (task_mode and (at_hub or s.object.contains("tasks") or s.object.contains("hosts"))) return false;
@@ -295,27 +291,27 @@ fn validReplyContext(value: std.json.Value, expected: []const u8, hub_id: ?[]con
     const child = if (s.object.get("kind")) |kind| std.mem.eql(u8, kind.string, "subagent") else false;
     if (((!task_mode and !at_hub) or child) and s.object.get("draft").? != .null) return false;
     if (s.object.get("inspectParentChatId")) |parent| {
-        if (!safeId(parent) or !child or at_hub or s.object.contains("tasks") or s.object.contains("hosts") or s.object.contains("rex") or (task_mode and std.mem.eql(u8, parent.string, hub_chat.string)) or (std.fmt.parseInt(u64, parent.string, 10) catch return false) >= (std.fmt.parseInt(u64, chat, 10) catch return false)) return false;
+        if (!wire.validPiId(parent) or !child or at_hub or s.object.contains("tasks") or s.object.contains("hosts") or s.object.contains("rex") or (task_mode and std.mem.eql(u8, parent.string, hub_chat.string)) or (std.fmt.parseInt(u64, parent.string, 10) catch return false) >= (std.fmt.parseInt(u64, chat, 10) catch return false)) return false;
     }
     if (s.object.get("tasks")) |page| {
         var previous: u64 = 0;
         if (page.object.get("after")) |after| {
-            if (!safeId(after)) return false;
+            if (!wire.validPiId(after)) return false;
             previous = std.fmt.parseInt(u64, after.string, 10) catch return false;
         }
         const first_cursor = previous;
         for (page.object.get("items").?.array.items) |row| {
             const id = row.object.get("chatId").?;
-            if (!safeId(id) or !@import("managed_child.zig").validLink(id, row)) return false;
+            if (!wire.validPiId(id) or !@import("managed_child.zig").validLink(id, row)) return false;
             const n = std.fmt.parseInt(u64, id.string, 10) catch return false;
             if (n <= previous) return false;
             if (row.object.get("parentChatId")) |parent| {
-                if (!safeId(parent) or !std.mem.eql(u8, row.object.get("kind").?.string, "subagent") or (std.fmt.parseInt(u64, parent.string, 10) catch return false) >= n) return false;
+                if (!wire.validPiId(parent) or !std.mem.eql(u8, row.object.get("kind").?.string, "subagent") or (std.fmt.parseInt(u64, parent.string, 10) catch return false) >= n) return false;
             }
             previous = n;
         }
         if (page.object.get("next")) |next| {
-            if (!safeId(next)) return false;
+            if (!wire.validPiId(next)) return false;
             const n = std.fmt.parseInt(u64, next.string, 10) catch return false;
             if (n <= first_cursor or n < previous) return false;
         }

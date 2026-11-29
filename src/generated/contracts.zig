@@ -20,6 +20,16 @@ fn pattern(value: []const u8, tokens: []const Token) bool {
     }
     return offset == value.len;
 }
+fn safeInteger(value: []const u8) bool {
+    if (value.len == 0) return false;
+    var n: u64 = 0;
+    for (value) |byte| {
+        if (byte < '0' or byte > '9') return false;
+        n = n * 10 + (byte - '0');
+        if (n > 9007199254740991) return false;
+    }
+    return true;
+}
 pub const RequestEnvelope = struct {
     version: i64,
     id: TransportId,
@@ -6159,7 +6169,7 @@ pub fn validChatId(x: std.json.Value) bool {
     if (x != .string) return false;
     const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
     _ = length;
-    return pattern(x.string, &.{ .{ .chars = "123456789", .min = 1, .max = 1 }, .{ .chars = "0123456789", .min = 0, .max = 15 } });
+    return pattern(x.string, &.{ .{ .chars = "123456789", .min = 1, .max = 1 }, .{ .chars = "0123456789", .min = 0, .max = 15 } }) and safeInteger(x.string);
 }
 pub fn parseChatId(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(ChatId) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});

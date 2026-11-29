@@ -2,17 +2,14 @@ const std = @import("std");
 const wire = @import("generated/contracts.zig");
 const s = @import("mcp_schema.zig");
 const V = std.json.Value;
-fn safe(v: V) bool {
-    return wire.validPiId(v) and (std.fmt.parseInt(u64, v.string, 10) catch return false) <= 9007199254740991;
-}
 fn unique(v: V) bool {
     for (v.array.items, 0..) |g, i| for (v.array.items[0..i]) |prior| if (s.equal(s.get(g, "machineId"), s.get(prior, "machineId")) and s.equal(s.get(g, "profileId"), s.get(prior, "profileId"))) return false;
     return true;
 }
 pub fn validArgs(command: []const u8, args: V) bool {
     if (std.mem.eql(u8, command, "mcp_catalog")) return args == .object and args.object.count() == 0;
-    if (std.mem.eql(u8, command, "tool_profiles")) return wire.validStopArgs(args) and safe(s.get(args, "chatId"));
-    if (std.mem.eql(u8, command, "set_tool_profiles")) return wire.validMcpGrantArgs(args) and safe(s.get(args, "chatId")) and unique(s.get(args, "profiles"));
+    if (std.mem.eql(u8, command, "tool_profiles")) return wire.validStopArgs(args) and wire.validPiId(s.get(args, "chatId"));
+    if (std.mem.eql(u8, command, "set_tool_profiles")) return wire.validMcpGrantArgs(args) and wire.validPiId(s.get(args, "chatId")) and unique(s.get(args, "profiles"));
     return true;
 }
 pub fn validCatalog(value: V) bool {
@@ -40,7 +37,7 @@ pub fn validCatalog(value: V) bool {
 pub fn validReply(command: []const u8, args: V, result: V) bool {
     if (std.mem.eql(u8, command, "mcp_catalog")) return validCatalog(result);
     if (!std.mem.eql(u8, command, "tool_profiles") and !std.mem.eql(u8, command, "set_tool_profiles")) return true;
-    if (!validArgs(command, args) or !wire.validMcpGrantSnapshot(result) or !safe(s.get(result, "chatId")) or !unique(s.get(result, "profiles")) or !s.equal(s.get(result, "chatId"), s.get(args, "chatId"))) return false;
+    if (!validArgs(command, args) or !wire.validMcpGrantSnapshot(result) or !wire.validPiId(s.get(result, "chatId")) or !unique(s.get(result, "profiles")) or !s.equal(s.get(result, "chatId"), s.get(args, "chatId"))) return false;
     if (std.mem.eql(u8, command, "tool_profiles")) return true;
     const expected = s.get(args, "expectedRevision");
     const rev = s.get(result, "revision");

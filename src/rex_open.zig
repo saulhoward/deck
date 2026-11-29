@@ -10,9 +10,6 @@ fn equal(a: V, b: V) bool {
 fn is(value: V, text: []const u8) bool {
     return equal(value, .{ .string = text });
 }
-fn safeId(value: V) bool {
-    return contracts.validPiId(value) and (std.fmt.parseInt(u64, value.string, 10) catch return false) <= 9007199254740991;
-}
 fn number(value: V) f64 {
     return if (value == .integer) @floatFromInt(value.integer) else value.float;
 }
@@ -26,12 +23,12 @@ pub fn validArgs(command: []const u8, args: V) bool {
         return contracts.validOpenManagedChildArgs(args) and @import("managed_child.zig").precedes(field(args, "chatId"), field(args, "childId"));
     }
     if (std.mem.eql(u8, command, "rex_adopt")) {
-        if (!contracts.validRexAdoptArgs(args) or !safeId(field(args, "chatId"))) return false;
+        if (!contracts.validRexAdoptArgs(args) or !contracts.validPiId(field(args, "chatId"))) return false;
         const target = field(args, "target");
         return @import("mcp_profiles.zig").absolute(field(target, "executable").string) and @import("rex_endpoint.zig").valid(field(target, "server").string) and @import("mcp_profiles.zig").absolute(field(field(args, "bootstrap"), "root").string);
     }
     if (std.mem.eql(u8, command, "rex_open")) {
-        if (!contracts.validRexOpenArgs(args) or !safeId(field(args, "chatId"))) return false;
+        if (!contracts.validRexOpenArgs(args) or !contracts.validPiId(field(args, "chatId"))) return false;
         if (args.object.get("target")) |target| {
             if (target.object.get("executable")) |exe| {
                 if (exe.string.len > 4096 or exe.string[0] != '/' or std.mem.indexOfScalar(u8, exe.string, 0) != null) return false;
@@ -42,7 +39,7 @@ pub fn validArgs(command: []const u8, args: V) bool {
         }
         return true;
     }
-    if (std.mem.eql(u8, command, "rex_status") or std.mem.eql(u8, command, "rex_inspect")) return contracts.validRexReadArgs(args) and safeId(field(args, "chatId"));
+    if (std.mem.eql(u8, command, "rex_status") or std.mem.eql(u8, command, "rex_inspect")) return contracts.validRexReadArgs(args) and contracts.validPiId(field(args, "chatId"));
     return true;
 }
 pub fn validReply(command: []const u8, args: V, hub_id: V, result: V) bool {
@@ -51,14 +48,14 @@ pub fn validReply(command: []const u8, args: V, hub_id: V, result: V) bool {
     if (std.mem.eql(u8, command, "open_managed_child")) {
         if (!contracts.validOpenManagedChildAck(result)) return false;
         const ack = field(result, "ack");
-        return equal(field(args, "chatId"), field(result, "parentChatId")) and equal(field(args, "childId"), field(result, "childId")) and equal(field(args, "childId"), field(ack, "chatId")) and equal(field(args, "requestId"), field(ack, "requestId")) and safeId(field(ack, "taskId"));
+        return equal(field(args, "chatId"), field(result, "parentChatId")) and equal(field(args, "childId"), field(result, "childId")) and equal(field(args, "childId"), field(ack, "chatId")) and equal(field(args, "requestId"), field(ack, "requestId")) and contracts.validPiId(field(ack, "taskId"));
     }
     if (!equal(field(args, "chatId"), field(result, "chatId"))) return false;
-    if (std.mem.eql(u8, command, "rex_adopt")) return contracts.validRexAdoptAck(result) and equal(field(result, "hubId"), hub_id) and equal(field(args, "requestId"), field(result, "requestId")) and safeId(field(result, "taskId"));
-    if (std.mem.eql(u8, command, "rex_open")) return contracts.validRexOpenAck(result) and equal(field(args, "requestId"), field(result, "requestId")) and safeId(field(result, "taskId"));
+    if (std.mem.eql(u8, command, "rex_adopt")) return contracts.validRexAdoptAck(result) and equal(field(result, "hubId"), hub_id) and equal(field(args, "requestId"), field(result, "requestId")) and contracts.validPiId(field(result, "taskId"));
+    if (std.mem.eql(u8, command, "rex_open")) return contracts.validRexOpenAck(result) and equal(field(args, "requestId"), field(result, "requestId")) and contracts.validPiId(field(result, "taskId"));
     if (!equal(field(result, "hubId"), hub_id)) return false;
     const task_id = field(result, "taskId");
-    if (task_id != .null and !safeId(task_id)) return false;
+    if (task_id != .null and !contracts.validPiId(task_id)) return false;
     if (std.mem.eql(u8, command, "rex_inspect")) {
         if (!contracts.validRexInspectionSnapshot(result) or number(field(result, "finishedAtMs")) < number(field(result, "startedAtMs"))) return false;
         const observation = field(result, "observation");
@@ -68,7 +65,7 @@ pub fn validReply(command: []const u8, args: V, hub_id: V, result: V) bool {
     const binding = field(result, "binding");
     if (is(field(result, "status"), "allocated") and binding == .null) return false;
     for ([_]V{ binding, field(result, "previousBinding") }) |item| {
-        if (item != .null and (!equal(field(item, "chatId"), field(args, "chatId")) or !equal(field(item, "hubId"), hub_id) or !safeId(field(item, "taskId")))) return false;
+        if (item != .null and (!equal(field(item, "chatId"), field(args, "chatId")) or !equal(field(item, "hubId"), hub_id) or !contracts.validPiId(field(item, "taskId")))) return false;
     }
     return binding == .null or equal(field(binding, "taskId"), task_id);
 }

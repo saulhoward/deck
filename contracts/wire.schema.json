@@ -206,7 +206,7 @@
       "oneOf": [{ "$ref": "#/$defs/SuccessResponse" }, { "$ref": "#/$defs/ErrorResponse" }]
     },
     "PiId": {
-      "description": "Lossless decimal Pi identity. Positive safe-integer range remains an additional semantic guard; never coerce a numeric JSON ID to a string.",
+      "description": "Lossless decimal Pi identity, positive and at most 2^53-1 through the ChatId safe-integer format; never coerce a numeric JSON ID to a string.",
       "$ref": "#/$defs/ChatId"
     },
     "DurableRequestId": {
@@ -591,7 +591,7 @@
     "RexSessionId": { "type": "string", "pattern": "^session:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$(?![\\s\\S])" },
     "RexWindowId": { "type": "string", "pattern": "^window:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$(?![\\s\\S])" },
     "RexBlockId": { "type": "string", "pattern": "^block:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$(?![\\s\\S])" },
-    "ChatId": { "type": "string", "pattern": "^[1-9][0-9]{0,15}$(?![\\s\\S])" },
+    "ChatId": { "type": "string", "pattern": "^[1-9][0-9]{0,15}$(?![\\s\\S])", "format": "safe-integer" },
     "NullableRexUuid": { "anyOf": [{ "$ref": "#/$defs/RexUuid" }, { "type": "null" }] },
     "RexServer": { "type": "string", "minLength": 1, "maxLength": 307 },
     "RexTargetOptions": {

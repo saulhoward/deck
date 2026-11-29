@@ -16,8 +16,7 @@ pub fn validResponse(value: wire.AgentWizardResponse, here: bool) bool {
     if (here) {
         if (value.ready != null or value.phase == .waiting or (value.phase == .ready) != (value.attachment != null)) return false;
     } else if (value.attachment != null or (value.phase == .ready) != (value.ready != null)) return false;
-    const chat = if (value.ready) |scope| scope.chatId else if (value.attachment) |scope| scope.chatId else return true;
-    return value.saved and (std.fmt.parseInt(u64, chat, 10) catch return false) <= 9007199254740991;
+    return (value.ready == null and value.attachment == null) or value.saved;
 }
 pub fn deinit(self: *Bridge) void {
     self.pipe.deinit();
@@ -103,7 +102,7 @@ test "form replies keep current-terminal attachment distinct from Rex allocation
     mixed = h.value;
     mixed.phase = .blocked;
     try std.testing.expect(!validResponse(mixed, true));
-    mixed = h.value;
-    mixed.attachment.?.chatId = "9007199254740992";
-    try std.testing.expect(!validResponse(mixed, true));
+    const unsafe = try std.mem.replaceOwned(u8, a, here, "\"chatId\":\"2\"", "\"chatId\":\"9007199254740992\"");
+    defer a.free(unsafe);
+    try std.testing.expectError(error.InvalidContract, wire.parseAgentWizardResponse(a, unsafe));
 }

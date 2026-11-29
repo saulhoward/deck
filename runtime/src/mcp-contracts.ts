@@ -63,7 +63,7 @@ export function validCatalog(v: unknown): v is McpCatalog {
   return Buffer.byteLength(JSON.stringify(v)) <= 256 * 1024;
 }
 export function validCallPlan(v: unknown): v is McpCallPlan {
-  if (!validMcpCallPlan(v) || !Number.isSafeInteger(Number(v.conversationId)) || !size(v.argumentsJSON, 32768) || /[\r\n]/.test(v.argumentsJSON)) return false;
+  if (!validMcpCallPlan(v) || !size(v.argumentsJSON, 32768) || /[\r\n]/.test(v.argumentsJSON)) return false;
   try { const args: unknown = parseMcpJson(v.argumentsJSON); return object(args) && boundedJson(args); } catch { return false; }
 }
 export function boundedJson(v: unknown): boolean {

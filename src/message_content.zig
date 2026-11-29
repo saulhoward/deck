@@ -3,10 +3,6 @@ const wire = @import("generated/contracts.zig");
 const V = std.json.Value;
 pub const chunk_bytes = 32768;
 pub const max_bytes = 16777216;
-fn safeId(value: V) bool {
-    if (!wire.validPiId(value)) return false;
-    return (std.fmt.parseInt(u64, value.string, 10) catch return false) <= 9007199254740991;
-}
 fn number(value: V) usize {
     return switch (value) {
         .integer => |n| @intCast(n),
@@ -15,7 +11,7 @@ fn number(value: V) usize {
     };
 }
 pub fn validArgs(value: V) bool {
-    return wire.validMessageContentArgs(value) and safeId(value.object.get("chatId").?) and safeId(value.object.get("entryId").?);
+    return wire.validMessageContentArgs(value) and wire.validPiId(value.object.get("chatId").?) and wire.validPiId(value.object.get("entryId").?);
 }
 // Offset/identity and UTF-8 byte validation, not just generated shape guards.
 // Consumers assembling pages additionally pin totalBytes/sha256 and verify the

@@ -1,11 +1,10 @@
 import { createHash } from "node:crypto";
 import * as wire from "./generated/contracts.js";
-import { validSafePiId } from "./mutation-contracts.js";
 
 export const messageContentChunkBytes = 32768;
 export const messageContentMaxBytes = 16777216;
 export function validMessageContentArgs(value: unknown): value is wire.MessageContentArgs {
-  return wire.validMessageContentArgs(value) && validSafePiId(value.chatId) && validSafePiId(value.entryId);
+  return wire.validMessageContentArgs(value) && wire.validPiId(value.chatId) && wire.validPiId(value.entryId);
 }
 // Shape alone cannot bound UTF-8 bytes or correlate the reply. Across pages the
 // consumer must also pin totalBytes/sha256 and verify the assembled full digest.

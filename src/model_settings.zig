@@ -3,10 +3,6 @@ const wire = @import("generated/contracts.zig");
 fn is(command: []const u8, value: []const u8) bool {
     return std.mem.eql(u8, command, value);
 }
-fn safeId(value: std.json.Value) bool {
-    if (!wire.validPiId(value)) return false;
-    return (std.fmt.parseInt(u64, value.string, 10) catch return false) <= 9007199254740991;
-}
 fn eq(a: std.json.Value, b: std.json.Value, field: []const u8) bool {
     return std.mem.eql(u8, a.object.get(field).?.string, b.object.get(field).?.string);
 }
@@ -18,12 +14,12 @@ fn rank(value: std.json.Value) usize {
     unreachable;
 }
 pub fn validArgs(command: []const u8, args: std.json.Value) bool {
-    if (is(command, "model_settings")) return wire.validModelSettingsArgs(args) and safeId(args.object.get("chatId").?);
-    if (is(command, "set_model_settings")) return wire.validSetModelSettingsArgs(args) and safeId(args.object.get("chatId").?);
+    if (is(command, "model_settings")) return wire.validModelSettingsArgs(args) and wire.validPiId(args.object.get("chatId").?);
+    if (is(command, "set_model_settings")) return wire.validSetModelSettingsArgs(args) and wire.validPiId(args.object.get("chatId").?);
     return true;
 }
 pub fn validSnapshot(value: std.json.Value) bool {
-    if (!wire.validModelSettingsSnapshot(value) or !safeId(value.object.get("chatId").?)) return false;
+    if (!wire.validModelSettingsSnapshot(value) or !wire.validPiId(value.object.get("chatId").?)) return false;
     const models = value.object.get("models").?.array.items;
     for (models, 0..) |model, i| {
         for (models[0..i]) |other| if (same(model, other)) return false;

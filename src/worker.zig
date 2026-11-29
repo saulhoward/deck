@@ -159,7 +159,7 @@ fn allocationReceipt(io: Io, allocator: std.mem.Allocator, journal: Io.Dir, mach
     const original = try std.json.parseFromSlice(RetainedRequest, allocator, query.request, .{});
     defer original.deinit();
     const request = original.value;
-    if (request.version != 1 or !std.mem.eql(u8, request.id, query.operationId) or (try std.fmt.parseInt(u64, request.id, 10)) > 9007199254740991 or !std.mem.eql(u8, request.machineId, machine_id) or !std.mem.eql(u8, request.cwd, cwd) or !std.fs.path.isAbsolute(cwd) or !std.mem.eql(u8, request.operation, "rex_allocate")) return error.InvalidArguments;
+    if (request.version != 1 or !std.mem.eql(u8, request.id, query.operationId) or !std.mem.eql(u8, request.machineId, machine_id) or !std.mem.eql(u8, request.cwd, cwd) or !std.fs.path.isAbsolute(cwd) or !std.mem.eql(u8, request.operation, "rex_allocate")) return error.InvalidArguments;
     const plan = try contracts.parseRexAllocationPlan(allocator, request.args.plan);
     plan.deinit();
     var digest: [32]u8 = undefined;

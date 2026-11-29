@@ -78,10 +78,7 @@ const Content = struct {
     complete: bool = false,
 
     fn init(chat: []const u8, entry: i64) DownloadError!Content {
-        if (chat.len == 0 or chat.len > 16 or chat[0] == '0' or entry <= 0 or entry > 9007199254740991) return error.InvalidMessageContent;
-        for (chat) |c| if (!std.ascii.isDigit(c)) return error.InvalidMessageContent;
-        const chat_number = std.fmt.parseInt(u64, chat, 10) catch return error.InvalidMessageContent;
-        if (chat_number > 9007199254740991) return error.InvalidMessageContent;
+        if (!wire.validPiId(.{ .string = chat }) or entry <= 0 or entry > 9007199254740991) return error.InvalidMessageContent;
         var result: Content = .{ .chat_len = chat.len, .entry = entry };
         @memcpy(result.chat[0..chat.len], chat);
         return result;

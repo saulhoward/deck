@@ -4,11 +4,10 @@ import { validBrief, validBriefBinding } from "./task-brief.js";
 import { validCreateManagedChildArgs, validCreateManagedChildAck, type CreateManagedChildArgs, validAdmitArgs, validAdmitAck, validCreateTaskArgs, validCreateTaskAck, validInstructionImportArgs, validInstructionImportAck, validStopArgs, validStopAck, validRexStartupArgs, validRexStartupAck, validTransportId, validPiId, type StopArgs, type RexStartupArgs, type AdmitArgs, type CreateTaskArgs, type TaskBrief, type InstructionImportArgs, type RequestEnvelope } from "./generated/contracts.js";
 
 export type ReplyContext = Pick<RequestEnvelope, "command" | "args" | "hubId">;
-export const validSafePiId = (value: unknown): value is string => validPiId(value) && Number.isSafeInteger(Number(value));
 // Managed links are navigation metadata, never captured-child ownership.
 // Call only after the containing generated shape guard has succeeded.
 export function validManagedParent(chatId: string, value: { kind?: string; managedParentChatId?: string; parentChatId?: string; ownerTaskId?: string }): boolean {
-  return value.managedParentChatId === undefined || (value.kind === "task" && value.parentChatId === undefined && value.ownerTaskId === undefined && validSafePiId(chatId) && validSafePiId(value.managedParentChatId) && Number(value.managedParentChatId) < Number(chatId));
+  return value.managedParentChatId === undefined || (value.kind === "task" && value.parentChatId === undefined && value.ownerTaskId === undefined && validPiId(chatId) && validPiId(value.managedParentChatId) && Number(value.managedParentChatId) < Number(chatId));
 }
 // Omitted-title mode is a closed problem-only brief, also checked by the direct
 // runtime API before briefFields can discard unknown overrides.
@@ -28,39 +27,39 @@ export function validMutationArgs(command: string, value: unknown): boolean {
   switch (command) {
     // Keep the existing runtime UTF-16 caps in addition to schema code-point
     // bounds. This migration does not widen admission or reinterpret saved bytes.
-    case "admit": return validAdmitArgs(value) && validSafePiId(value.chatId) && value.requestId.length <= 200 && value.text.length <= 200_000;
+    case "admit": return validAdmitArgs(value) && validPiId(value.chatId) && value.requestId.length <= 200 && value.text.length <= 200_000;
     case "create_task": return validCreateTaskArgs(value) && value.requestId.length <= 200 && value.machineId.length <= 200_000 && (hasBrief(value)
       ? validBriefBinding(value.title, value.cwd) && validBrief(briefOf(value))
       : [value.title, value.cwd].every((text) => text.length <= 200_000));
-    case "create_managed_child": return validCreateManagedChildArgs(value) && validSafePiId(value.parentChatId) && value.requestId.length <= 200 && (value.title === undefined ? validManagedChildProblem({ problem: value.problem, description: value.description }) : validBriefBinding(value.title, "/")) && validBrief({ ...(value.problem === undefined ? {} : { problem: value.problem }), ...(value.description === undefined ? {} : { description: value.description }) });
-    case "import_instructions": return validInstructionImportArgs(value) && validSafePiId(value.chatId) && value.requestId.length <= 200 && [value.machineId, value.cwd].every((text) => text.length <= 200_000);
-    case "stop": return validStopArgs(value) && validSafePiId(value.chatId);
-    case "rex_startup": return validRexStartupArgs(value) && validSafePiId(value.chatId);
+    case "create_managed_child": return validCreateManagedChildArgs(value) && validPiId(value.parentChatId) && value.requestId.length <= 200 && (value.title === undefined ? validManagedChildProblem({ problem: value.problem, description: value.description }) : validBriefBinding(value.title, "/")) && validBrief({ ...(value.problem === undefined ? {} : { problem: value.problem }), ...(value.description === undefined ? {} : { description: value.description }) });
+    case "import_instructions": return validInstructionImportArgs(value) && validPiId(value.chatId) && value.requestId.length <= 200 && [value.machineId, value.cwd].every((text) => text.length <= 200_000);
+    case "stop": return validStopArgs(value) && validPiId(value.chatId);
+    case "rex_startup": return validRexStartupArgs(value) && validPiId(value.chatId);
     default: return true; // Not validation/permission for an unmigrated command.
   }
 }
 export function validMutationAck(request: ReplyContext, value: unknown): boolean {
   if (!validMutationArgs(request.command, request.args)) return false;
   switch (request.command) {
-    case "admit": return validAdmitAck(value) && validSafePiId(value.submissionId);
+    case "admit": return validAdmitAck(value) && validPiId(value.submissionId);
     case "create_task": {
-      if (!validCreateTaskAck(value) || !validSafePiId(value.chatId)) return false;
+      if (!validCreateTaskAck(value) || !validPiId(value.chatId)) return false;
       const original = request.args as CreateTaskArgs;
       return hasBrief(original) ? validBrief(value.brief) && value.brief.problem === original.problem && value.brief.description === original.description : value.brief === undefined;
     }
     case "create_managed_child": {
-      if (!validTransportId(request.hubId) || request.hubId.length > 200 || !validCreateManagedChildAck(value) || !validSafePiId(value.chatId) || !validSafePiId(value.parentChatId)) return false;
+      if (!validTransportId(request.hubId) || request.hubId.length > 200 || !validCreateManagedChildAck(value) || !validPiId(value.chatId) || !validPiId(value.parentChatId)) return false;
       const original = request.args as CreateManagedChildArgs;
       return Number(value.parentChatId) < Number(value.chatId) && value.parentChatId === original.parentChatId && validBrief(value.brief) && value.brief.problem === original.problem && value.brief.description === original.description;
     }
     case "import_instructions": {
       const original = request.args as InstructionImportArgs;
-      return validInstructionImportAck(value) && validSafePiId(value.chatId) && validSafePiId(value.taskId) && value.chatId === original.chatId && value.requestId === original.requestId;
+      return validInstructionImportAck(value) && validPiId(value.chatId) && validPiId(value.taskId) && value.chatId === original.chatId && value.requestId === original.requestId;
     }
     case "stop": return validStopAck(value); // Requested only, never drained/idle.
     case "rex_startup": {
       const original = request.args as RexStartupArgs;
-      return validTransportId(request.hubId) && request.hubId.length <= 200 && validRexStartupAck(value) && validSafePiId(value.chatId) && validSafePiId(value.taskId) && value.chatId === original.chatId && value.allocationId === original.allocationId && value.blockId === original.blockId;
+      return validTransportId(request.hubId) && request.hubId.length <= 200 && validRexStartupAck(value) && validPiId(value.chatId) && validPiId(value.taskId) && value.chatId === original.chatId && value.allocationId === original.allocationId && value.blockId === original.blockId;
     }
     default: return true;
   }

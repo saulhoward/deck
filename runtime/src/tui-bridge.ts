@@ -2,7 +2,7 @@ import { once } from "node:events";
 import { FrameDecoder, encodeFrame } from "./protocol.js";
 import { taskCommand, taskScope } from "./task-client.js";
 import { displayText, TuiSession, TuiRequestNotSent, localSession, validRequest, validReply } from "./tui-session.js";
-import { validRexUuid, validMachineIdentity, type TuiResponse } from "./generated/contracts.js";
+import { validRexUuid, validMachineIdentity, validPiId, type TuiResponse } from "./generated/contracts.js";
 import { attachedCommand } from "./attached-client.js";
 import { validMutationArgs } from "./mutation-contracts.js";
 import { bootstrapRecord, hereRecord, bootstrapPath, StartupFiles, finishStartup } from "./agent-storage.js";
@@ -15,7 +15,7 @@ try {
     const key = args[i], value = args[++i];
     if (!value) throw new Error();
     if (key === "--port" && /^\d+$/.test(value)) port = Number(value);
-    else if (key === "--task" && /^[1-9]\d*$/.test(value) && Number.isSafeInteger(Number(value))) chatId = value;
+    else if (key === "--task" && validPiId(value)) chatId = value;
     else if (key === "--hub-id" && value.length <= 200) hubId = value;
     else if (key === "--rex-allocation" && validRexUuid(value)) allocationId = value;
     else if (key === "--worker-socket") workerSocket = value;

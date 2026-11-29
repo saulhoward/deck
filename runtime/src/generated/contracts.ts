@@ -12,6 +12,7 @@ function array(x: unknown, min: number, max: number, item: (x: unknown) => boole
   for (let i = 0; i < x.length; i++) if (!Object.hasOwn(x, i) || !item(x[i])) return false;
   return true;
 }
+function safeInteger(x: string): boolean { return /^[0-9]+$/.test(x) && Number.isSafeInteger(Number(x)); }
 export type RequestEnvelope = { version: 1; id: TransportId; command: string; args?: unknown; hubId?: unknown; [key: string]: unknown };
 export const validRequestEnvelope = (x: unknown): x is RequestEnvelope => object(x) && (Object.hasOwn(x, "version") && v_bad1f32a(x.version)) && (Object.hasOwn(x, "id") && validTransportId(x.id)) && (Object.hasOwn(x, "command") && v_2bee117b(x.command)) && (!Object.hasOwn(x, "args") || v_279924df(x.args)) && (!Object.hasOwn(x, "hubId") || v_279924df(x.hubId));
 export type TransportId = string;
@@ -357,7 +358,7 @@ export const validRexWindowId = (x: unknown): x is RexWindowId => string(x, 0, I
 export type RexBlockId = string;
 export const validRexBlockId = (x: unknown): x is RexBlockId => string(x, 0, Infinity) && (new RegExp("^block:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$(?![\\s\\S])").exec(x)?.[0] === x);
 export type ChatId = string;
-export const validChatId = (x: unknown): x is ChatId => string(x, 0, Infinity) && (new RegExp("^[1-9][0-9]{0,15}$(?![\\s\\S])").exec(x)?.[0] === x);
+export const validChatId = (x: unknown): x is ChatId => string(x, 0, Infinity) && (new RegExp("^[1-9][0-9]{0,15}$(?![\\s\\S])").exec(x)?.[0] === x) && safeInteger(x);
 export type NullableRexUuid = RexUuid | null;
 export const validNullableRexUuid = (x: unknown): x is NullableRexUuid => validRexUuid(x) || v_dc21077a(x);
 export type RexServer = string;

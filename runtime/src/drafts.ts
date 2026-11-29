@@ -1,5 +1,6 @@
 // Local unacknowledged request cache, never an execution queue or transcript store.
-import { validManagedChildProblem, validSafePiId } from "./mutation-contracts.js";
+import { validManagedChildProblem } from "./mutation-contracts.js";
+import { validPiId } from "./generated/contracts.js";
 import { briefFields, validForm } from "./task-brief.js";
 import type { TaskBrief } from "./generated/contracts.js";
 import { createHash, randomUUID } from "node:crypto";
@@ -29,12 +30,12 @@ function text(value: unknown): string {
 function validate(value: unknown): Draft {
   const data = object(value);
   const chatId = text(data.chatId); const id = text(data.requestId);
-  if (!/^[1-9]\d*$/.test(chatId) || !Number.isSafeInteger(Number(chatId)) || !requestId.test(id)) throw new Error("Invalid saved draft identity");
+  if (!validPiId(chatId) || !requestId.test(id)) throw new Error("Invalid saved draft identity");
   if (data.kind === "input" && data.mode === "steer") return { kind: "input", chatId, requestId: id, text: text(data.text), mode: "steer" };
   if (data.kind === "task" && data.managedParentChatId !== undefined) {
     const brief = briefFields(data as TaskBrief);
     if (data.title === undefined) {
-      if (data.machineId !== undefined || data.cwd !== undefined || !validSafePiId(data.managedParentChatId) || !validManagedChildProblem(brief)) throw new Error("Invalid problem-only managed child draft");
+      if (data.machineId !== undefined || data.cwd !== undefined || !validPiId(data.managedParentChatId) || !validManagedChildProblem(brief)) throw new Error("Invalid problem-only managed child draft");
       // Absence is the naming mode, not a placeholder title. Never replace it
       // with a newly generated client name when recovering the exact request.
       return { kind: "task", chatId, requestId: id, managedParentChatId: data.managedParentChatId, ...brief };

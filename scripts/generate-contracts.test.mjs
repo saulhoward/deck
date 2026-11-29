@@ -201,3 +201,37 @@ test("bounded string unions preserve nonnullable aliases and canonical child-nam
     execFileSync("zig", ["test", "probe.zig"], { cwd: directory, stdio: "pipe", timeout: 60_000 });
   } finally { rmSync(directory, { recursive: true, force: true }); }
 });
+
+test("safe-integer strings stop at 2^53-1 identically in TS and Zig", async () => {
+  const probe = { $schema: schema.$schema, $id: "https://deck.invalid/safe-integer", $ref: "#/$defs/PiId", $defs: {
+    ChatId: schema.$defs.ChatId, PiId: schema.$defs.PiId, Digits: { type: "string", format: "safe-integer" },
+  } };
+  const output = compileSchema(probe);
+  const javascript = ts.transpileModule(output.ts, { compilerOptions: { module: ts.ModuleKind.ESNext } }).outputText;
+  const guards = await import(`data:text/javascript;base64,${Buffer.from(javascript).toString("base64")}`);
+  const cases = {
+    PiId: { good: ["1", "10", "9007199254740990", "9007199254740991"], bad: ["0", "01", "9007199254740992", "9007199254740993", "9999999999999999", "18446744073709551616", "-1", "1e3", " 1", "", 1, null] },
+    Digits: { good: ["0", "007", "9007199254740991", "0009007199254740991"], bad: ["9007199254740992", "+1", "-1", "1_000", "1.0", "１", ""] },
+  };
+  for (const [name, { good, bad }] of Object.entries(cases)) {
+    for (const value of good) assert.equal(guards[`valid${name}`](value), true, `${name} ${value}`);
+    for (const value of bad) assert.equal(guards[`valid${name}`](value), false, `${name} ${value}`);
+  }
+  for (const mutation of [(s) => { s.$defs.Digits.format = "int64"; }, (s) => { s.$defs.Digits = { type: "integer", minimum: 0, maximum: 1, format: "safe-integer" }; }]) {
+    const copy = structuredClone(probe); mutation(copy); assert.throws(() => compileSchema(copy), /^Error: Contract schema:/);
+  }
+  const directory = mkdtempSync(join(tmpdir(), "deck-safe-integer-"));
+  try {
+    writeFileSync(join(directory, "contracts.zig"), output.zig);
+    const literals = (values) => values.map((value) => JSON.stringify(JSON.stringify(value))).join(", ");
+    writeFileSync(join(directory, "probe.zig"), `const std = @import("std"); const c = @import("contracts.zig");
+      test "safe-integer bound" {
+        const a = std.testing.allocator;
+        for ([_][]const u8{${literals(cases.PiId.good)}}) |encoded| { const parsed = try c.parsePiId(a, encoded); defer parsed.deinit(); }
+        for ([_][]const u8{${literals(cases.PiId.bad)}}) |encoded| try std.testing.expectError(error.InvalidContract, c.parsePiId(a, encoded));
+        for ([_][]const u8{${literals(cases.Digits.good)}}) |encoded| { const parsed = try c.parseDigits(a, encoded); defer parsed.deinit(); }
+        for ([_][]const u8{${literals(cases.Digits.bad)}}) |encoded| try std.testing.expectError(error.InvalidContract, c.parseDigits(a, encoded));
+      }`);
+    execFileSync("zig", ["test", "probe.zig"], { cwd: directory, stdio: "pipe", timeout: 60_000 });
+  } finally { rmSync(directory, { recursive: true, force: true }); }
+});

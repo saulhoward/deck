@@ -14,10 +14,9 @@ import { prefixUnits } from "./view-text.js";
 import { attachedRequest } from "./attachment-contracts.js";
 import { dispatch } from "./ipc.js";
 import { responseFrame } from "./responses.js";
-import { validSafePiId } from "./mutation-contracts.js";
 import { validWorkerFrame } from "./remote-contracts.js";
 import { validLaunchRequest, validLaunchResponse, launcherBodyLimit } from "./launcher-contracts.js";
-import { type LauncherRequest, type LauncherList, type TaskRelayFrame, type ResponseEnvelope } from "./generated/contracts.js";
+import { type LauncherRequest, type LauncherList, type TaskRelayFrame, type ResponseEnvelope, validPiId } from "./generated/contracts.js";
 export async function launcherResponse(runtime: DeckRuntime, machineId: string, approved: boolean, frame: TaskRelayFrame): Promise<string> {
   if (!validWorkerFrame(frame) || !frame.launcher || frame.scope || Buffer.byteLength(frame.body)>launcherBodyLimit) throw new Error("Invalid launcher envelope");
   const raw: unknown=JSON.parse(frame.body);
@@ -25,7 +24,7 @@ export async function launcherResponse(runtime: DeckRuntime, machineId: string, 
   const request: LauncherRequest=raw;
   const refused=()=>{throw new DeckError("conflict","Launcher scope unavailable; earlier requests may have applied");};
   const task=async(id:string)=>{
-    if(!validSafePiId(id) || id===String(runtime.main.id)) return refused();
+    if(!validPiId(id) || id===String(runtime.main.id)) return refused();
     const cid=Number(id) as ConversationId;
     const record=await runtime.harness.commit(tx=>tx.conversation(cid),context);
     const binding=await runtime.harness.snapshot(ChatDoc,cid,context),agent=await runtime.harness.snapshot(AgentDoc,cid,context);

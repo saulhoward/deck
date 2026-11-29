@@ -1,6 +1,6 @@
 import { Type } from "@earendil-works/pi-ai";
 import { groupedTasks } from "./task-groups.js";
-import { validMessageChain, type MessageChain } from "./generated/contracts.js";
+import { validMessageChain, validPiId, type MessageChain } from "./generated/contracts.js";
 import { defineExtension, defineTool } from "@earendil-works/pi-durable";
 import { ChatDoc } from "./chat-doc.js";
 import type { DeckRuntime } from "./deck.js";
@@ -16,7 +16,6 @@ function result(value: unknown) {
 function object(value: unknown): Record<string, unknown> {
   return value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
 }
-function validId(value: unknown): value is string { return typeof value === "string" && /^[1-9]\d{0,15}$/.test(value) && Number.isSafeInteger(Number(value)); }
 function clipped(text: string, limit: number) { return { text: text.slice(0, limit), ...(text.length > limit ? { clipped: true } : {}) }; }
 
 // A bounded presentation, not a transcript mirror. Never include capture metadata,
@@ -39,9 +38,9 @@ export function inspectionEntry(raw: unknown) {
   if (kind === "deck.input") {
     const data = object(entry.data); addText(data.text);
     const origin = object(data.origin);
-    if (origin.kind === "task-tool" && validId(origin.chatId)) {
+    if (origin.kind === "task-tool" && validPiId(origin.chatId)) {
       source = { kind: "task-tool", chatId: origin.chatId };
-      if (validId(origin.taskId) && typeof data.requestId === "string" && data.requestId.length <= 200 && validMessageChain(origin.chain) && validId(origin.chain.rootChatId) && validId(origin.chain.replyToChatId)) Object.assign(source, { taskId: origin.taskId, requestId: data.requestId, chain: origin.chain });
+      if (validPiId(origin.taskId) && typeof data.requestId === "string" && data.requestId.length <= 200 && validMessageChain(origin.chain) && validPiId(origin.chain.rootChatId) && validPiId(origin.chain.replyToChatId)) Object.assign(source, { taskId: origin.taskId, requestId: data.requestId, chain: origin.chain });
     }
   } else if (["pi.user", "pi.assistant", "pi.tool-result"].includes(kind) && Array.isArray(entry.model)) {
     for (const rawMessage of entry.model) {
@@ -80,10 +79,10 @@ export function taskTools(runtime: () => DeckRuntime) {
         const page = await runtime().listChats({ includeObservations: true, limit: args.limit ?? 10, ...(args.after === undefined ? {} : { after: args.after }) });
         const items = groupedTasks(page.items).filter((item) => args.query === undefined || item.title.toLowerCase().includes(args.query.toLowerCase())).map((item) => ({
           chatId: item.chatId, kind: item.kind, agentName: item.agentName, agentNameAlgorithm: item.agentNameAlgorithm, agentRune: item.agentRune, activity: item.activity, rexState: item.rexState, title: clipped(item.title, 160), ...(item.brief ? { brief: { problem: clipped(item.brief.problem ?? "", 512), description: clipped(item.brief.description ?? "", 1024) } } : {}), machineId: clipped(item.machineId, 80), cwd: clipped(item.cwd, 256),
-          ...(validId(item.managedParentChatId) ? { managedParentChatId: item.managedParentChatId } : {}),
-          ...(validId(item.parentChatId) ? { parentChatId: item.parentChatId } : {}),
-          ...(validId(item.ownerTaskId) ? { ownerTaskId: item.ownerTaskId } : {}),
-          ...((item.managedParentChatId && !validId(item.managedParentChatId)) || (item.parentChatId && !validId(item.parentChatId)) || (item.ownerTaskId && !validId(item.ownerTaskId)) ? { linksOmitted: true } : {}),
+          ...(validPiId(item.managedParentChatId) ? { managedParentChatId: item.managedParentChatId } : {}),
+          ...(validPiId(item.parentChatId) ? { parentChatId: item.parentChatId } : {}),
+          ...(validPiId(item.ownerTaskId) ? { ownerTaskId: item.ownerTaskId } : {}),
+          ...((item.managedParentChatId && !validPiId(item.managedParentChatId)) || (item.parentChatId && !validPiId(item.parentChatId)) || (item.ownerTaskId && !validPiId(item.ownerTaskId)) ? { linksOmitted: true } : {}),
         }));
         context.abortSignal?.throwIfAborted();
         return result({ items, ...(page.next ? { next: page.next } : {}), queryScope: "this scan page only", grouping: "parent/child within page; parent IDs may reference other pages; samples are not lifecycle" });

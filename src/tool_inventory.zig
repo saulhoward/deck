@@ -24,7 +24,6 @@ fn uniqueName(names: [][]const u8, count: *usize, name: []const u8) bool {
 pub fn validToolInventory(value: V, chat_id: ?[]const u8) bool {
     if (!wire.validToolInventory(value)) return false;
     const chat = field(value, "chatId").string;
-    if ((std.fmt.parseInt(u64, chat, 10) catch return false) > 9007199254740991) return false;
     if (chat_id) |expected| if (!std.mem.eql(u8, chat, expected)) return false;
 
     // The closed schema contains only ASCII strings, arrays and objects, so

@@ -13,7 +13,7 @@ export function validBriefBinding(title: string, cwd: string): boolean {
 export function taskCreationCommand(brief: { managedParentChatId?: string }): "create_task" | "create_managed_child" { return brief.managedParentChatId !== undefined ? "create_managed_child" : "create_task"; }
 export function validForm(value: unknown): value is TaskCreationForm {
   return validTaskCreationForm(value) && validBriefBinding(value.title, value.cwd ?? "/") && validBrief({ ...(value.problem === undefined ? {} : { problem: value.problem }), ...(value.description === undefined ? {} : { description: value.description }) }) && (value.machineId === undefined) === (value.cwd === undefined) &&
-    (value.managedParentChatId === undefined || (validPiId(value.managedParentChatId) && Number.isSafeInteger(Number(value.managedParentChatId)) && value.machineId === undefined && value.cwd === undefined));
+    (value.managedParentChatId === undefined || (validPiId(value.managedParentChatId) && value.machineId === undefined && value.cwd === undefined));
 }
 // TUI recovery: managed requests never send decorative or stale
 // host/cwd fields, and keep their original parent rather than current selection.

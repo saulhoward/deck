@@ -10,11 +10,6 @@ fn same(a: V, b: V) bool {
 fn tag(v: V, text: []const u8) bool {
     return v == .string and std.mem.eql(u8, v.string, text);
 }
-fn safeId(v: V) bool {
-    if (!wire.validPiId(v)) return false;
-    const n = std.fmt.parseInt(u64, v.string, 10) catch return false;
-    return n > 0 and n <= 9007199254740991;
-}
 fn units(v: V, cap: usize) bool {
     if (v != .string) return false;
     const view = std.unicode.Utf8View.init(v.string) catch return false;
@@ -33,7 +28,7 @@ pub fn validArgs(command: []const u8, value: V) bool {
     const args = argsObject(value);
     if (std.mem.eql(u8, command, "status")) {
         if (!wire.validStatusArgs(args)) return false;
-        return if (args.object.get("chatId")) |id| safeId(id) else true;
+        return if (args.object.get("chatId")) |id| wire.validPiId(id) else true;
     }
     if (std.mem.eql(u8, command, "login_start")) return wire.validLoginStartArgs(args) and units(field(args, "requestId"), 200000);
     if (std.mem.eql(u8, command, "login_status")) return wire.validLoginStatusArgs(args);
@@ -61,7 +56,7 @@ pub fn validReply(command: []const u8, raw: V, expected_hub: ?V, value: V) bool 
     const args = argsObject(raw);
     if (!validArgs(command, args)) return false;
     if (std.mem.eql(u8, command, "status")) {
-        if (!wire.validStatusSnapshot(value) or !safeId(field(value, "mainChatId")) or !safeId(field(value, "chatId")) or !units(field(value, "hubId"), 200)) return false;
+        if (!wire.validStatusSnapshot(value) or !wire.validPiId(field(value, "mainChatId")) or !wire.validPiId(field(value, "chatId")) or !units(field(value, "hubId"), 200)) return false;
         if (!same(field(value, "chatId"), args.object.get("chatId") orelse field(value, "mainChatId"))) return false;
         if (expected_hub) |hub| {
             if (!same(hub, field(value, "hubId"))) return false;
@@ -83,7 +78,7 @@ pub fn validReply(command: []const u8, raw: V, expected_hub: ?V, value: V) bool 
             const owner = binding.object.get("ownerTaskId");
             if ((parent == null) != (owner == null)) return false;
             if (parent) |id| {
-                if (!safeId(id) or !safeId(owner.?)) return false;
+                if (!wire.validPiId(id) or !wire.validPiId(owner.?)) return false;
             }
         }
         return true;

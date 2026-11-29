@@ -5,10 +5,9 @@ import { hubCommand } from "./hub-client.js";
 import { launcherCommand } from "./launcher-client.js";
 import { StartupFiles, finishStartup, isHere, type StartupRecord } from "./agent-storage.js";
 import { briefFields, validBrief, validBriefBinding } from "./task-brief.js";
-import { validSafePiId } from "./mutation-contracts.js";
 import { validRexReply } from "./rex-open-contracts.js";
 import { responseResult } from "./responses.js";
-import { validStatusSnapshot, validLauncherTaskReply, validAgentStartupDraft, validAgentWizardRequest, validAgentWizardResponse, validRexAdoptAck, type AgentStartupDraft, type AgentWizardRequest, type AgentWizardResponse, type LauncherRequest, type RexAdoptAck, type RexStatusSnapshot } from "./generated/contracts.js";
+import { validStatusSnapshot, validLauncherTaskReply, validAgentStartupDraft, validAgentWizardRequest, validAgentWizardResponse, validRexAdoptAck, type AgentStartupDraft, type AgentWizardRequest, type AgentWizardResponse, type LauncherRequest, type RexAdoptAck, type RexStatusSnapshot, validPiId } from "./generated/contracts.js";
 export function validWizardRequest(value: unknown): value is AgentWizardRequest {
   return validAgentWizardRequest(value) && (value.action === "create" ? typeof value.problem === "string" && !!value.problem.trim() && validBrief({ problem: value.problem, ...(value.description === undefined ? {} : { description: value.description }) }) : value.problem === undefined && value.description === undefined);
 }
@@ -16,7 +15,7 @@ export function validWizardReply(value: unknown, here: boolean): value is AgentW
   if (!validAgentWizardResponse(value)) return false;
   if (here ? value.ready !== undefined || value.phase === "waiting" : value.attachment !== undefined) return false;
   const scope = here ? value.attachment : value.ready;
-  return (value.phase === "ready") === (scope !== undefined) && (!scope || (value.saved && validSafePiId(scope.chatId)));
+  return (value.phase === "ready") === (scope !== undefined) && (!scope || (value.saved && validPiId(scope.chatId)));
 }
 function title(problem: string): string {
   let value = "";
@@ -56,14 +55,14 @@ export class AgentWizard {
     const saved = await this.files.read("created.json");
     if (saved !== undefined) {
       const value = saved as { requestId?: unknown; chatId?: unknown };
-      if (!validSafePiId(value.chatId) || value.requestId !== form.creationId || JSON.stringify(value) !== JSON.stringify({ requestId: value.requestId, chatId: value.chatId })) throw new Error("Invalid creation receipt");
+      if (!validPiId(value.chatId) || value.requestId !== form.creationId || JSON.stringify(value) !== JSON.stringify({ requestId: value.requestId, chatId: value.chatId })) throw new Error("Invalid creation receipt");
       return value.chatId;
     }
     const brief = briefFields(form), args = { requestId: form.creationId, title: form.title, cwd: form.cwd, ...brief };
     const ack = this.record.workerSocket
       ? await this.transport.launcher({ version: 1, id: randomUUID(), command: "launch_create", args })
       : await this.transport.hub("create_task", { ...args, machineId: form.machineId });
-    if (!validSafePiId(ack.chatId) || JSON.stringify(briefFields(ack.brief ?? {})) !== JSON.stringify(brief)) throw new Error("Invalid exact creation acknowledgement");
+    if (!validPiId(ack.chatId) || JSON.stringify(briefFields(ack.brief ?? {})) !== JSON.stringify(brief)) throw new Error("Invalid exact creation acknowledgement");
     await this.files.publish("created.json", { requestId: form.creationId, chatId: ack.chatId });
     return ack.chatId;
   }
@@ -78,7 +77,7 @@ export class AgentWizard {
       if (!validRexReply({ command: "rex_adopt", args, hubId: form.hubId }, ack)) throw new Error("Invalid adoption acknowledgement");
       await this.files.publish("adopted.json", ack);
     }
-    if (!validRexAdoptAck(ack) || ack.chatId !== chatId || ack.hubId !== form.hubId || ack.requestId !== form.adoptionId || !validSafePiId(ack.taskId)) throw new Error("Invalid adoption receipt");
+    if (!validRexAdoptAck(ack) || ack.chatId !== chatId || ack.hubId !== form.hubId || ack.requestId !== form.adoptionId || !validPiId(ack.taskId)) throw new Error("Invalid adoption receipt");
     return ack;
   }
   private async verify(form: AgentStartupDraft, ack: RexAdoptAck): Promise<void> {

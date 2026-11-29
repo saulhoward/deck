@@ -1,12 +1,11 @@
 // Compatible read adapter, not a Pi archive schema or another history store.
-import { validHistoryArgs as shapeArgs, validHistoryPage as shapePage, validHistoryInputData, validHistoryAgentOrigin, validHistoryMessages, type HistoryArgs, type HistoryPage, type HistoryEntry } from "./generated/contracts.js";
-import { validSafePiId } from "./mutation-contracts.js";
+import { validHistoryArgs as shapeArgs, validHistoryPage as shapePage, validHistoryInputData, validHistoryAgentOrigin, validHistoryMessages, type HistoryArgs, type HistoryPage, type HistoryEntry, validPiId } from "./generated/contracts.js";
 import { validHistoryViews } from "./view-contracts.js";
 
 export function validHistoryArgs(value: unknown): value is HistoryArgs {
-  return shapeArgs(value) && validSafePiId(value.chatId)
-    && (value.before === undefined || validSafePiId(value.before))
-    && (value.after === undefined || value.after === "0" || validSafePiId(value.after))
+  return shapeArgs(value) && validPiId(value.chatId)
+    && (value.before === undefined || validPiId(value.before))
+    && (value.after === undefined || value.after === "0" || validPiId(value.after))
     && !(value.before !== undefined && value.after !== undefined);
 }
 function validRenderedEntry(entry: HistoryEntry): boolean {
@@ -14,7 +13,7 @@ function validRenderedEntry(entry: HistoryEntry): boolean {
     if (!validHistoryInputData(entry.data)) return false;
     const origin = entry.data.origin;
     if (origin && typeof origin === "object" && "kind" in origin && origin.kind === "task-tool") {
-      return validHistoryAgentOrigin(origin) && validSafePiId(origin.chatId) && validSafePiId(origin.taskId) && (origin.chain === undefined || (validSafePiId(origin.chain.rootChatId) && validSafePiId(origin.chain.replyToChatId)));
+      return validHistoryAgentOrigin(origin) && validPiId(origin.chatId) && validPiId(origin.taskId) && (origin.chain === undefined || (validPiId(origin.chain.rootChatId) && validPiId(origin.chain.replyToChatId)));
     }
   } else if (entry.kind === "pi.assistant" || entry.kind === "pi.tool-result") {
     if (!validHistoryMessages(entry.model)) return false;
@@ -37,5 +36,5 @@ export function validHistoryPage(value: unknown, args: unknown): value is Histor
   }
   // Unlike discovery, history has no filtered rows: next is the last entry,
   // not an arbitrary last-scanned ID. Never normalize or skip a bad cursor.
-  return value.next === undefined || (validSafePiId(value.next) && value.items.length > 0 && Number(value.next) === previous);
+  return value.next === undefined || (validPiId(value.next) && value.items.length > 0 && Number(value.next) === previous);
 }

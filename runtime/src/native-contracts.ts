@@ -5,7 +5,6 @@ import { validCallPlan, validRpcReply } from "./mcp-contracts.js";
 export type { NativeRequest, NativeResponse, NativeOperation, NativeResult, NativeProgress } from "./generated/contracts.js";
 const bytes = (s: string, cap: number) => Buffer.byteLength(s, "utf8") <= cap;
 const path = (s: string) => bytes(s, 4096) && !s.includes("\0");
-const safeId = (s: string) => /^[1-9]\d*$/.test(s) && Number.isSafeInteger(Number(s));
 export function validSkillPath(value: string): boolean {
   const [name, ...parts] = value.split("/");
   return bytes(value, 512) && name !== undefined && wire.validSkillName(name) && !name.startsWith("-") && !name.endsWith("-") && !name.includes("--") && parts.every(p => p.length > 0 && bytes(p, 255) && !p.startsWith(".") && !/[\\\\\x00-\x1f\x7f]/.test(p));
@@ -18,7 +17,7 @@ export function validCancellationId(s: string): boolean {
 export function validNativeRequest(value: unknown): value is wire.NativeRequest {
   if (!wire.validNativeRequest(value) || !value.cwd.startsWith("/") || !path(value.cwd) || value.machineId.length > 200_000) return false;
   const { id, operation, args } = value;
-  if (operation === "bash_progress") return wire.validNativeProgressArgs(args) && safeId(args.target) && id === `progress:${args.target}`;
+  if (operation === "bash_progress") return wire.validNativeProgressArgs(args) && wire.validPiId(args.target) && id === `progress:${args.target}`;
   if (!validCancellationId(id)) return false;
   const ephemeral = operation === "rex_inspect" || operation === "rex_resolve" || operation === "link_status";
   if (ephemeral !== (BigInt(id) >= 1n << 63n)) return false;
@@ -34,10 +33,10 @@ export function validNativeRequest(value: unknown): value is wire.NativeRequest 
       let plan: unknown; try { plan = JSON.parse(args.plan); } catch { return false; }
       switch (operation) {
         case "mcp_call": return wire.validMachineIdentity(value.machineId) && validCallPlan(plan);
-        case "rex_allocate": return wire.validRexAllocationPlan(plan) && safeId(plan.chatId);
+        case "rex_allocate": return wire.validRexAllocationPlan(plan) && wire.validPiId(plan.chatId);
         case "rex_inspect": return validInspectionQuery(plan);
         case "rex_resolve": return wire.validRexTargetOptions(plan);
-        case "rex_allocation_receipt": return wire.validRexAllocationReceiptQuery(plan) && safeId(plan.operationId) && bytes(plan.request, 128 * 1024);
+        case "rex_allocation_receipt": return wire.validRexAllocationReceiptQuery(plan) && wire.validPiId(plan.operationId) && bytes(plan.request, 128 * 1024);
       }
     }
   }
@@ -57,7 +56,7 @@ export function validNativeResult(operation: wire.NativeOperation, value: unknow
     if (["mcp_result", "mcp_tool_error", "mcp_rpc_error"].includes(value.code ?? "")) {
       try {
         const raw = JSON.parse(value.output); const id = typeof raw.id === "string" && raw.id.startsWith("call:") ? raw.id.slice(5) : "";
-        if (!safeId(id) || !validRpcReply(value.output, id)) return false;
+        if (!wire.validPiId(id) || !validRpcReply(value.output, id)) return false;
         return value.code === "mcp_rpc_error" ? !value.ok && !!raw.error : value.code === "mcp_tool_error" ? !value.ok && raw.result?.isError === true : value.ok && !!raw.result && raw.result.isError !== true;
       } catch { return false; }
     }

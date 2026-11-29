@@ -436,7 +436,7 @@ pub fn run(init: std.process.Init, args: []const []const u8) !void {
             return error.AgentActionUnconfirmed;
         }
         const attachment = (try wire.parseAgentAttachment(a, result.stdout)).value;
-        if (!std.mem.eql(u8, attachment.hubId, connected.hubId) or !std.mem.eql(u8, attachment.machineId, connected.machineId) or (std.fmt.parseInt(u64, attachment.chatId, 10) catch return error.InvalidHubIdentity) > 9007199254740991) return error.InvalidHubIdentity;
+        if (!std.mem.eql(u8, attachment.hubId, connected.hubId) or !std.mem.eql(u8, attachment.machineId, connected.machineId)) return error.InvalidHubIdentity;
         // No startup/creation lock is held for the lifetime of this renderer.
         return attachHere(init, a, root, cwd, o, kind, endpoint, worker_path, client, target, attachment, null, register_block, &cancelled);
     }

@@ -4,8 +4,7 @@ import { constants } from "node:fs";
 import { link, lstat, mkdir, open, readdir, rm } from "node:fs/promises";
 import { isAbsolute, join } from "node:path";
 import { privateJson, privateOwner } from "./launcher-client.js";
-import { validAgentHereRecord, type AgentHereRecord, validRexBootstrapRecord, validRexBootstrapIndex, validRexUuid, type RexBootstrapRecord, type RexBootstrapIndex } from "./generated/contracts.js";
-import { validSafePiId } from "./mutation-contracts.js";
+import { validAgentHereRecord, type AgentHereRecord, validRexBootstrapRecord, validRexBootstrapIndex, validRexUuid, type RexBootstrapRecord, type RexBootstrapIndex, validPiId } from "./generated/contracts.js";
 import { validResolvedTarget } from "./rex-open-contracts.js";
 export function missing(error: unknown): boolean { return (error as NodeJS.ErrnoException).code === "ENOENT"; }
 export async function privateDirectory(path: string, create = false) {
@@ -24,7 +23,7 @@ export async function bootstrapRecord(clientRoot: string, id: string, currentPro
   if (!validRexBootstrapRecord(record) || record.id !== id || record.draftRoot !== clientRoot || !validResolvedTarget(record.target) || !record.cwd.startsWith("/") || record.cwd.includes("\0") || !record.client.startsWith("/") || !record.draftRoot.startsWith("/")) throw new Error("Invalid native bootstrap record");
   if (await new StartupFiles(root).read("here.json") !== undefined) throw new Error("Conflicting creation provenance");
   if (currentProcess && (!record.binding || record.binding.pid !== process.ppid || record.binding.blockId !== process.env.REX_BLOCK)) throw new Error("Bootstrap is not this managed terminal");
-  if (record.here && (!validSafePiId(record.here.chatId) || !record.binding || record.here.process.pid !== record.binding.pid || [record.here.process, record.here.terminal].some(p => ![p.tty, p.executable].every(path => path.startsWith("/") && !path.includes("\0") && Buffer.byteLength(path) <= 4096)) || (record.claim && record.claim.chatId !== record.here.chatId) || (currentProcess && record.binding.sessionId !== process.env.REX_SESSION))) throw new Error("Invalid current-terminal Rex proof");
+  if (record.here && (!validPiId(record.here.chatId) || !record.binding || record.here.process.pid !== record.binding.pid || [record.here.process, record.here.terminal].some(p => ![p.tty, p.executable].every(path => path.startsWith("/") && !path.includes("\0") && Buffer.byteLength(path) <= 4096)) || (record.claim && record.claim.chatId !== record.here.chatId) || (currentProcess && record.binding.sessionId !== process.env.REX_SESSION))) throw new Error("Invalid current-terminal Rex proof");
   return record;
 }
 export type StartupRecord = RexBootstrapRecord | AgentHereRecord;

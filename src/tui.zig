@@ -1518,8 +1518,7 @@ const Model = struct {
             if (!wire.validAgentNameQuery(.{ .string = name })) self.note("Use :subagent NAME (case-insensitive).") else try self.inspectChild(name);
         } else if (std.mem.eql(u8, cmd, "tasks")) try self.taskPage(null) else if (std.mem.startsWith(u8, cmd, "task-at ")) try self.createAt(cmd[8..]) else if (std.mem.startsWith(u8, cmd, "task ")) try self.createTask(std.mem.trim(u8, cmd[5..], " "), null) else if (std.mem.startsWith(u8, cmd, "select ")) {
             const id = std.mem.trim(u8, cmd[7..], " ");
-            const n = std.fmt.parseInt(u64, id, 10) catch 0;
-            if (n == 0 or n > 9007199254740991 or id[0] == '0' or !std.ascii.isDigit(id[0])) self.note("Use :select with a positive chat ID from :tasks.") else try self.selectChat(id);
+            if (!wire.validPiId(.{ .string = id })) self.note("Use :select with a positive chat ID from :tasks.") else try self.selectChat(id);
         } else if (std.mem.eql(u8, cmd, "hub") or std.mem.eql(u8, cmd, "main")) {
             if (self.state()) |s| try self.selectChat(s.hubChatId);
         } else if (std.mem.eql(u8, cmd, "rex") or std.mem.eql(u8, cmd, "rex status")) try self.issue(.rexStatus) else if (std.mem.eql(u8, cmd, "rex inspect")) try self.issue(.rexInspect) else if (std.mem.eql(u8, cmd, "rex open") or std.mem.eql(u8, cmd, "rex reopen")) try self.issue(.rexOpen) else if (std.mem.eql(u8, cmd, "model")) try self.issue(.models) else if (std.mem.eql(u8, cmd, "q") or std.mem.eql(u8, cmd, "quit")) self.quit(ctx, false) else if (std.mem.eql(u8, cmd, "q!")) self.quit(ctx, true) else if (std.mem.eql(u8, cmd, "help")) self.help_visible = true else {
@@ -2399,8 +2398,7 @@ pub fn run(init: std.process.Init, args: []const []const u8) !void {
             if (n == 0) return error.InvalidPort;
         }
         if (std.mem.eql(u8, key, "--task")) {
-            const n = std.fmt.parseInt(u64, args[i], 10) catch return error.InvalidChat;
-            if (n == 0 or n > 9007199254740991 or args[i][0] == '0') return error.InvalidChat;
+            if (!wire.validPiId(.{ .string = args[i] })) return error.InvalidChat;
             chat_id = args[i];
         }
         if (std.mem.eql(u8, key, "--hub-id")) {

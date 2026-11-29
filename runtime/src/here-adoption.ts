@@ -7,9 +7,8 @@ import { attachedCommand } from "./attached-client.js";
 import { hubCommand } from "./hub-client.js";
 import { launcherCommand } from "./launcher-client.js";
 import { bootstrapRecord, StartupFiles, finishStartup } from "./agent-storage.js";
-import { validSafePiId } from "./mutation-contracts.js";
 import { validRexReply, validAdoptArgs } from "./rex-open-contracts.js";
-import { validStatusSnapshot, validRexHereContext, type RexHereContext, type RexBootstrapRecord, type RexAdoptArgs, type RexAdoptAck, type RexStatusSnapshot, type AgentWizardReady } from "./generated/contracts.js";
+import { validStatusSnapshot, validRexHereContext, type RexHereContext, type RexBootstrapRecord, type RexAdoptArgs, type RexAdoptAck, type RexStatusSnapshot, type AgentWizardReady, validPiId } from "./generated/contracts.js";
 
 export type HereEndpoint = { hubId: string; machineId: string; port: number; workerSocket?: string };
 export type HereTransport = {
@@ -31,7 +30,7 @@ export function hereTransport(endpoint: HereEndpoint, signal: AbortSignal): Here
   };
 }
 async function taskContext(endpoint: HereEndpoint, chatId: string, transport: HereTransport): Promise<RexHereContext> {
-  if (!validSafePiId(chatId)) throw new Error("Invalid HERE task");
+  if (!validPiId(chatId)) throw new Error("Invalid HERE task");
   const status = await transport.status(chatId);
   if (!validStatusSnapshot(status) || status.rexHereAdopt !== 1 || status.hubId !== endpoint.hubId || status.chatId !== chatId || chatId === status.mainChatId || status.binding?.kind !== "task" || status.binding.machineId !== endpoint.machineId) throw new Error("HERE task scope unavailable");
   const value = { hubId: endpoint.hubId, machineId: endpoint.machineId, chatId, cwd: status.binding.cwd };
@@ -71,7 +70,7 @@ export async function currentHereRecord(root: string, id: string, endpoint: Here
   return record;
 }
 export async function adoptHere(record: RexBootstrapRecord, files: StartupFiles, transport: HereTransport, options: { polls?: number; pauseMs?: number; signal?: AbortSignal } = {}): Promise<AgentWizardReady> {
-  if (!record.here || !record.binding || !validSafePiId(record.here.chatId)) throw new Error("Missing HERE proof");
+  if (!record.here || !record.binding || !validPiId(record.here.chatId)) throw new Error("Missing HERE proof");
   const chatId = record.here.chatId;
   const args: RexAdoptArgs = { chatId, requestId: record.id, port: record.port, target: record.target, bootstrap: { id: record.id, root: record.draftRoot, blockId: record.binding.blockId, kind: "here" } };
   if (!validAdoptArgs(args)) throw new Error("Invalid HERE adoption intent");
