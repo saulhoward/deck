@@ -15,6 +15,11 @@ import type { HistoryEntry, MessageContentPage, TuiRequest } from "./generated/c
 
 const binary = process.env.DECK_TEST_BINARY;
 const selection = "SELECT MESSAGE";
+// A key step returns at its first redraw, which a slow runner may not have
+// reached. Wait for the state a capture asserts: a selected row carries the
+// border in column 0, and ending selection removes the footer label.
+const selectedRow = (text: string): Step => ({ wait_match: `^│.*${text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}` });
+const unselect: Step = { wait_absent: selection };
 const esc = "\x1b", previous = "\x10", next = "\x0e";
 const wheelUp = "\x1b[<64;4;6M", wheelDown = "\x1b[<65;4;6M";
 // SGR coordinates are one-based. Send reports in separate steps so a press,
@@ -27,7 +32,8 @@ const hidden = (id: number): HistoryEntry => ({ id, kind: "pi.assistant", model:
 const lines = (label: string, count: number) => Array.from({ length: count }, (_, i) => `${label} line ${String(i + 1).padStart(2, "0")}`).join("\n");
 
 type Request = { command: string; args: Record<string, any> };
-type Step = { keys: string } | { wait: string } | { capture: string } | { resize: [number, number] } | { sleep: number } | { checkpoint: string };
+type Step = { keys: string } | { wait: string } | { capture: string } | { resize: [number, number] } | { sleep: number } | { checkpoint: string }
+  | { wait_absent: string } | { wait_match: string } | { wait_change: string };
 // Color runs are [start column, exclusive end, foreground, background]. Keeping
 // attributes and the terminal cursor catches regressions a text-only capture misses.
 type ColorRun = [number, number, string, string];
@@ -238,9 +244,9 @@ test("real PTY: Ctrl-P only in Normal mode; selection borders owned rows with wh
       { wait: "THIRD newest message" }, { keys: paste(prompt) }, { wait: "second line" },
       { keys: previous }, { capture: "insert" }, // Ctrl-P must not select while editing.
       { keys: esc }, { capture: "normal" }, { keys: previous }, { wait: selection }, { capture: "newest" },
-      { keys: previous }, { capture: "answer" },
+      { keys: previous }, selectedRow("SECOND bold answer"), { capture: "answer" },
       { keys: "iXYZ\r\x13" }, { keys: paste("MUST_NOT_REPLACE_PROMPT") }, { capture: "ignored" },
-      { keys: next }, { capture: "backToNewest" }, { keys: next }, { sleep: 0.2 }, { capture: "input" },
+      { keys: next }, selectedRow("THIRD newest message"), { capture: "backToNewest" }, { keys: next }, unselect, { capture: "input" },
       { keys: "A!" }, { keys: "\r" }, { wait: "Input admitted" }, { keys: esc }, { keys: ":q\r" },
     ]);
     unselected(screens.insert!); unselected(screens.normal!);
@@ -282,8 +288,8 @@ test("real PTY: mouse selects a retained message from Insert; resize and selecte
       // press alone must not hide/lock the editor or select a retained ID.
       { keys: mouse(0, 1, 1) }, { capture: "pressed" },
       { keys: mouse(0, 1, 1, true) }, { wait: selection }, { capture: "clicked" },
-      { resize: [40, 90] }, { capture: "resized" }, { keys: wheelUp }, { capture: "selectedScroll" },
-      { keys: esc }, { capture: "escaped" },
+      { resize: [40, 90] }, { capture: "resized" }, { keys: wheelUp }, { wait_change: "resized" }, { capture: "selectedScroll" },
+      { keys: esc }, unselect, { capture: "escaped" },
       { keys: "A!" }, { keys: "\r" }, { wait: "Input admitted" }, { keys: esc }, { keys: ":q\r" },
     ]);
     unselected(screens.ordinaryScroll!); unselected(screens.edited!); unselected(screens.pressed!);
@@ -348,8 +354,8 @@ for (const alreadySelected of [false, true]) test(`real PTY: cancelled content g
     steps.push(
       { checkpoint: "no-prefetch" },
       { keys: press }, { capture: "completedPress" }, { checkpoint: "no-prefetch" },
-      { keys: release }, { wait: selection }, { checkpoint: "completed-prefetch" }, { capture: "clicked" },
-      { keys: esc }, { capture: "returned" },
+      { keys: release }, selectedRow("TARGET retained content"), { checkpoint: "completed-prefetch" }, { capture: "clicked" },
+      { keys: esc }, unselect, { capture: "returned" },
       { keys: "A!" }, { keys: "\r" }, { wait: "Input admitted" }, { keys: esc }, { keys: ":q\r" },
     );
     unchanged.push("completedPress");
@@ -385,14 +391,14 @@ test("real PTY: selecting oldest prefetches sparse canonical pages and Ctrl-P/N 
   try {
     const { screens } = await pty(f, [
       { wait: "LIVE NEWEST line 10" }, { keys: "sparse draft" }, { keys: esc },
-      { keys: previous }, { capture: "newest" }, { keys: previous }, { capture: "middle" },
-      { keys: previous }, { checkpoint: "prefetched" }, { sleep: 0.15 }, { capture: "oldestPrefetched" },
-      { keys: previous }, { wait: "ARCHIVE SECOND line" }, { capture: "archiveSecond" },
-      { keys: previous }, { wait: "ARCHIVE FIRST line" }, { capture: "archiveFirst" },
+      { keys: previous }, selectedRow("LIVE NEWEST"), { capture: "newest" }, { keys: previous }, selectedRow("LIVE MIDDLE"), { capture: "middle" },
+      { keys: previous }, { checkpoint: "prefetched" }, selectedRow("LIVE OLDEST"), { capture: "oldestPrefetched" },
+      { keys: previous }, selectedRow("ARCHIVE SECOND"), { capture: "archiveSecond" },
+      { keys: previous }, selectedRow("ARCHIVE FIRST"), { capture: "archiveFirst" },
       { keys: previous }, { resize: [40, 90] }, { sleep: 0.15 }, { checkpoint: "no-extra-pages" }, { capture: "atStart" },
-      { keys: next }, { capture: "forwardSecond" }, { keys: next }, { capture: "forwardOldest" },
-      { keys: next }, { capture: "forwardMiddle" }, { keys: next }, { capture: "forwardNewest" },
-      { keys: next }, { sleep: 0.2 }, { capture: "input" }, { keys: "A!" }, { keys: "\r" }, { wait: "Input admitted" }, { keys: esc }, { keys: ":q\r" },
+      { keys: next }, selectedRow("ARCHIVE SECOND"), { capture: "forwardSecond" }, { keys: next }, selectedRow("LIVE OLDEST"), { capture: "forwardOldest" },
+      { keys: next }, selectedRow("LIVE MIDDLE"), { capture: "forwardMiddle" }, { keys: next }, selectedRow("LIVE NEWEST"), { capture: "forwardNewest" },
+      { keys: next }, unselect, { capture: "input" }, { keys: "A!" }, { keys: "\r" }, { wait: "Input admitted" }, { keys: esc }, { keys: ":q\r" },
     ]);
     for (const [name, label] of Object.entries({ newest: "LIVE NEWEST", middle: "LIVE MIDDLE", oldestPrefetched: "LIVE OLDEST", archiveSecond: "ARCHIVE SECOND", archiveFirst: "ARCHIVE FIRST", atStart: "ARCHIVE FIRST", forwardSecond: "ARCHIVE SECOND", forwardOldest: "LIVE OLDEST", forwardMiddle: "LIVE MIDDLE", forwardNewest: "LIVE NEWEST" })) selected(screens[name]!, new RegExp(label));
     unselected(screens.input!); assert.deepEqual(chat(screens.input!), chat(screens.forwardNewest!));
@@ -427,7 +433,7 @@ for (const key of ["v", "l"] as const) test(`real PTY: selected ${key} reads the
       { wait: "Full preview row" }, { keys: paste(prompt) }, { keys: esc }, { keys: previous }, { wait: selection }, { capture: "selected" },
       { keys: key }, { wait: error }, { checkpoint: "downloaded" }, { capture: "error" },
       { resize: [40, 90] }, { keys: wheelUp }, { keys: wheelDown }, { sleep: 1.2 }, { checkpoint: "no-retry" }, { capture: "redrawn" },
-      { keys: esc }, { capture: "input" }, { keys: "A!" }, { keys: "\r" }, { wait: "Input admitted" }, { keys: esc }, { keys: ":q\r" },
+      { keys: esc }, unselect, { capture: "input" }, { keys: "A!" }, { keys: "\r" }, { wait: "Input admitted" }, { keys: esc }, { keys: ":q\r" },
     ], env);
     selected(result.screens.selected!, /Full preview row/); selected(result.screens.error!, /Full preview row/); selected(result.screens.redrawn!, /Full preview row/); unselected(result.screens.input!);
     assert.doesNotMatch(result.screens.selected!.text, /END_FULL_ONLY_NOT_IN_PREVIEW/);
@@ -454,11 +460,11 @@ test("real PTY: Ctrl-N crosses manual older and held-live boundaries without ski
   try {
     const { screens } = await pty(f, [
       { wait: "FORWARD 60 message" }, { keys: prompt }, { keys: esc }, { keys: ":older\r" }, { wait: "FORWARD 40 message" },
-      { keys: previous }, { capture: "40" },
-      { keys: next }, { wait: "FORWARD 50 message" }, { capture: "50" }, { keys: next }, { capture: "60" },
+      { keys: previous }, selectedRow("FORWARD 40 message"), { capture: "40" },
+      { keys: next }, selectedRow("FORWARD 50 message"), { capture: "50" }, { keys: next }, selectedRow("FORWARD 60 message"), { capture: "60" },
       { checkpoint: "append" }, { sleep: 0.7 }, { capture: "held" },
-      { keys: next }, { wait: "FORWARD 70 message" }, { capture: "70" }, { keys: next }, { capture: "80" },
-      { keys: next }, { sleep: 0.2 }, { capture: "end" },
+      { keys: next }, selectedRow("FORWARD 70 message"), { capture: "70" }, { keys: next }, selectedRow("FORWARD 80 message"), { capture: "80" },
+      { keys: next }, unselect, { capture: "end" },
       { keys: "A!" }, { keys: "\r" }, { wait: "Input admitted" }, { keys: esc }, { keys: ":q\r" },
     ]);
     for (const id of [40, 50, 60, 70, 80]) selected(screens[String(id)]!, new RegExp(`FORWARD ${id} message`));
@@ -474,11 +480,12 @@ test("real PTY: Ctrl-N reloads every evicted newer page instead of jumping to la
   const retained = Array.from({ length: 20 }, (_, i) => user(i + 1, `EVICT ${String(i + 1).padStart(2, "0")} message`));
   const f = await fixture(retained, 1);
   try {
-    const steps: Step[] = [{ wait: "EVICT 20 message" }, { keys: "eviction draft" }, { keys: esc }, { keys: previous }, { sleep: 0.15 }];
-    for (let i = 19; i >= 1; i--) steps.push({ keys: previous }, { sleep: 0.15 });
+    const label = (i: number) => `EVICT ${String(i).padStart(2, "0")} message`;
+    const steps: Step[] = [{ wait: label(20) }, { keys: "eviction draft" }, { keys: esc }, { keys: previous }, selectedRow(label(20))];
+    for (let i = 19; i >= 1; i--) steps.push({ keys: previous }, selectedRow(label(i)));
     steps.push({ capture: "first" });
-    for (let i = 2; i <= 20; i++) steps.push({ keys: next }, { sleep: 0.15 }, { capture: String(i) });
-    steps.push({ keys: next }, { sleep: 0.2 }, { capture: "end" }, { keys: ":q!\r" });
+    for (let i = 2; i <= 20; i++) steps.push({ keys: next }, selectedRow(label(i)), { capture: String(i) });
+    steps.push({ keys: next }, unselect, { capture: "end" }, { keys: ":q!\r" });
     const { screens } = await pty(f, steps);
     selected(screens.first!, /EVICT 01 message/);
     for (let i = 2; i <= 20; i++) selected(screens[String(i)]!, new RegExp(`EVICT ${String(i).padStart(2, "0")} message`));
@@ -515,7 +522,7 @@ test("real PTY: Esc cancels an in-flight forward read without later viewport or 
     const { screens } = await pty(f, [
       { wait: "CANCEL ORIGINAL message" }, { keys: "cancel draft  " }, { keys: esc }, { keys: previous }, { checkpoint: "append" },
       { keys: next }, { checkpoint: "pending" }, { capture: "pending" },
-      { keys: esc }, { capture: "escaped" }, { checkpoint: "release" }, { sleep: 1.5 }, { capture: "late" }, { keys: ":q!\r" },
+      { keys: esc }, unselect, { capture: "escaped" }, { checkpoint: "release" }, { sleep: 1.5 }, { capture: "late" }, { keys: ":q!\r" },
     ]);
     selected(screens.pending!, /CANCEL ORIGINAL message/);
     for (const name of ["escaped", "late"]) {

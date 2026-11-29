@@ -157,6 +157,22 @@ try:
             while target not in visible() and time.monotonic() < end:
                 pump(.02)
             assert target in visible(), "Missing %r: %s" % (target, rendered())
+        elif "wait_absent" in step or "wait_match" in step or "wait_change" in step:
+            # For transitions that add no new text: text that disappears, a
+            # pattern such as a selection border, or any change from a capture.
+            if "wait_absent" in step:
+                ready = lambda screen: step["wait_absent"] not in screen
+            elif "wait_match" in step:
+                pattern = re.compile(step["wait_match"], re.M)
+                ready = lambda screen: pattern.search(screen) is not None
+            else:
+                before = screens[step["wait_change"]]
+                before = before["text"] if isinstance(before, dict) else before
+                ready = lambda screen: screen != before
+            end = time.monotonic() + 6
+            while not ready(rendered()) and time.monotonic() < end:
+                pump(.02)
+            assert ready(rendered()), "Missing %r: %s" % (step, rendered())
         elif "capture" in step:
             screens[step["capture"]] = rendered()
         elif "wait_status" in step:
