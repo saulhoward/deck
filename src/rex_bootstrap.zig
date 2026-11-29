@@ -30,18 +30,12 @@ pub fn load(native: Native, a: std.mem.Allocator, client_root: []const u8, id: [
     }
     return value;
 }
-fn cli(native: Native, a: std.mem.Allocator, cwd: []const u8, target: wire.RexOpenTarget, suffix: []const []const u8, cancelled: *std.atomic.Value(bool)) !shell.Captured {
-    var argv: std.ArrayList([]const u8) = .empty;
-    try argv.appendSlice(a, &.{ target.executable, "--autostart=false", "--timeout", "2s", "--server", target.server });
-    try argv.appendSlice(a, suffix);
-    return shell.runArgvCaptured(native, a, cwd, argv.items, 4, cancelled);
-}
 fn identity(native: Native, a: std.mem.Allocator, target: wire.RexOpenTarget, cancelled: *std.atomic.Value(bool)) !void {
     const observed = try @import("rex_forward.zig").identity(native, a, target.executable, target.server, cancelled);
     if (!std.mem.eql(u8, observed.value.host_id, target.hostId) or !std.mem.eql(u8, observed.value.instance_id, target.instanceId)) return error.RexIdentityChanged;
 }
 fn process(native: Native, a: std.mem.Allocator, record: wire.RexBootstrapRecord, binding: wire.RexBootstrapBinding, cancelled: *std.atomic.Value(bool)) !i64 {
-    const result = try cli(native, a, record.cwd, record.target, &.{ "block", "call", "process", "--session", binding.sessionId, "--block", binding.blockId }, cancelled);
+    const result = try @import("rex_cli.zig").run(native, a, record.cwd, record.target, &.{ "block", "call", "process", "--session", binding.sessionId, "--block", binding.blockId }, cancelled);
     if (!result.result.ok or result.stderr.len != 0) return error.BootstrapNotRunning;
     const value = (try std.json.parseFromSlice(struct { child: ?struct { pid: i64 } = null }, a, result.stdout, .{ .ignore_unknown_fields = true })).value;
     const child = value.child orelse return error.BootstrapNotRunning;
@@ -62,7 +56,7 @@ pub fn launch(native: Native, a: std.mem.Allocator, record: wire.RexBootstrapRec
     if (!std.mem.eql(u8, expected, try std.Io.Dir.cwd().realPathFileAlloc(native.io, record.client, a))) return error.InvalidBootstrap;
     try identity(native, a, record.target, cancelled);
     try storage.save(native, a, dir, "record.json", record); // Unbound intent fences lost creation ACKs.
-    const result = try cli(native, a, record.cwd, record.target, &.{ "new", "deck-agent-new", "--json", "--cwd", record.cwd, "--shell=none", "--keep-open", "--", record.client, "agent", "--wizard", record.id, "--client-state", record.draftRoot }, cancelled);
+    const result = try @import("rex_cli.zig").run(native, a, record.cwd, record.target, &.{ "new", "deck-agent-new", "--json", "--cwd", record.cwd, "--shell=none", "--keep-open", "--", record.client, "agent", "--wizard", record.id, "--client-state", record.draftRoot }, cancelled);
     if (!result.result.ok or result.stderr.len != 0 or cancelled.load(.acquire)) return error.BootstrapLaunchUnconfirmed;
     const created = (try std.json.parseFromSlice(struct { session_id: []const u8, initial_windows: []struct { window_id: []const u8, block_ids: [][]const u8 } }, a, result.stdout, .{ .ignore_unknown_fields = true })).value;
     if (!wire.validRexSessionId(.{ .string = created.session_id }) or created.initial_windows.len != 1) return error.BootstrapLaunchUnconfirmed;

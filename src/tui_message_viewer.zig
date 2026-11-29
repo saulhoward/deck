@@ -6,6 +6,7 @@ const Allocator = std.mem.Allocator;
 const wire = @import("generated/contracts.zig");
 const processlib = @import("shell.zig");
 const resolve = @import("rex_resolve.zig");
+const rex_cli = @import("rex_cli.zig");
 const helper = @import("tui_message_viewer_helper.zig");
 pub const Kind = enum { nvim, leaf };
 pub const limit = 16 * 1024 * 1024;
@@ -28,12 +29,6 @@ fn available(native: Native, path: []const u8) !void {
     const info = std.Io.Dir.cwd().statFile(native.io, path, .{}) catch return error.ViewerUnavailable;
     if (info.kind != .file) return error.ViewerUnavailable;
 }
-fn cli(native: Native, a: Allocator, cwd: []const u8, target: wire.RexOpenTarget, suffix: []const []const u8, cancelled: *std.atomic.Value(bool)) !processlib.Captured {
-    var argv: std.ArrayList([]const u8) = .empty;
-    try argv.appendSlice(a, &.{ target.executable, "--autostart=false", "--timeout", "2s", "--server", target.server });
-    try argv.appendSlice(a, suffix);
-    return processlib.runArgvCaptured(native, a, cwd, argv.items, 4, cancelled);
-}
 fn targetFor(native: Native, a: Allocator, cwd: []const u8, options: wire.RexTargetOptions, cancelled: *std.atomic.Value(bool)) !wire.RexOpenTarget {
     const result = try resolve.resolve(native, a, cwd, try std.json.Stringify.valueAlloc(a, options, .{}), cancelled);
     if (cancelled.load(.acquire)) return error.Cancelled;
@@ -45,7 +40,7 @@ fn membership(native: Native, a: Allocator, cwd: []const u8, target: wire.RexOpe
     // the exact block is not a member of the exact session. Schema confirmed by
     // Rex `api describe session.describe_block` (API 8+, also used by block inspect).
     const args = try std.json.Stringify.valueAlloc(a, .{ .session_id = session, .block_id = block }, .{});
-    const result = try cli(native, a, cwd, target, &.{ "api", "call", "session.describe_block", args }, cancelled);
+    const result = try rex_cli.run(native, a, cwd, target, &.{ "api", "call", "session.describe_block", args }, cancelled);
     if (cancelled.load(.acquire)) return error.Cancelled;
     if (!result.result.ok or result.stderr.len != 0) return error.ViewerRexContext;
     const Description = struct { block: struct { block_id: []const u8, window_id: []const u8, host_id: []const u8, flavor: []const u8, placement: []const u8 } };
@@ -115,7 +110,7 @@ pub fn open(native: Native, a: Allocator, env: *std.process.Environ.Map, content
     // From this point every failure is uncertain: the server may already have
     // launched an independent terminal. Neither cancel nor TUI detach owns it.
     dispatched = true;
-    const result = cli(native, scratch, cwd, target, &.{ "run", "--session", session, "--cwd", cwd, "--shell=none", "--json", "--", client, helper_command, path }, cancelled) catch {
+    const result = rex_cli.run(native, scratch, cwd, target, &.{ "run", "--session", session, "--cwd", cwd, "--shell=none", "--json", "--", client, helper_command, path }, cancelled) catch {
         uncertainty(native, scratch, root);
         return error.ViewerLaunchUnconfirmed;
     };

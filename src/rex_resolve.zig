@@ -6,9 +6,7 @@ const endpoint = @import("rex_endpoint.zig");
 fn refused(code: []const u8) shell.Result {
     return .{ .ok = false, .code = code, .output = code };
 }
-fn absolute(path: []const u8) bool {
-    return path.len > 0 and path.len <= 4096 and path[0] == '/' and std.mem.indexOfScalar(u8, path, 0) == null;
-}
+const absolute = Native.absolute;
 pub fn findRex(native: Native, allocator: std.mem.Allocator) ![]const u8 {
     const path = try native.environ.getAlloc(allocator, "PATH");
     defer allocator.free(path);
@@ -38,14 +36,9 @@ pub fn resolve(native: Native, allocator: std.mem.Allocator, cwd: []const u8, en
     if (options.server) |server| {
         if (!endpoint.valid(server)) return refused("invalid");
     }
-    var argv: std.array_list.Managed([]const u8) = .init(allocator);
-    defer argv.deinit();
-    try argv.appendSlice(&.{ executable, "--autostart=false", "--timeout", "2s" });
-    if (options.server) |server| try argv.appendSlice(&.{ "--server", server });
-    try argv.appendSlice(&.{ "server", "status", "--json" });
     // Raw runner drops REX_SERVER/HOME/focus and credential env overrides. With
     // no --server Rex uses its per-account local Unix socket, not a host label.
-    const result = shell.runArgvCaptured(native, allocator, cwd, argv.items, 4, cancelled) catch return refused("rex_unavailable");
+    const result = @import("rex_cli.zig").run(native, allocator, cwd, .{ .executable = executable, .server = options.server }, &.{ "server", "status", "--json" }, cancelled) catch return refused("rex_unavailable");
     if (!result.result.ok or result.result.truncated or cancelled.load(.acquire)) return refused("rex_unavailable");
     const Status = struct { endpoint: []const u8, host_id: []const u8, instance_id: []const u8, api_revision: @import("rex.zig").ApiRevision, you: struct { transport: []const u8 } };
     const status = std.json.parseFromSlice(Status, allocator, result.stdout, .{ .ignore_unknown_fields = true }) catch return refused("rex_unavailable");

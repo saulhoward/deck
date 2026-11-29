@@ -13,11 +13,8 @@ const Cancelled = std.atomic.Value(bool);
 fn call(native: Native, a: std.mem.Allocator, target: Target, args: []const []const u8, cancelled: *Cancelled) ![]const u8 {
     if (cancelled.load(.acquire)) return error.Cancelled;
     if (!endpoint.valid(target.server) or !Native.absolute(target.executable)) return error.InvalidBootstrap;
-    var argv: std.ArrayList([]const u8) = .empty;
-    try argv.appendSlice(a, &.{ target.executable, "--autostart=false", "--timeout", "2s", "--server", target.server });
-    try argv.appendSlice(a, args);
     // The saved canonical chat cwd is NOT necessarily the invoking cwd on resume.
-    const result = try @import("shell.zig").runArgvCaptured(native, a, "/", argv.items, 4, cancelled);
+    const result = try @import("rex_cli.zig").run(native, a, "/", target, args, cancelled);
     if (cancelled.load(.acquire)) return error.Cancelled;
     if (!result.result.ok or result.result.truncated or result.stderr.len != 0) return error.RexReadFailed;
     return result.stdout;

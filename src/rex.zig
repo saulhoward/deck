@@ -4,6 +4,7 @@ const process = @import("shell.zig");
 const Result = process.Result;
 const contracts = @import("generated/contracts.zig");
 const endpoint = @import("rex_endpoint.zig");
+const rex_cli = @import("rex_cli.zig");
 pub const Plan = contracts.RexAllocationPlan;
 // Rex revision N supports APIs 0..N. Gate on the oldest API needed by each
 // surface, not an allowlist of releases. Keep the reported revision in the
@@ -62,17 +63,14 @@ fn refuse(code: []const u8) Result {
     // Never expose CLI stderr, session contents or authentication diagnostics.
     return .{ .ok = false, .output = code, .code = code };
 }
-fn absolute(value: []const u8) bool {
-    return value.len > 0 and value.len <= 4096 and value[0] == '/' and std.mem.indexOfScalar(u8, value, 0) == null;
-}
 fn valid(plan: Plan) bool {
+    const absolute = Native.absolute;
     return absolute(plan.executable) and absolute(plan.client) and endpoint.valid(plan.server) and (plan.clientState == null or absolute(plan.clientState.?)) and (plan.bootstrap == null or absolute(plan.bootstrap.?.root));
 }
 fn cli(native: Native, allocator: std.mem.Allocator, cwd: []const u8, plan: Plan, suffix: []const []const u8, cancelled: *std.atomic.Value(bool)) !Result {
-    var argv: std.array_list.Managed([]const u8) = .init(allocator);
-    try argv.appendSlice(&.{ plan.executable, "--autostart=false", "--timeout", "2s", "--server", plan.server });
-    try argv.appendSlice(suffix);
-    return process.runArgv(native, allocator, cwd, argv.items, 4, cancelled, null, true);
+    const argv = try rex_cli.argv(allocator, plan, suffix);
+    defer allocator.free(argv);
+    return process.runArgv(native, allocator, cwd, argv, rex_cli.seconds, cancelled, null, true);
 }
 fn sameServer(native: Native, allocator: std.mem.Allocator, cwd: []const u8, plan: Plan, cancelled: *std.atomic.Value(bool)) !bool {
     const result = try cli(native, allocator, cwd, plan, &.{ "server", "status", "--json" }, cancelled);

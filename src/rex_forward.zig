@@ -36,7 +36,7 @@ pub fn identity(native: Native, allocator: std.mem.Allocator, executable: []cons
     var arena = std.heap.ArenaAllocator.init(allocator);
     defer arena.deinit();
     const cwd = try std.process.currentPathAlloc(native.io, arena.allocator());
-    const result = try @import("shell.zig").runArgvCaptured(native, arena.allocator(), cwd, &.{ executable, "--autostart=false", "--timeout", "2s", "--server", server, "whoami", "--json" }, 4, cancelled);
+    const result = try @import("rex_cli.zig").run(native, arena.allocator(), cwd, .{ .executable = executable, .server = server }, &.{ "whoami", "--json" }, cancelled);
     if (!result.result.ok or result.stderr.len != 0 or cancelled.load(.acquire)) return error.RexUnavailable;
     const parsed = try std.json.parseFromSlice(Identity, allocator, result.stdout, .{ .allocate = .alloc_always, .ignore_unknown_fields = true });
     errdefer parsed.deinit();
@@ -71,9 +71,11 @@ pub const Tunnel = struct {
         var clean = std.process.Environ.Map.init(allocator);
         defer clean.deinit();
         for ([_][]const u8{ "PATH", "HOME", "USER", "LOGNAME", "TMPDIR", "LANG", "LC_ALL", "TERM", "XDG_STATE_HOME", "XDG_DATA_HOME", "XDG_CONFIG_HOME", "XDG_RUNTIME_DIR", "REX_RUNTIME_DIR" }) |key| if (environment.get(key)) |value| try clean.put(key, value);
+        const argv = try @import("rex_cli.zig").argv(allocator, .{ .executable = executable, .server = server }, &.{ "forward", "open", "--session", session, "--bind", "127.0.0.1", "--port", "0", "--no-open", destination });
+        defer allocator.free(argv);
         var self: Tunnel = .{ .native = native, .port = 0, .child = try std.process.spawn(native.io, .{
             .environ_map = &clean,
-            .argv = &.{ executable, "--autostart=false", "--timeout", "2s", "--server", server, "forward", "open", "--session", session, "--bind", "127.0.0.1", "--port", "0", "--no-open", destination },
+            .argv = argv,
             .stdin = .ignore,
             .stdout = .pipe,
             .stderr = .ignore,

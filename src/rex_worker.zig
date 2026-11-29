@@ -8,6 +8,7 @@ const forward = @import("rex_forward.zig");
 const storage = @import("private_store.zig");
 const tcp = @import("remote_io.zig");
 const frame = @import("frame.zig");
+const rex_cli = @import("rex_cli.zig");
 const state = @import("state.zig");
 const worker = @import("remote_worker.zig");
 var stopping = std.atomic.Value(bool).init(false);
@@ -55,19 +56,13 @@ fn options(args: []const []const u8) !Options {
     if (dir == null or server == null or client == null or !Native.absolute(dir.?) or !Native.absolute(client.?)) return error.InvalidArguments;
     return .{ .directory = dir.?, .server = server.?, .client = client.?, .executable = executable, .port = port, .detached = detached, .handoff_lock = handoff_lock };
 }
-fn cli(native: Native, a: std.mem.Allocator, cwd: []const u8, connection: wire.RexWorkerConnection, suffix: []const []const u8) !@import("shell.zig").Captured {
-    var argv: std.ArrayList([]const u8) = .empty;
-    try argv.appendSlice(a, &.{ connection.executable, "--autostart=false", "--timeout", "2s", "--server", connection.server });
-    try argv.appendSlice(a, suffix);
-    return @import("shell.zig").runArgvCaptured(native, a, cwd, argv.items, 4, &stopping);
-}
 fn session(native: Native, a: std.mem.Allocator, dir: std.Io.Dir, cwd: []const u8, connection: *wire.RexWorkerConnection) ![]const u8 {
     if (connection.pendingSession) return error.RexSessionUnconfirmed;
     if (connection.sessionId) |id| {
         // API call avoids CLI label lookup; only a definitive missing full ID
         // permits another owned session. Transport/auth errors never do.
         const request = try std.json.Stringify.valueAlloc(a, .{ .session_id = id }, .{});
-        const inspected = try cli(native, a, cwd, connection.*, &.{ "api", "call", "session.view", request });
+        const inspected = try rex_cli.run(native, a, cwd, connection.*, &.{ "api", "call", "session.view", request }, &stopping);
         if (inspected.result.ok and inspected.stderr.len == 0) {
             const observed = (try std.json.parseFromSlice(struct { session_id: []const u8 }, a, inspected.stdout, .{ .ignore_unknown_fields = true })).value;
             if (!std.mem.eql(u8, observed.session_id, id)) return error.RexSessionUnconfirmed;
@@ -78,7 +73,7 @@ fn session(native: Native, a: std.mem.Allocator, dir: std.Io.Dir, cwd: []const u
     }
     connection.pendingSession = true;
     try storage.save(native, a, dir, "rex-connection.json", connection.*);
-    const created = try cli(native, a, cwd, connection.*, &.{ "api", "call", "session.create", "{\"label\":\"deck-worker-transport\"}" });
+    const created = try rex_cli.run(native, a, cwd, connection.*, &.{ "api", "call", "session.create", "{\"label\":\"deck-worker-transport\"}" }, &stopping);
     if (!created.result.ok or created.stderr.len != 0) return error.RexSessionUnconfirmed;
     const value = (try std.json.parseFromSlice(struct { session_id: []const u8 }, a, created.stdout, .{ .ignore_unknown_fields = true })).value;
     if (!wire.validRexSessionId(.{ .string = value.session_id })) return error.RexSessionUnconfirmed;

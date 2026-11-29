@@ -9,11 +9,7 @@ const Observation = wire.RexInspectionObservation;
 const State = wire.RexPresenceState;
 
 fn call(native: Native, allocator: std.mem.Allocator, cwd: []const u8, query: Query, args: []const []const u8, cancelled: *std.atomic.Value(bool)) !shell.Captured {
-    var argv: std.array_list.Managed([]const u8) = .init(allocator);
-    defer argv.deinit();
-    try argv.appendSlice(&.{ query.executable, "--autostart=false", "--timeout", "2s", "--server", query.scope.server });
-    try argv.appendSlice(args);
-    return shell.runArgvCaptured(native, allocator, cwd, argv.items, 4, cancelled);
+    return @import("rex_cli.zig").run(native, allocator, cwd, .{ .executable = query.executable, .server = query.scope.server }, args, cancelled);
 }
 fn json(allocator: std.mem.Allocator, result: shell.Captured) !Value {
     if (!result.result.ok or result.stderr.len != 0) return error.ReadFailed;
