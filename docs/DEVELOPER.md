@@ -542,7 +542,7 @@ Malformed, duplicate, unsolicited, miscorrelated, or lost native replies permane
 
 Pi 1.4.0 has no public transaction-bound `submit(tx, draft)`. Deck first commits an immutable capture reservation, then submits with the same durable request ID. A reservation is not an ACK. An explicit retry repairs the gap or retrieves the existing Pi submission. Changed arguments conflict.
 
-Version-3 captures use `semantics:"observed-at-reservation"`. They record model/thinking, agent and worker cwd, selected extensions/tools, instruction hash, native-tool mode, Pi version, and startup implementation identity. They do not freeze a prompt, provider behavior, tool code during execution, or workspace files.
+Version-3 captures use `semantics:"observed-at-reservation"`. They record model/thinking, agent and worker cwd, selected extensions/tools, instruction hash, native-tool mode and startup implementation identity, which also pins the Pi packages. A retry repairs only a reservation with the identical capture; anything else refuses as `settings_changed`. They do not freeze a prompt, provider behavior, tool code during execution, or workspace files.
 
 An unadmitted reservation with changed observed settings returns `settings_changed`. Restore the original choices or explicitly discard the local draft and start a new request. Already admitted requests keep their original receipt, even after settings or authentication changes. Version-2 and older captures retain their original bytes and weaker checks.
 

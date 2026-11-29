@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -11,7 +10,7 @@ import { BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
 import { createModels } from "@earendil-works/pi-ai/models";
 import { fauxProvider, fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-ai/providers/faux";
 import { NodeExecutionEnv } from "@earendil-works/pi-durable/env/node";
-import { defineTask, defineDocFamily, InboxDoc } from "@earendil-works/pi-durable";
+import { defineTask, InboxDoc } from "@earendil-works/pi-durable";
 import { DeckRuntime, ChatDoc, type RuntimeOptions } from "./deck.js";
 import { validDiscoveryPage } from "./discovery-contracts.js";
 
@@ -292,23 +291,6 @@ test("unadmitted reservation refuses settings drift across reopen; restoring cho
       assert.equal((await (await reopened.admit(id, input("gap"))).wait(context)).status, "done");
       assert.equal(faux.state.callCount, 1);
     } finally { await reopened.close(); }
-  });
-});
-
-test("legacy reservation repair keeps the original limited capture without inventing newly observed fields", async () => {
-  await fixture(async (runtime, options, path, faux) => {
-    const Legacy = defineDocFamily<{ hash: string; capture: string }, { hash: string; capture: string }>({ kind: "deck.admission", version: 1, scope: "conversation", history: "latest", fork: "initial", family: true, initial: (seed) => seed, checkpointWhen: () => true });
-    const id = String(runtime.main.id); const agent = await runtime.main.agent(context);
-    const request = input("legacy");
-    const capture = await runtime.main.commit(async (tx) => {
-      const capture = JSON.stringify({ model: agent.model, thinkingLevel: agent.thinkingLevel, binding: await tx.doc(ChatDoc, runtime.main.id) });
-      await tx.doc(Legacy, runtime.main.id, request.requestId, { hash: createHash("sha256").update(JSON.stringify([request.text, request.mode])).digest("hex"), capture });
-      return capture;
-    }, context);
-    faux.setResponses([fauxAssistantMessage("Legacy recovered")]);
-    await (await runtime.admit(id, request)).wait(context);
-    const data = (await runtime.history(id)).items.find((entry) => entry.kind === "deck.input")!.data as { capture: string };
-    assert.equal(data.capture, capture); assert.equal(JSON.parse(data.capture).version, undefined);
   });
 });
 

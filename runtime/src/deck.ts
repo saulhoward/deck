@@ -491,7 +491,7 @@ export class DeckRuntime {
         const mcpGrants=await tx.doc(McpGrantsDoc,chat.id);
         const observations = {
           ...(mcpGrants.profiles.length ? {mcp:{revision:mcpGrants.revision,profiles:mcpGrants.profiles}} : {}),
-          semantics: "observed-at-reservation", pi: "1.4.0", nativeTools: this.localFiles,
+          semantics: "observed-at-reservation", nativeTools: this.localFiles,
           model: agent.model ? { provider: agent.model.provider, modelId: agent.model.modelId } : null,
           thinkingLevel: agent.thinkingLevel, cwd: agent.cwd,
           binding: { machineId: binding.machineId, cwd: binding.cwd },
@@ -502,14 +502,11 @@ export class DeckRuntime {
           instructionsHash: agent.instructions === undefined ? null : createHash("sha256").update(agent.instructions).digest("hex"),
         };
         const capture = JSON.stringify({ version: 3, ...observations, implementation: this.implementation });
-        const legacyV2 = JSON.stringify({ version: 2, ...observations });
         const reservation = await tx.doc(Admission, chat.id, input.requestId, { hash, capture });
         if (reservation.hash !== hash) throw new DeckError("conflict", "Request ID was already used with different input");
         // Repair the reservation/submit gap only under the same observed choices. Already
-        // admitted receipts remain retrievable after settings/auth changes. Legacy captures
-        // retain only their originally recorded observations, not invented code provenance.
-        const legacy = JSON.stringify({ model: agent.model, thinkingLevel: agent.thinkingLevel, binding });
-        if (!existing && reservation.capture !== capture && reservation.capture !== legacyV2 && reservation.capture !== legacy) throw new DeckError("settings_changed", "Unadmitted request settings or implementation changed; restore the original choices/build or explicitly discard and submit a new request");
+        // admitted receipts remain retrievable after settings/auth changes.
+        if (!existing && reservation.capture !== capture) throw new DeckError("settings_changed", "Unadmitted request settings or implementation changed; restore the original choices/build or explicitly discard and submit a new request");
         return reservation.capture;
       }, context);
       // Cancellation can leave a reservation, never a fabricated admission ACK.

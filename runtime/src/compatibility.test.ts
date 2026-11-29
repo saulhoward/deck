@@ -6,7 +6,7 @@ import test from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
 import { createModels } from "@earendil-works/pi-ai/models";
 import { fauxProvider, fauxAssistantMessage } from "@earendil-works/pi-ai/providers/faux";
-import { createRegistry, defineDoc, defineDocFamily, defineTask, Harness } from "@earendil-works/pi-durable";
+import { createRegistry, defineDoc, defineTask, Harness } from "@earendil-works/pi-durable";
 import { openNodeSqliteStorage } from "@earendil-works/pi-durable/storage/sqlite/node";
 import { bindImplementation, checkCompatibility, CompatibilityError, fingerprintImplementation, ImplementationDoc } from "./compatibility.js";
 import { DeckRuntime } from "./deck.js";
@@ -129,26 +129,6 @@ test("new reservations refuse code drift across an idle upgrade, then repair und
     await runtime.close(); runtime = await DeckRuntime.open(path, options);
     faux.setResponses([fauxAssistantMessage("Repaired")]); await (await runtime.admit(id, request)).wait(context);
     assert.equal(faux.state.callCount, 1);
-  } finally { await runtime.close(); await rm(directory, { recursive: true, force: true }); }
-});
-
-test("legacy version-2 reservation repairs keep their original weaker capture without inventing code provenance", async () => {
-  const directory = await mkdtemp(join(tmpdir(), "deck-legacy-capture-")); const path = join(directory, "pi.sqlite"); const { faux, options } = setup();
-  let runtime = await DeckRuntime.open(path, options);
-  try {
-    const id = String(runtime.main.id); const request = { requestId: "v2", text: "Input", mode: "followUp" as const };
-    const chat = runtime.chat.bind(runtime);
-    runtime.chat = async (id) => { const conversation = await chat(id); conversation.submit = async () => { throw new Error("Before submission"); }; return conversation; };
-    await assert.rejects(runtime.admit(id, request), /Before submission/); runtime.chat = chat;
-    const Legacy = defineDocFamily<{ hash: string; capture: string }, { hash: string; capture: string }>({ kind: "deck.admission", version: 1, scope: "conversation", history: "latest", fork: "initial", family: true, initial: (seed) => seed, checkpointWhen: () => true });
-    const bytes = await runtime.main.commit(async (tx) => {
-      const reservation = await tx.doc(Legacy, runtime.main.id, request.requestId, { hash: "unused", capture: "unused" });
-      const capture = JSON.parse(reservation.capture) as Record<string, unknown>;
-      capture.version = 2; delete capture.implementation; reservation.capture = JSON.stringify(capture); return reservation.capture;
-    }, context);
-    await runtime.close(); runtime = await DeckRuntime.open(path, { ...options, implementation: B });
-    faux.setResponses([fauxAssistantMessage("Legacy repaired")]); await (await runtime.admit(id, request)).wait(context);
-    assert.equal(((await runtime.history(id)).items.find((entry) => entry.kind === "deck.input")!.data as { capture: string }).capture, bytes);
   } finally { await runtime.close(); await rm(directory, { recursive: true, force: true }); }
 });
 
