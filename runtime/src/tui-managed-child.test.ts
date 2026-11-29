@@ -137,7 +137,7 @@ for (const remote of [false, true]) for (const managed of [false, true]) test(`$
     assert.ok(f.requests.every(r => r.hubId === f.runtime.hubId));
     assert.deepEqual(f.draftsAtOpen, [[], []], "durable creation drafts are cleared before either terminal attempt");
     assert.deepEqual(await f.store.list(), []);
-    assert.ok(!f.requests.some(r => ["rex_open", "admit", "create_task", "create_task_brief"].includes(r.command)));
+    assert.ok(!f.requests.some(r => ["rex_open", "admit", "create_task"].includes(r.command)));
     for (const id of [f.parentId, childId, last.result.childId]) assert.deepEqual((await f.runtime.history(id)).items, []);
     assert.equal(f.faux.state.callCount, 0);
   } finally { await f.close(); }
@@ -283,7 +283,7 @@ for (const remote of [false, true]) for (const managed of [false, true]) test(`$
     assert.deepEqual(await f.runtime.harness.snapshot(AgentDoc, f.parent.id, context), agent);
     for (let i = 0; i < 3; i++) assert.equal((await parent.act("poll")).chatId, f.parentId);
     assert.deepEqual(f.draftsAtOpen, [[], []]); assert.deepEqual(await f.store.list(), []);
-    assert.ok(!f.requests.some(r => ["rex_open", "admit", "create_task", "create_task_brief", "import_instructions"].includes(r.command)));
+    assert.ok(!f.requests.some(r => ["rex_open", "admit", "create_task", "import_instructions"].includes(r.command)));
     for (const id of [f.parentId, childId, last.result.childId]) { assert.deepEqual((await f.runtime.history(id)).items, []); assert.equal((await f.runtime.activity(id)).busy, false); }
     assert.equal(f.faux.state.callCount, 0);
   } finally { await f.close(); }
@@ -438,7 +438,7 @@ test("a restarted allocation TUI resumes an auto draft with retry, reusing its c
     const open = f.replies.find(r => r.command === "open_managed_child"); await f.settle(open.result.ack.taskId); assert.equal(open.result.childId, String(child.id));
     assert.deepEqual(await f.runtime.harness.snapshot(NameCursor, context), cursor); assert.deepEqual(await f.runtime.harness.snapshot(ChatDoc, child.id, context), saved);
     assert.deepEqual(await f.store.list(), []); assert.deepEqual(f.draftsAtOpen, [[]]); assert.equal(f.plans.length, 2); assert.equal(f.faux.state.callCount, 0);
-    assert.ok(!f.requests.some(r => ["admit", "rex_open", "create_task", "create_task_brief"].includes(r.command)));
+    assert.ok(!f.requests.some(r => ["admit", "rex_open", "create_task"].includes(r.command)));
   } finally { await f.close(); }
 });
 

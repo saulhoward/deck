@@ -36,11 +36,13 @@ const inputs = async (runtime: DeckRuntime, id: string) => (await runtime.histor
 test("Phase 1 shared semantic corpus and UTF-8 bounds", async () => {
   const cases = JSON.parse(await readFile(new URL("../../src/phase1.test.json", import.meta.url), "utf8"));
   const checks: Record<string, (v: unknown) => boolean> = { form: validForm, brief: validBrief, hosts: validHosts, request: validRequest, nativeRequest: validNativeRequest, nativeResult: v => validNativeResult("link_status", v) };
-  for (const c of cases) assert.equal(c.kind === "briefAck" ? validMutationAck({ command: "create_task_brief", args: c.args }, c.value) : checks[c.kind]!(c.value), c.valid, JSON.stringify(c));
+  for (const c of cases) assert.equal(c.kind === "createAck" ? validMutationAck({ command: "create_task", args: c.args }, c.value) : checks[c.kind]!(c.value), c.valid, JSON.stringify(c));
   const args = { requestId: "brief", title: "Title", machineId: local, cwd: "/", problem: "" };
-  assert.equal(validMutationArgs("create_task_brief", args), true);
-  assert.equal(validMutationArgs("create_task_brief", { ...args, problem: undefined }), false);
-  assert.equal(validMutationAck({ command: "create_task", args: { ...args, problem: { ignored: true } } }, { chatId: "1" }), true);
+  assert.equal(validMutationArgs("create_task", args), true);
+  assert.equal(validMutationArgs("create_task", { ...args, title: "😀".repeat(51) }), false);
+  const { problem: _, ...titleOnly } = args;
+  assert.equal(validMutationArgs("create_task", { ...titleOnly, title: "😀".repeat(51) }), true);
+  assert.equal(validMutationArgs("create_task", { ...args, problem: { ignored: true } }), false);
   assert.equal(validForm({ title: "😀".repeat(50), problem: "😀".repeat(512), description: "😀".repeat(2048) }), true);
   for (const form of [{ title: "😀".repeat(51) }, { title: "x", problem: "😀".repeat(513) }, { title: "x", description: "😀".repeat(2049) }, { title: "x", problem: "\ud800" }]) assert.equal(validForm(form), false);
   assert.deepEqual(groupedTasks([{ chatId: "1" }, { chatId: "3" }, { chatId: "7", parentChatId: "1" }, { chatId: "9", parentChatId: "2" }]).map(r => r.chatId), ["1", "7", "9", "3"]);
@@ -83,8 +85,9 @@ test("brief creation is exact, idempotent, idle, centrally retained and keeps ti
     assert.equal(listing.items.find(i => i.chatId === String(task.id))?.activity, "idle");
     assert.equal(listing.items.find(i => i.chatId === String(task.id))?.rexState, "unallocated");
     assert.deepEqual((await dispatch(runtime, { command: "status", args: { chatId: String(task.id) } }) as any).binding.brief, brief);
-    assert.deepEqual(await dispatch(runtime, { command: "create_task_brief", args: { title: "Title", machineId: worker, cwd: "/remote path", requestId: "new", ...brief } }), { chatId: String(task.id), brief });
-    assert.deepEqual(await dispatch(runtime, { command: "create_task", args: { title: "Old", ...options.binding, requestId: "old", problem: { stillIgnored: true } } }), { chatId: String(old.id) });
+    assert.deepEqual(await dispatch(runtime, { command: "create_task", args: { title: "Title", machineId: worker, cwd: "/remote path", requestId: "new", ...brief } }), { chatId: String(task.id), brief });
+    assert.deepEqual(await dispatch(runtime, { command: "create_task", args: { title: "Old", ...options.binding, requestId: "old" } }), { chatId: String(old.id) });
+    await assert.rejects(dispatch(runtime, { command: "create_task", args: { title: "Old", ...options.binding, requestId: "old", problem: { notBrief: true } } }), /Invalid task creation/);
     await runtime.close(); runtime = await DeckRuntime.open(join(directory, "pi.sqlite"), options);
     assert.equal((await runtime.createTask("Title", { machineId: worker, cwd: "/remote path" }, "new", undefined, brief)).id, task.id);
     assert.equal((await runtime.listChats()).items.length, 4);
@@ -268,7 +271,7 @@ test("TUI form lost creation ACK keeps exact brief and identity; retry clears be
     if (name === "model_settings") return modelSettings("hub", "1");
     if (name === "history") return { items: [] };
     if (name === "list_hosts") return { sampledAtMs: 1, items: [{ machineId: worker, kind: "worker", rex: true, connection: "offline" }] };
-    if (name === "create_task_brief") { if (lose) { lose = false; throw new Error("ACK lost"); } return { chatId: "9", brief: { problem: args.problem, description: args.description } }; }
+    if (name === "create_task") { if (lose) { lose = false; throw new Error("ACK lost"); } return { chatId: "9", brief: { problem: args.problem, description: args.description } }; }
     if (name === "rex_open") { assert.deepEqual(await new DraftStore("hub", directory).list(), []); throw new Error("Open lost"); }
     throw new Error(name);
   }, undefined, undefined, directory);
@@ -280,7 +283,7 @@ test("TUI form lost creation ACK keeps exact brief and identity; retry clears be
     assert.deepEqual((await store.load(saved.requestId)).request, { kind: "task", chatId: "1", requestId: saved.requestId, ...form });
     await assert.rejects(session.handle({ version: 1, id: "2", action: "create", taskForm: { title: "Other" } }), /Resolve saved/);
     await session.handle({ version: 1, id: "3", action: "retry" });
-    const creates = calls.filter(c => c.name === "create_task_brief"); assert.equal(creates.length, 2); assert.deepEqual(creates[0]!.args, creates[1]!.args);
+    const creates = calls.filter(c => c.name === "create_task"); assert.equal(creates.length, 2); assert.deepEqual(creates[0]!.args, creates[1]!.args);
     assert.equal(calls.filter(c => c.name === "rex_open").length, 1); assert.equal(calls.filter(c => c.name === "admit").length, 0);
     assert.deepEqual(await store.list(), []);
   } finally { await rm(directory, { recursive: true, force: true }); }

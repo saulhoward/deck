@@ -17,7 +17,7 @@
       "additionalProperties": true
     },
     "TransportId": { "type": "string", "minLength": 1, "maxLength": 200 },
-    "HubCommand": { "enum": ["status", "login_start", "login_status", "login_reply", "login_cancel", "rex_open", "rex_adopt", "rex_status", "rex_inspect", "rex_startup", "activity", "progress", "list_chats", "list_hosts", "create_task", "create_task_brief", "create_managed_child", "open_managed_child", "mcp_catalog", "tool_profiles", "set_tool_profiles", "import_instructions", "instruction_status", "admit", "history", "stop", "model_settings", "set_model_settings", "subagent_view", "message_content"] },
+    "HubCommand": { "enum": ["status", "login_start", "login_status", "login_reply", "login_cancel", "rex_open", "rex_adopt", "rex_status", "rex_inspect", "rex_startup", "activity", "progress", "list_chats", "list_hosts", "create_task", "create_managed_child", "open_managed_child", "mcp_catalog", "tool_profiles", "set_tool_profiles", "import_instructions", "instruction_status", "admit", "history", "stop", "model_settings", "set_model_settings", "subagent_view", "message_content"] },
     "KnownCommandErrorCode": { "enum": ["conflict", "offline", "not_found", "invalid", "auth_required", "busy", "settings_changed", "invalid_response", "too_large", "runtime_failed"] },
     "FailureSource": { "enum": ["local", "transport", "remote"] },
     "FailurePolicy": {
@@ -366,15 +366,9 @@
       "required": ["chatId", "requestId", "text", "mode"], "additionalProperties": true
     },
     "CreateTaskArgs": {
-      "description": "Legacy v1 extensions remain accepted but are not forwarded to conversation creation.",
-      "type": "object",
-      "properties": { "requestId": { "$ref": "#/$defs/DurableRequestId" }, "title": { "$ref": "#/$defs/CommandString" }, "machineId": { "$ref": "#/$defs/CommandString" }, "cwd": { "$ref": "#/$defs/CommandString" } },
-      "required": ["requestId", "title", "machineId", "cwd"], "additionalProperties": true
-    },
-    "CreateTaskBriefArgs": {
-      "description": "Distinct mutation so legacy hubs refuse before creation rather than ignoring brief extras. At least one brief field is required semantically; inherited machine labels are preserved.",
+      "description": "Either brief field, even empty, selects brief creation: bounded title and cwd semantically, a distinct receipt hash, and an exact brief echo in the ACK. Title-only creation keeps its original bounds and hash.",
       "type": "object", "additionalProperties": false,
-      "properties": { "requestId": { "$ref": "#/$defs/DurableRequestId" }, "title": { "type": "string", "minLength": 1, "maxLength": 200 }, "machineId": { "$ref": "#/$defs/CommandString" }, "cwd": { "$ref": "#/$defs/NativePath" }, "problem": { "type": "string", "maxLength": 2048 }, "description": { "type": "string", "maxLength": 8192 } },
+      "properties": { "requestId": { "$ref": "#/$defs/DurableRequestId" }, "title": { "$ref": "#/$defs/CommandString" }, "machineId": { "$ref": "#/$defs/CommandString" }, "cwd": { "$ref": "#/$defs/CommandString" }, "problem": { "type": "string", "maxLength": 2048 }, "description": { "type": "string", "maxLength": 8192 } },
       "required": ["requestId", "title", "machineId", "cwd"]
     },
     "CreateManagedChildArgs": {
@@ -399,7 +393,7 @@
       "type": "object", "properties": { "submissionId": { "$ref": "#/$defs/PiId" } }, "required": ["submissionId"], "additionalProperties": false
     },
     "CreateTaskAck": {
-      "description": "Created/retrieved conversation only, not inference or terminal allocation. Brief requests require exact brief echo; older ACKs cannot silently discard new metadata.",
+      "description": "Created/retrieved conversation only, not inference or terminal allocation. Brief requests require an exact brief echo; title-only requests forbid one.",
       "type": "object", "properties": { "chatId": { "$ref": "#/$defs/PiId" }, "brief": { "$ref": "#/$defs/TaskBrief" } }, "required": ["chatId"], "additionalProperties": false
     },
     "InstructionImportAck": {

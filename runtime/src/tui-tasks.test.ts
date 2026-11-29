@@ -15,7 +15,7 @@ import type { TuiRequest, ChatListItem } from "./generated/contracts.js";
 const hub = "12345678-1234-4234-8234-123456789abc";
 async function fixture() {
   const local = await clientEnv(); const requests: any[] = [];
-  const flags = { loseManagedOpenOnce: false, parentRex: false, badParentMachine: false, badParentCwd: false, badOpenAck: false, managed: false, badManagedAck: false, phase1: false, badBriefAck: false, legacyBriefHub: false, loseCreateOnce: false, offlineReadsAfterCreate: false, noRex: false, loseCreate: false, loseOpen: false, badSelect: false, badList: false, sparse: false, badRex: false };
+  const flags = { loseManagedOpenOnce: false, parentRex: false, badParentMachine: false, badParentCwd: false, badOpenAck: false, managed: false, badManagedAck: false, phase1: false, badBriefAck: false, loseCreateOnce: false, offlineReadsAfterCreate: false, noRex: false, loseCreate: false, loseOpen: false, badSelect: false, badList: false, sparse: false, badRex: false };
   const chats: ChatListItem[] = [
     { chatId: "1", kind: "main", title: "Main", machineId: "saved-worker", cwd: "/saved/main" },
     { chatId: "2", kind: "task", title: "Existing task", machineId: "other-worker", cwd: "/saved/task" },
@@ -41,12 +41,12 @@ async function fixture() {
       flags.offlineReadsAfterCreate = false;
       result = { chatId: "3", parentChatId: flags.badManagedAck ? "1" : args.parentChatId, brief };
     }
-    else if (command === "create_task" || command === "create_task_brief") {
-      if (command === "create_task_brief" && flags.legacyBriefHub) { response.end(JSON.stringify({ version: 1, id, ok: false, error: { code: "invalid", message: "Unknown command" } })); return; }
-      if (!chats.some((c) => c.chatId === "3")) chats.push({ chatId: "3", kind: "task", title: args.title, machineId: args.machineId, cwd: args.cwd, ...(command === "create_task_brief" ? { brief: { ...(args.problem === undefined ? {} : { problem: args.problem }), ...(args.description === undefined ? {} : { description: args.description }) } } : {}) });
+    else if (command === "create_task") {
+      const withBrief = args.problem !== undefined || args.description !== undefined;
+      if (!chats.some((c) => c.chatId === "3")) chats.push({ chatId: "3", kind: "task", title: args.title, machineId: args.machineId, cwd: args.cwd, ...(withBrief ? { brief: { ...(args.problem === undefined ? {} : { problem: args.problem }), ...(args.description === undefined ? {} : { description: args.description }) } } : {}) });
       if (flags.loseCreate || flags.loseCreateOnce) { flags.loseCreateOnce = false; response.destroy(); return; }
       flags.offlineReadsAfterCreate = false;
-      result = { chatId: "3", ...(command === "create_task_brief" ? { brief: flags.badBriefAck ? {} : chats.find(c => c.chatId === "3")!.brief } : {}) };
+      result = { chatId: "3", ...(withBrief ? { brief: flags.badBriefAck ? {} : chats.find(c => c.chatId === "3")!.brief } : {}) };
     } else if (command === "rex_status") result = { version: 1, hubId: hub, chatId: flags.badRex ? "1" : args.chatId,
       taskId: flags.parentRex ? "8" : null, status: flags.parentRex ? "allocated" : "unallocated",
       binding: flags.parentRex ? { machineId: flags.badParentMachine ? "wrong-worker" : chat.machineId, cwd: flags.badParentCwd ? "/wrong" : chat.cwd,
@@ -215,20 +215,20 @@ test("acknowledged task creation plus lost Rex open never replays either mutatio
 });
 
 const binary = process.env.DECK_TEST_BINARY;
-for (const oldHub of [false, true]) test(`brief creation ${oldHub ? "refuses an old hub before mutation" : "rejects an incomplete ACK"} without fallback, draft loss or Rex open`, async () => {
+test("brief creation rejects an incomplete ACK without fallback, draft loss or Rex open", async () => {
   const f = await fixture(); f.flags.phase1 = true;
   try {
-    await f.act("poll"); // Observe support before the simulated server drift.
-    f.flags.legacyBriefHub = oldHub; f.flags.badBriefAck = !oldHub;
-    await assert.rejects(f.act("create", { taskForm: { title: "Brief", problem: "exact" } }), oldHub ? /Unknown command/ : /acknowledgement/i);
-    const creates = f.requests.filter(r => r.command.startsWith("create_task")); assert.equal(creates.length, 1); assert.equal(creates[0].command, "create_task_brief");
-    assert.equal(f.chats.length, oldHub ? 2 : 3); assert.equal(f.requests.filter(r => r.command === "rex_open").length, 0);
+    await f.act("poll");
+    f.flags.badBriefAck = true;
+    await assert.rejects(f.act("create", { taskForm: { title: "Brief", problem: "exact" } }), /acknowledgement/i);
+    const creates = f.requests.filter(r => r.command === "create_task"); assert.equal(creates.length, 1); assert.equal(creates[0].args.problem, "exact");
+    assert.equal(f.chats.length, 3); assert.equal(f.requests.filter(r => r.command === "rex_open").length, 0);
     const store = new DraftStore(hub, f.local.env.DECK_CLIENT_STATE_DIRECTORY);
     const saved = await store.list(); assert.equal(saved.length, 1);
     assert.equal((await store.load(saved[0]!.requestId)).request.kind, "task");
-    f.flags.legacyBriefHub = false; f.flags.badBriefAck = false;
+    f.flags.badBriefAck = false;
     await f.act("retry");
-    const retried = f.requests.filter(r => r.command === "create_task_brief"); assert.deepEqual(retried[0].args, retried[1].args);
+    const retried = f.requests.filter(r => r.command === "create_task"); assert.deepEqual(retried[0].args, retried[1].args);
     assert.deepEqual(await store.list(), []); assert.equal(f.requests.filter(r => r.command === "rex_open").length, 1);
   } finally { await f.close(); }
 });
@@ -253,8 +253,7 @@ for (const lose of [false, true]) test(`real PTY: deck hub brief composer, host 
       assert.match(screen, /Hub connection lost or cancelled; request outcome unconfirmed/);
       assert.doesNotMatch(screen, /client waiting/);
     }
-    const creates = f.requests.filter(r => r.command === "create_task_brief"); assert.equal(creates.length, lose ? 2 : 1);
-    assert.equal(f.requests.filter(r => r.command === "create_task").length, 0);
+    const creates = f.requests.filter(r => r.command === "create_task"); assert.equal(creates.length, lose ? 2 : 1);
     const { requestId, ...actual } = creates[0].args; assert.deepEqual(actual, form);
     if (lose) assert.deepEqual(creates[0].args, creates[1].args);
     assert.equal(f.requests.filter(r => r.command === "rex_open").length, 1); assert.equal(f.requests.filter(r => r.command === "admit").length, 0);
@@ -342,7 +341,7 @@ test("real PTY: task/new leaders retain hub authority and preserve unsent input"
     ]));
     assert.equal((await closed)[0], 0, errors);
     assert.ok(f.requests.some(r => r.command === "list_chats"));
-    assert.ok(!f.requests.some(r => ["admit", "create_task", "create_task_brief", "rex_open", "stop"].includes(r.command)));
+    assert.ok(!f.requests.some(r => ["admit", "create_task", "rex_open", "stop"].includes(r.command)));
   } finally { await f.close(); }
 });
 
@@ -390,7 +389,7 @@ for (const badAck of [false, true]) test(`managed TUI creation retains parent/br
     const calls = f.requests.filter(r => r.command === "create_managed_child"); assert.equal(calls.length, 2); assert.deepEqual(calls[0].args, calls[1].args);
     assert.deepEqual(calls[0].args, { requestId: draft.requestId, title: form.title, parentChatId: "2", problem: form.problem, description: form.description });
     assert.equal(calls[0].hubId, hub);
-    assert.ok(!f.requests.some(r => ["create_task", "create_task_brief", "rex_open", "admit"].includes(r.command)));
+    assert.ok(!f.requests.some(r => ["create_task", "rex_open", "admit"].includes(r.command)));
     assert.deepEqual(await store.list(), []);
     const tasks = await f.act("tasks"); assert.equal(tasks.tasks!.items.at(-1)!.managedParentChatId, "2");
     const view = await recovered.handle({ version: 1, id: "4", action: "select", chatId: "3" });
@@ -439,7 +438,7 @@ test("real PTY: new-child preserves a legacy active form then creates a self-par
     assert.doesNotMatch(screens.preserved, /TASK BRIEF/);
     const creates = f.requests.filter(r => r.command === "create_managed_child"); assert.equal(creates.length, 1);
     assert.deepEqual(creates[0].args, { requestId: creates[0].args.requestId, parentChatId: "1", problem: "2 KEEP_MY_PROBLEM", description: "" });
-    assert.ok(!f.requests.some(r => ["admit", "rex_open", "create_task", "create_task_brief"].includes(r.command)));
+    assert.ok(!f.requests.some(r => ["admit", "rex_open", "create_task"].includes(r.command)));
   } finally { await f.close(); }
 });
 
@@ -464,7 +463,7 @@ for (const managed of [false, true]) test(`registered ${managed ? "managed" : "o
     await assert.rejects(task.handle({ version: 1, id: "retry", action: "retry" }), /No pending draft/);
     assert.equal(f.requests.filter(r => r.command === "create_managed_child").length, 1);
     assert.equal(f.requests.filter(r => r.command === "open_managed_child").length, 1);
-    assert.ok(!f.requests.some(r => ["rex_open", "create_task", "create_task_brief", "admit"].includes(r.command)));
+    assert.ok(!f.requests.some(r => ["rex_open", "create_task", "admit"].includes(r.command)));
     assert.deepEqual(await new DraftStore(hub, f.local.env.DECK_CLIENT_STATE_DIRECTORY).list(), []);
   } finally { await f.close(); }
 });
@@ -583,7 +582,7 @@ for (const loseOpen of [false, true]) test(`real PTY: required new-child problem
     if (loseOpen) assert.notEqual(opens[0].args.requestId, opens[1].args.requestId);
     assert.ok(f.requests.filter(r => ["status", "model_settings", "history"].includes(r.command)).every(r => r.args.chatId === "2"));
     assert.equal(f.requests.filter(r => r.command === "rex_status").length, 1);
-    assert.ok(!f.requests.some(r => ["rex_open", "admit", "create_task", "create_task_brief", "list_chats"].includes(r.command)));
+    assert.ok(!f.requests.some(r => ["rex_open", "admit", "create_task", "list_chats"].includes(r.command)));
     assert.deepEqual(await new DraftStore(hub, f.local.env.DECK_CLIENT_STATE_DIRECTORY).list(), []);
   } finally { await f.close(); }
 });
@@ -643,7 +642,7 @@ for (const recovery of ["retry", "discard", "reconnect-retry", "reconnect-discar
     assert.equal(creates.length, discard ? 1 : 2);
     assert.deepEqual(creates[0].args, { requestId: creates[0].args.requestId, parentChatId: "1", problem, description: "" });
     if (!discard) assert.deepEqual(creates[1].args, creates[0].args);
-    assert.ok(!f.requests.some(r => ["admit", "rex_open", "open_managed_child", "create_task", "create_task_brief"].includes(r.command)));
+    assert.ok(!f.requests.some(r => ["admit", "rex_open", "open_managed_child", "create_task"].includes(r.command)));
     assert.deepEqual(await new DraftStore(hub, f.local.env.DECK_CLIENT_STATE_DIRECTORY).list(), []);
   } finally { await f.close(); }
 });
@@ -666,7 +665,7 @@ test("real PTY: new-child accepts 2048 UTF-8 bytes and refuses truncated overflo
     const creates = f.requests.filter(r => r.command === "create_managed_child"); assert.equal(creates.length, 1);
     assert.deepEqual(creates[0].args, { requestId: creates[0].args.requestId, parentChatId: "1", problem, description: "" });
     assert.equal(Buffer.byteLength(creates[0].args.problem, "utf8"), 2048);
-    assert.ok(!f.requests.some(r => ["admit", "rex_open", "create_task", "create_task_brief"].includes(r.command)));
+    assert.ok(!f.requests.some(r => ["admit", "rex_open", "create_task"].includes(r.command)));
   } finally { await f.close(); }
 });
 

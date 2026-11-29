@@ -10,7 +10,7 @@ export function briefFields(value: TaskBrief): TaskBrief {
 export function validBriefBinding(title: string, cwd: string): boolean {
   return title.isWellFormed() && !!title.trim() && Buffer.byteLength(title) <= 200 && cwd.isWellFormed() && cwd.startsWith("/") && !cwd.includes("\0") && Buffer.byteLength(cwd) <= 4096;
 }
-export function taskCreationCommand(brief: TaskBrief & { managedParentChatId?: string }): "create_task" | "create_task_brief" | "create_managed_child" { return brief.managedParentChatId !== undefined ? "create_managed_child" : brief.problem !== undefined || brief.description !== undefined ? "create_task_brief" : "create_task"; }
+export function taskCreationCommand(brief: { managedParentChatId?: string }): "create_task" | "create_managed_child" { return brief.managedParentChatId !== undefined ? "create_managed_child" : "create_task"; }
 export function validForm(value: unknown): value is TaskCreationForm {
   return validTaskCreationForm(value) && validBriefBinding(value.title, value.cwd ?? "/") && validBrief({ ...(value.problem === undefined ? {} : { problem: value.problem }), ...(value.description === undefined ? {} : { description: value.description }) }) && (value.machineId === undefined) === (value.cwd === undefined) &&
     (value.managedParentChatId === undefined || (validPiId(value.managedParentChatId) && Number.isSafeInteger(Number(value.managedParentChatId)) && value.machineId === undefined && value.cwd === undefined));

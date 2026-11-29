@@ -26,9 +26,10 @@
   {"kind":"nativeResult","valid":false,"value":{"ok":true,"code":"link_status","output":"idle"}},
   {"kind":"nativeResult","valid":false,"value":{"ok":true,"code":"link_status","output":"connected","truncated":true}},
   {"kind":"nativeResult","valid":false,"value":{"ok":false,"code":"link_status","output":"connected"}},
-  {"kind":"briefAck","valid":true,"args":{"requestId":"brief","title":"Title","machineId":"a","cwd":"/","problem":" exact\n"},"value":{"chatId":"9","brief":{"problem":" exact\n"}}},
-  {"kind":"briefAck","valid":false,"args":{"requestId":"brief","title":"Title","machineId":"a","cwd":"/","problem":" exact\n"},"value":{"chatId":"9"}},
-  {"kind":"briefAck","valid":false,"args":{"requestId":"brief","title":"Title","machineId":"a","cwd":"/","problem":" exact\n"},"value":{"chatId":"9","brief":{"problem":"exact"}}},
-  {"kind":"briefAck","valid":false,"args":{"requestId":"brief","title":"Title","machineId":"a","cwd":"/","problem":""},"value":{"chatId":"9","brief":{}}},
-  {"kind":"briefAck","valid":false,"args":{"requestId":"brief","title":"Title","machineId":"a","cwd":"/"},"value":{"chatId":"9","brief":{}}}
+  {"kind":"createAck","valid":true,"args":{"requestId":"brief","title":"Title","machineId":"a","cwd":"/","problem":" exact\n"},"value":{"chatId":"9","brief":{"problem":" exact\n"}}},
+  {"kind":"createAck","valid":false,"args":{"requestId":"brief","title":"Title","machineId":"a","cwd":"/","problem":" exact\n"},"value":{"chatId":"9"}},
+  {"kind":"createAck","valid":false,"args":{"requestId":"brief","title":"Title","machineId":"a","cwd":"/","problem":" exact\n"},"value":{"chatId":"9","brief":{"problem":"exact"}}},
+  {"kind":"createAck","valid":false,"args":{"requestId":"brief","title":"Title","machineId":"a","cwd":"/","problem":""},"value":{"chatId":"9","brief":{}}},
+  {"kind":"createAck","valid":false,"args":{"requestId":"brief","title":"Title","machineId":"a","cwd":"/"},"value":{"chatId":"9","brief":{}}},
+  {"kind":"createAck","valid":true,"args":{"requestId":"brief","title":"Title","machineId":"a","cwd":"/"},"value":{"chatId":"9"}}
 ]

@@ -29,7 +29,7 @@ async function fixture(remote: boolean) {
     let reply: ResponseEnvelope;
     try { reply = { version: 1, id: request.id, ok: true, result: await dispatch(runtime, request) }; }
     catch { reply = { version: 1, id: request.id, ok: false, error: { code: "invalid", message: "Refused" } }; }
-    if (lost && request.command === "create_task_brief") { lost = false; res.destroy(); return; }
+    if (lost && request.command === "create_task") { lost = false; res.destroy(); return; }
     res.end(responseFrame(reply, request).subarray(4));
   });
   http.listen(0, "127.0.0.1"); await once(http, "listening");
@@ -89,7 +89,7 @@ for (const remote of [false, true]) for (const failure of ["lost_ack", "receipt_
     assert.equal((await f.runtime.listChats()).items.length, 2);
     assert.deepEqual((await f.runtime.history(ready.attachment.chatId)).items, []);
     assert.equal((await f.runtime.terminalStatus(ready.attachment.chatId)).status, "unallocated");
-    const creates = f.calls.filter(c => c.command === (remote ? "launch_create" : "create_task_brief"));
+    const creates = f.calls.filter(c => c.command === (remote ? "launch_create" : "create_task"));
     assert.equal(creates.length, 2); assert.deepEqual(creates[0].args, creates[1].args);
     assert.deepEqual(await readFile(join(f.files.directory, "form.json")), bytes);
     assert.deepEqual(await new DraftStore(f.record.hubId, f.root).list(), []);

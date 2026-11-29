@@ -19,7 +19,7 @@ async function fixture(remote = false) {
     launcher: async () => { throw new Error("No remote fallback"); },
     hub: async (command, args) => {
       calls.push({ command, args: structuredClone(args) });
-      if (command === "create_task_brief") {
+      if (command === "create_task") {
         if (loseCreate) { loseCreate = false; throw new Error("PRIVATE lost ACK"); }
         return { chatId: "2", brief: { problem: args.problem, ...(args.description === undefined ? {} : { description: args.description }) } };
       }
@@ -36,7 +36,7 @@ async function fixture(remote = false) {
     record.workerSocket = "/private/worker.sock";
     const hub = transport.hub;
     transport.launcher = async request => {
-      if (request.command === "launch_create") return hub("create_task_brief", request.args);
+      if (request.command === "launch_create") return hub("create_task", request.args);
       if (request.command === "launch_adopt") return { ack: await hub("rex_adopt", request.args) };
       assert.equal(request.command, "launch_inspect");
       return { status: await hub("rex_status", request.args) };
@@ -58,7 +58,7 @@ for (const remote of [false, true]) test(`${remote ? "worker" : "local"} wizard 
       assert.equal(saved.description, description);
       assert.equal(Object.hasOwn(saved, "inputId"), false);
       assert.deepEqual(await new DraftStore(f.record.hubId, f.root).list(), []);
-      assert.deepEqual(f.calls.map(c => c.command), ["create_task_brief", "rex_adopt", "rex_status"]);
+      assert.deepEqual(f.calls.map(c => c.command), ["create_task", "rex_adopt", "rex_status"]);
       assert.equal(f.calls[1]!.args.bootstrap.root, f.root);
       assert.equal((await stat(join(f.files.directory, "form.json"))).mode & 0o777, 0o600);
       assert.deepEqual(Object.keys(result.ready!).sort(), ["allocationId", "chatId"]);
@@ -99,7 +99,7 @@ test("lost adoption ACK retains task identity; recovery and retry never create i
     assert.equal((await f.wizard.handle(req("retry"))).phase, "ready");
     assert.deepEqual(await new DraftStore(f.record.hubId, f.root).list(), []);
     const adopts = f.calls.filter(c => c.command === "rex_adopt"); assert.equal(adopts.length, 2); assert.deepEqual(adopts[0]!.args, adopts[1]!.args);
-    assert.equal(f.calls.filter(c => c.command === "create_task_brief").length, 1);
+    assert.equal(f.calls.filter(c => c.command === "create_task").length, 1);
   } finally { await f.close(); }
 });
 test("storage refusal precedes effects; immutable creation form survives a fresh client", async () => {
@@ -118,7 +118,7 @@ test("storage refusal precedes effects; immutable creation form survives a fresh
     assert.equal(await reopened.read("completed.json"), undefined, "allocation is not verified TUI startup");
     assert.equal(await reopened.read("input-attempt.json"), undefined);
     assert.deepEqual(await new DraftStore(f.record.hubId, f.root).list(), []);
-    assert.equal(f.calls.filter(c => c.command === "create_task_brief").length, 1);
+    assert.equal(f.calls.filter(c => c.command === "create_task").length, 1);
   } finally { await chmod(f.files.directory, 0o700); await f.close(); }
 });
 test("pending allocations poll observations only; binding drift fences transition; discard is not cancellation", async () => {
@@ -143,9 +143,9 @@ for (const savedInput of [false, true]) test(`legacy startup recovery/retry neve
     if (savedInput) await store.save({ kind: "input", chatId: "2", requestId: inputId, text: form.problem, mode: "steer" });
     const before = savedInput ? await readFile(join(store.directory, `${inputId}.json`)) : undefined;
     assert.equal(await f.wizard.recoverCreation(), "2");
-    assert.deepEqual(f.calls.map(c => c.command), ["create_task_brief"]);
+    assert.deepEqual(f.calls.map(c => c.command), ["create_task"]);
     assert.equal((await f.wizard.handle(req("retry"))).phase, "ready");
-    assert.deepEqual(f.calls.map(c => c.command), ["create_task_brief", "rex_adopt", "rex_status"]);
+    assert.deepEqual(f.calls.map(c => c.command), ["create_task", "rex_adopt", "rex_status"]);
     assert.equal((await store.list()).length, savedInput ? 1 : 0);
     if (savedInput) assert.deepEqual(await readFile(join(store.directory, `${inputId}.json`)), before);
     assert.deepEqual(await f.files.read("form.json"), form);

@@ -63,7 +63,7 @@ export class AgentWizard {
     const brief = briefFields(form), args = { requestId: form.creationId, title: form.title, cwd: form.cwd, ...brief };
     const ack = this.record.workerSocket
       ? await this.transport.launcher({ version: 1, id: randomUUID(), command: "launch_create", args })
-      : await this.transport.hub("create_task_brief", { ...args, machineId: form.machineId });
+      : await this.transport.hub("create_task", { ...args, machineId: form.machineId });
     if (!validSafePiId(ack.chatId) || JSON.stringify(briefFields(ack.brief ?? {})) !== JSON.stringify(brief)) throw new Error("Invalid exact creation acknowledgement");
     await this.files.publish("created.json", { requestId: form.creationId, chatId: ack.chatId });
     return ack.chatId;

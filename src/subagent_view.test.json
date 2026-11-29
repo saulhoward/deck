@@ -136,7 +136,6 @@
   {"name":"not a read operation admit","request":{"version":1,"id":"read","hubId":"hub","command":"subagent_view","args":{"chatId":"2","childId":"10","operation":"admit"}},"valid":false},
   {"name":"not a read operation stop","request":{"version":1,"id":"read","hubId":"hub","command":"subagent_view","args":{"chatId":"2","childId":"10","operation":"stop"}},"valid":false},
   {"name":"not a read operation create_task","request":{"version":1,"id":"read","hubId":"hub","command":"subagent_view","args":{"chatId":"2","childId":"10","operation":"create_task"}},"valid":false},
-  {"name":"not a read operation create_task_brief","request":{"version":1,"id":"read","hubId":"hub","command":"subagent_view","args":{"chatId":"2","childId":"10","operation":"create_task_brief"}},"valid":false},
   {"name":"not a read operation import_instructions","request":{"version":1,"id":"read","hubId":"hub","command":"subagent_view","args":{"chatId":"2","childId":"10","operation":"import_instructions"}},"valid":false},
   {"name":"not a read operation set_model_settings","request":{"version":1,"id":"read","hubId":"hub","command":"subagent_view","args":{"chatId":"2","childId":"10","operation":"set_model_settings"}},"valid":false},
   {"name":"not a read operation set_tool_profiles","request":{"version":1,"id":"read","hubId":"hub","command":"subagent_view","args":{"chatId":"2","childId":"10","operation":"set_tool_profiles"}},"valid":false},

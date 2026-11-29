@@ -132,14 +132,9 @@ export async function dispatch(runtime: DeckRuntime, request: Record<string, unk
     }
     case "create_task": {
       if (taskClient || !validMutationArgs("create_task", args)) throw new DeckError("invalid", "Invalid task creation arguments");
-      const chat = await runtime.createTask(args.title, { machineId: args.machineId, cwd: args.cwd }, args.requestId);
-      return { chatId: String(chat.id) };
-    }
-    case "create_task_brief": {
-      if (taskClient || !validMutationArgs("create_task_brief", args)) throw new DeckError("invalid", "Invalid task brief creation arguments");
       const brief = briefFields(args);
       const chat = await runtime.createTask(args.title, { machineId: args.machineId, cwd: args.cwd }, args.requestId, undefined, brief);
-      return { chatId: String(chat.id), brief };
+      return { chatId: String(chat.id), ...(Object.keys(brief).length ? { brief } : {}) };
     }
     case "import_instructions": {
       if (!validMutationArgs("import_instructions", args)) throw new DeckError("invalid", "Instruction import requires a saved chat/binding, request ID and a supported fixed source");

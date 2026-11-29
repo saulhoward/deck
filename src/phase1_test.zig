@@ -8,7 +8,7 @@ test "Phase 1 shared contracts refuse malformed form, host and native observatio
     for (parsed.value.array.items) |case| {
         const kind = case.object.get("kind").?.string;
         const value = case.object.get("value").?;
-        const valid = if (std.mem.eql(u8, kind, "form")) brief.form(value) else if (std.mem.eql(u8, kind, "brief")) brief.valid(value) else if (std.mem.eql(u8, kind, "hosts")) @import("hub.zig").validHosts(value) else if (std.mem.eql(u8, kind, "request")) bridge.validRequest(value) else if (std.mem.eql(u8, kind, "briefAck")) @import("hub.zig").validCreationAck(case.object.get("args").?, value, true) else if (std.mem.eql(u8, kind, "nativeRequest")) native.validRequest(std.testing.allocator, value) else native.validResult(.link_status, value);
+        const valid = if (std.mem.eql(u8, kind, "form")) brief.form(value) else if (std.mem.eql(u8, kind, "brief")) brief.valid(value) else if (std.mem.eql(u8, kind, "hosts")) @import("hub.zig").validHosts(value) else if (std.mem.eql(u8, kind, "request")) bridge.validRequest(value) else if (std.mem.eql(u8, kind, "createAck")) @import("hub.zig").validCreationAck(case.object.get("args").?, value) else if (std.mem.eql(u8, kind, "nativeRequest")) native.validRequest(std.testing.allocator, value) else native.validResult(.link_status, value);
         try std.testing.expectEqual(case.object.get("valid").?.bool, valid);
     }
     var emoji: [51 * 4]u8 = undefined;

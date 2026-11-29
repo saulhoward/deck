@@ -182,7 +182,7 @@ test("installed Rex contract: isolated local server, argv, stable IDs, ambiguous
       return until(() => command("status").catch(() => undefined), (value) => value?.binding.machineId === config.machine_id && value.binding.cwd === work);
     };
     const status = (await startHub())!; expectedHubId = status.hubId;
-    const task = await command("create_task", { requestId: "rex-task", title: "Rex scratch task", ...status.binding });
+    const task = await command("create_task", { requestId: "rex-task", title: "Rex scratch task", machineId: status.binding.machineId, cwd: status.binding.cwd });
     let clientAllocation!: { session_id: string }; let clientBlock = ""; let clientPid = 0;
     const capture = () => rex("capture", "--session", clientAllocation.session_id, "--block", clientBlock, "--trim", "--unwrap");
     const openManaged = async () => {
@@ -244,7 +244,7 @@ test("installed Rex contract: isolated local server, argv, stable IDs, ambiguous
     });
     await t.test("explicit native-receipt reconciliation repairs a lost creation reply; inspection and startup remain separate", async () => {
       const info = await json<{ host_id: string; instance_id: string }>("server", "status", "--json");
-      const chat = await command("create_task", { requestId: "internal-rex-chat", title: "Internal allocated task", ...status.binding });
+      const chat = await command("create_task", { requestId: "internal-rex-chat", title: "Internal allocated task", machineId: status.binding.machineId, cwd: status.binding.cwd });
       const request = join(state, "allocator-request");
       await writeFile(request, JSON.stringify({ chatId: chat.chatId, loseReply: true, target: { executable: rexBinary, server: endpoint, hostId: info.host_id, instanceId: info.instance_id, client: await realpath(deckBinary!), port } }));
       const original = await until(async () => { try { return JSON.parse(await readFile(`${request}.result`, "utf8")) as { taskId: number; duplicate: number; outcome: { status: string; result: RexResult }; binding?: RexBinding; startup: RexStartup }; } catch { return undefined; } }, (value) => !!value);

@@ -72,7 +72,7 @@ test("public Rex HTTP uses packaged native effects for new, reuse, replacement a
     const status = await command("status");
     assert.equal(status.binding.machineId, config.machine_id); // Probing is not a port lease; never mutate another hub.
     hubId = status.hubId; assert.equal(status.rexOpen, 1);
-    const chatId = (await command("create_task", { title: "Rex public", requestId: "task", ...status.binding })).chatId;
+    const chatId = (await command("create_task", { title: "Rex public", requestId: "task", machineId: status.binding.machineId, cwd: status.binding.cwd })).chatId;
     const rexCall = async (action: "open" | "reopen" | "status" | "inspect", target: Record<string, string> = {}, task = chatId, success = true) => {
       const opening = action === "open" || action === "reopen";
       const value = await send(opening ? "rex_open" : `rex_${action}`, { chatId: task, ...(opening ? { requestId: randomUUID(), port, ...(Object.keys(target).length ? { target } : {}) } : {}) });
@@ -108,7 +108,7 @@ test("public Rex HTTP uses packaged native effects for new, reuse, replacement a
     assert.match(await rexCall("reopen"), /admitted/); await settled();
     await writeFile(join(root, "mode"), "inspect-missing-session");
     // Separate task starts with a failed creation, then explicitly makes a new attempt.
-    const other = (await command("create_task", { title: "Unknown", requestId: "other", ...status.binding })).chatId;
+    const other = (await command("create_task", { title: "Unknown", requestId: "other", machineId: status.binding.machineId, cwd: status.binding.cwd })).chatId;
     await writeFile(join(root, "mode"), "failed");
     // A legacy raw-space endpoint and Rex's encoded status endpoint refer to
     // the same socket. Keep the saved spelling rather than rewriting records.
@@ -122,7 +122,7 @@ test("public Rex HTTP uses packaged native effects for new, reuse, replacement a
     const retried = await until(() => command("rex_status", { chatId: other }), (value) => value.status !== "pending");
     assert.equal(retried.status, "allocated"); assert.equal(retried.binding.server, target.server);
     assert.match(await rexCall("inspect", {}, other), /running/);
-    const partial = (await command("create_task", { title: "Partial overrides", requestId: "partial", ...status.binding })).chatId;
+    const partial = (await command("create_task", { title: "Partial overrides", requestId: "partial", machineId: status.binding.machineId, cwd: status.binding.cwd })).chatId;
     assert.match(await rexCall("open", { server }, partial), /admitted/);
     assert.equal((await until(() => command("rex_status", { chatId: partial }), (value) => value.status !== "pending")).status, "allocated");
     assert.deepEqual((await command("history", { chatId })).items, []); assert.deepEqual((await command("history", { chatId: other })).items, []);

@@ -121,14 +121,15 @@ pub fn validCommandArgs(command: []const u8, raw: std.json.Value) bool {
         if (!contracts.validCreateManagedChildArgs(args)) return false;
         return safePiId(args.object.get("parentChatId").?) and units(args.object.get("requestId").?, 200) and (if (args.object.get("title")) |title| @import("task_brief.zig").title(title.string) else managed_child.problemBrief(args)) and @import("task_brief.zig").fields(args);
     }
-    if (std.mem.eql(u8, command, "create_task_brief")) {
-        if (!contracts.validCreateTaskBriefArgs(args)) return false;
-        return units(args.object.get("requestId").?, 200) and units(args.object.get("machineId").?, 200000) and @import("task_brief.zig").title(args.object.get("title").?.string) and @import("task_brief.zig").cwd(args.object.get("cwd").?.string) and @import("task_brief.zig").fields(args) and (args.object.contains("problem") or args.object.contains("description"));
+    if (std.mem.eql(u8, command, "create_task")) {
+        if (!contracts.validCreateTaskArgs(args) or !units(args.object.get("requestId").?, 200) or !units(args.object.get("machineId").?, 200000)) return false;
+        const title = args.object.get("title").?.string;
+        const cwd = args.object.get("cwd").?.string;
+        if (hasBrief(args)) return @import("task_brief.zig").title(title) and @import("task_brief.zig").cwd(cwd) and @import("task_brief.zig").fields(args);
+        return units(args.object.get("title").?, 200000) and units(args.object.get("cwd").?, 200000);
     }
-    if (std.mem.eql(u8, command, "create_task") or std.mem.eql(u8, command, "import_instructions")) {
-        if (std.mem.eql(u8, command, "create_task")) {
-            if (!contracts.validCreateTaskArgs(args) or !units(args.object.get("title").?, 200000)) return false;
-        } else if (!contracts.validInstructionImportArgs(args) or !safePiId(args.object.get("chatId").?)) return false;
+    if (std.mem.eql(u8, command, "import_instructions")) {
+        if (!contracts.validInstructionImportArgs(args) or !safePiId(args.object.get("chatId").?)) return false;
         return units(args.object.get("requestId").?, 200) and units(args.object.get("machineId").?, 200000) and units(args.object.get("cwd").?, 200000);
     }
     if (std.mem.eql(u8, command, "stop")) return contracts.validStopArgs(args) and safePiId(args.object.get("chatId").?);
@@ -233,10 +234,13 @@ test {
     _ = @import("subagent_view_test.zig");
     _ = @import("managed_children_test.zig");
 }
-pub fn validCreationAck(args: std.json.Value, result: std.json.Value, with_brief: bool) bool {
-    if (!validCommandArgs(if (with_brief) "create_task_brief" else "create_task", args) or !contracts.validCreateTaskAck(result) or !safePiId(result.object.get("chatId").?)) return false;
+fn hasBrief(args: std.json.Value) bool {
+    return args.object.contains("problem") or args.object.contains("description");
+}
+pub fn validCreationAck(args: std.json.Value, result: std.json.Value) bool {
+    if (!validCommandArgs("create_task", args) or !contracts.validCreateTaskAck(result) or !safePiId(result.object.get("chatId").?)) return false;
     const brief = result.object.get("brief");
-    if (!with_brief) return brief == null;
+    if (!hasBrief(args)) return brief == null;
     if (brief == null or !@import("task_brief.zig").valid(brief.?)) return false;
     for ([_][]const u8{ "problem", "description" }) |key| {
         const original = args.object.get(key);
@@ -402,8 +406,7 @@ pub fn validReply(request: std.json.Value, reply: std.json.Value) bool {
     if (std.mem.eql(u8, command, "history")) return validHistoryReply(args, result);
     if (std.mem.eql(u8, command, "admit")) return contracts.validAdmitArgs(args) and safePiId(args.object.get("chatId").?) and contracts.validAdmitAck(result) and safePiId(result.object.get("submissionId").?);
     if (std.mem.eql(u8, command, "create_managed_child")) return validManagedChildAck(args, result);
-    if (std.mem.eql(u8, command, "create_task")) return validCreationAck(args, result, false);
-    if (std.mem.eql(u8, command, "create_task_brief")) return validCreationAck(args, result, true);
+    if (std.mem.eql(u8, command, "create_task")) return validCreationAck(args, result);
     if (std.mem.eql(u8, command, "import_instructions")) return contracts.validInstructionImportArgs(args) and safePiId(args.object.get("chatId").?) and contracts.validInstructionImportAck(result) and safePiId(result.object.get("chatId").?) and safePiId(result.object.get("taskId").?) and std.mem.eql(u8, args.object.get("chatId").?.string, result.object.get("chatId").?.string) and std.mem.eql(u8, args.object.get("requestId").?.string, result.object.get("requestId").?.string);
     if (std.mem.eql(u8, command, "stop")) return contracts.validStopArgs(args) and safePiId(args.object.get("chatId").?) and contracts.validStopAck(result);
     if (std.mem.eql(u8, command, "rex_startup")) {

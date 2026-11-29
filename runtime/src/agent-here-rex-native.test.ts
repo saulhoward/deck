@@ -248,7 +248,7 @@ for (const { remote, shell, wrapped, login } of variants) test(`native HERE ${re
 
     // Resume a saved task with NO prior allocation, deliberately from another
     // cwd. Adoption must use the task workspace, never the invoking shell cwd.
-    const saved: any = await command("create_task_brief", { requestId: randomUUID(), title: "Saved HERE resume", machineId: task.machineId, cwd: work, problem: "Saved resume brief", description: "No replay" });
+    const saved: any = await command("create_task", { requestId: randomUUID(), title: "Saved HERE resume", machineId: task.machineId, cwd: work, problem: "Saved resume brief", description: "No replay" });
     assert.equal((await command("rex_status", { chatId: saved.chatId })).status, "unallocated");
     const savedTask = (await command("list_chats")).items.find((c: any) => c.chatId === saved.chatId);
     const resumed = await openShell("resume", ["--resume", savedTask.agentName], invoking);

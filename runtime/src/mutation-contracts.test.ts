@@ -28,7 +28,8 @@ test("generated mutation arguments retain safe-ID/legacy UTF-16 semantic caps wi
   // Nonblank input, cwd coherence, ownership, online worker and admission remain
   // runtime checks, not inferred from shape. Legacy extensions are never copied.
   assert.equal(validMutationArgs("admit", { ...args.admit, text: "   ", origin: { kind: "forged" } }), true);
-  assert.equal(validMutationArgs("create_task", { ...args.create_task, cwd: "relative", ignored: true }), true);
+  assert.equal(validMutationArgs("create_task", { ...args.create_task, cwd: "relative" }), true);
+  assert.equal(validMutationArgs("create_task", { ...args.create_task, ignored: true }), false);
   assert.equal(validMutationArgs("import_instructions", { ...args.import_instructions, path: "other.md" }), false);
 });
 
@@ -77,8 +78,9 @@ test("IPC refuses invalid mutation args before dispatch and invalid post-commit 
     const extras = { ...args.admit, origin: { kind: "forged" }, ignored: "PRIVATE" };
     assert.deepEqual((await command("admit", extras)).result, acks.admit);
     assert.deepEqual(calls[0], ["2", { requestId: "original-input", text: "Original input", mode: "followUp" }]);
-    assert.deepEqual((await command("create_task", { ...args.create_task, ignored: "PRIVATE" })).result, acks.create_task);
-    assert.deepEqual(calls[1], ["Original task", { machineId: "offline-original", cwd: "/original" }, "original-create"]);
+    assert.equal((await command("create_task", { ...args.create_task, ignored: "PRIVATE" })).error.code, "invalid");
+    assert.deepEqual((await command("create_task", args.create_task)).result, acks.create_task);
+    assert.deepEqual(calls[1], ["Original task", { machineId: "offline-original", cwd: "/original" }, "original-create", undefined, {}]);
     assert.deepEqual((await command("import_instructions", args.import_instructions)).result, acks.import_instructions);
     invalidAck = true;
     for (const name of commands) {
