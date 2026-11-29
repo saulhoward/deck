@@ -183,7 +183,6 @@ test("installed Rex contract: isolated local server, argv, stable IDs, ambiguous
     };
     const status = (await startHub())!; expectedHubId = status.hubId;
     const task = await command("create_task", { requestId: "rex-task", title: "Rex scratch task", ...status.binding });
-    const clientArgv = [deckBinary!, "agent", "--no-tui", "--port", String(port), "--task", String(task.chatId)];
     let clientAllocation!: { session_id: string }; let clientBlock = ""; let clientPid = 0;
     const capture = () => rex("capture", "--session", clientAllocation.session_id, "--block", clientBlock, "--trim", "--unwrap");
     const openManaged = async () => {
@@ -210,17 +209,10 @@ test("installed Rex contract: isolated local server, argv, stable IDs, ambiguous
       await stop(hub); hub = undefined;
       await until(capture, (text) => text.includes("STALE"));
       assert.equal(await childPid(clientAllocation.session_id, clientBlock), clientPid);
-      // Creation success is not client readiness: a brand-new client currently
-      // exits if its initial status request cannot reach the hub.
-      const cold = await json<Run>("run", "--session", clientAllocation.session_id, "--label", "cold client", "--focus=false", "--keep-open", "--cwd", work, "--shell=none", "--json", "--", ...clientArgv);
-      assert.equal(cold.block_ids.length, 1); const coldBlock = cold.block_ids[0]!; fullId(coldBlock, "block");
-      assert.equal((await exit(clientAllocation.session_id, coldBlock)).exit_code, 1);
       const replacement = (await startHub())!;
       assert.equal(replacement.hubId, status.hubId); assert.equal(replacement.mainChatId, status.mainChatId);
       await until(capture, (text) => !text.includes("STALE") && text.includes("TERMINAL_TYPED_INPUT"));
-      assert.equal((await exit(clientAllocation.session_id, coldBlock)).exit_code, 1);
       assert.equal(await childPid(clientAllocation.session_id, clientBlock), clientPid);
-      await rex("block", "close", coldBlock, "--session", clientAllocation.session_id);
       assert.equal((await command("list_chats")).items.length, 2);
     });
     await t.test("exiting/replacing a client preserves identity; destroying Rex does not stop in-flight hub work", async () => {

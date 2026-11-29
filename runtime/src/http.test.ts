@@ -9,9 +9,8 @@ import { join, resolve } from "node:path";
 import test from "node:test";
 
 const binary = process.env.DECK_TEST_BINARY;
-test("loopback hub and plain detached client: admission, security checks, task isolation", { skip: !binary, timeout: 20_000 }, async () => {
+test("loopback hub: admission, security checks, task isolation", { skip: !binary, timeout: 20_000 }, async () => {
   const directory = await mkdtemp(join(tmpdir(), "deck-http-"));
-  const env = { ...process.env, DECK_CLIENT_STATE_DIRECTORY: join(directory, "client") };
   const probe = createServer(); probe.listen(0, "127.0.0.1"); await once(probe, "listening");
   const address = probe.address(); assert.ok(address && typeof address !== "string"); const port = address.port;
   await new Promise<void>((resolve) => probe.close(() => resolve()));
@@ -74,9 +73,8 @@ test("loopback hub and plain detached client: admission, security checks, task i
     assert.equal((await command("instruction_status")).import, null);
     const idle = await command("activity", { chatId: status.mainChatId });
     assert.equal(idle.chatId, status.mainChatId); assert.equal(idle.busy, false); assert.deepEqual(idle.tools, []);
-    const client = spawn(binary!, ["agent", "--no-tui", "--port", String(port), "--message", "Hello from client"], { env });
-    let output = ""; client.stdout.on("data", (chunk) => { output += String(chunk); });
-    const [code] = await once(client, "close"); assert.equal(code, 0); assert.match(output, /submissionId/);
+    const admitted = await command("admit", { chatId: status.mainChatId, requestId: "hello-request", text: "Hello from client", mode: "steer" });
+    assert.equal(typeof admitted.submissionId, "string");
     let history = "";
     for (let i = 0; i < 100; i++) {
       history = JSON.stringify(await command("history", { chatId: status.mainChatId }));
@@ -107,11 +105,6 @@ test("loopback hub and plain detached client: admission, security checks, task i
       const result = await (await raw(JSON.stringify({ version: 1, id: "bad-history", command: "history", args: { chatId: status.mainChatId, ...args } }))).json() as { ok: boolean; error: { code: string } };
       assert.equal(result.ok, false); assert.equal(result.error.code, "invalid");
     }
-    const interactive = spawnSync(binary!, ["agent", "--no-tui", "--port", String(port)], { env, input: "/older\n/activity\n/status\n/exit\n", encoding: "utf8", timeout: 5000 });
-    assert.equal(interactive.status, 0);
-    assert.match(interactive.stdout, /you: Hello from client/);
-    assert.match(interactive.stdout, /assistant: Deck prototype response/);
-    assert.match(interactive.stdout, /No older history/);
     const binding = status.binding as Record<string, unknown>;
     const taskArgs = { requestId: "task-create", title: "Separate task", machineId: binding.machineId, cwd: binding.cwd };
     const task = await command("create_task", taskArgs);
@@ -125,29 +118,21 @@ test("loopback hub and plain detached client: admission, security checks, task i
       const result = await (await raw(JSON.stringify({ version: 1, id: "bad-list", command: "list_chats", args }))).json() as { ok: boolean; error: { code: string } };
       assert.equal(result.ok, false); assert.equal(result.error.code, "invalid");
     }
-    const switched = spawnSync(binary!, ["agent", "--no-tui", "--port", String(port)], {
-      env, input: `/tasks\n/select ${task.chatId}\nTask selected input\n/main\nMain selected input\n/select 999999999\n/status\n/exit\n`, encoding: "utf8", timeout: 5000,
-    });
-    assert.equal(switched.status, 0, switched.stderr);
-    assert.match(switched.stdout, /Separate task/);
-    assert.match(switched.stdout, /you: Task-only message/);
-    assert.match(switched.stderr, /Unknown conversation/);
-    assert.match(switched.stdout, new RegExp(`Selected chat ${task.chatId}`));
-    assert.match(switched.stdout, new RegExp(`Selected chat ${status.mainChatId}`));
+    await command("admit", { chatId: status.mainChatId, requestId: "main-request", mode: "followUp", text: "Main selected input" });
+    const unknown = await (await raw(JSON.stringify({ version: 1, id: "unknown-chat", command: "status", args: { chatId: "999999999" } }))).json() as { ok: boolean; error: { code: string } };
+    assert.equal(unknown.ok, false); assert.equal(unknown.error.code, "not_found");
     const main = JSON.stringify(await command("history", { chatId: status.mainChatId }));
     const taskHistory = JSON.stringify(await command("history", { chatId: task.chatId }));
-    assert.doesNotMatch(main, /Task-only message|Task selected input/);
-    assert.match(main, /Main selected input/); assert.doesNotMatch(taskHistory, /Task selected input/);
-    assert.match(switched.stderr, /Read-only task inspection/);
-    assert.doesNotMatch(taskHistory, /Main selected input/);
-    // Public client -> real HTTP/IPC -> Pi admin task -> Zig read, with no inference.
+    assert.doesNotMatch(main, /Task-only message/); assert.match(main, /Main selected input/);
+    assert.match(taskHistory, /Task-only message/); assert.doesNotMatch(taskHistory, /Main selected input/);
+    // Real HTTP/IPC -> Pi admin task -> Zig read, with no inference.
     await writeFile(join(directory, "AGENTS.md"), "NATIVE_IMPORTED_INSTRUCTIONS");
     const importedChat = { chatId: status.mainChatId };
     for (let i = 0; i < 100 && (await command("activity", importedChat)).busy; i++) await new Promise(resolve => setTimeout(resolve, 20));
     const beforeImport = (await command("history", importedChat)).items;
-    const importing = spawnSync(binary!, ["agent", "--no-tui", "--port", String(port), "--task", String(importedChat.chatId)], { env, input: "/instructions\n/instructions load\n/instructions\n/exit\n", encoding: "utf8", timeout: 5000 });
-    assert.equal(importing.status, 0, importing.stderr); assert.match(importing.stdout, /Application not yet confirmed/); assert.doesNotMatch(importing.stdout, /NATIVE_IMPORTED_INSTRUCTIONS/);
-    const importId = /Instruction import admitted: task ([1-9]\d*)\./.exec(importing.stdout)?.[1]; assert.ok(importId);
+    const importing = await command("import_instructions", { ...importedChat, requestId: "import-request", machineId: binding.machineId, cwd: binding.cwd });
+    assert.equal(importing.chatId, importedChat.chatId); assert.doesNotMatch(JSON.stringify(importing), /NATIVE_IMPORTED_INSTRUCTIONS/);
+    const importId = String(importing.taskId); assert.match(importId, /^[1-9]\d*$/);
     let imported: Record<string, unknown> = {};
     for (let i = 0; i < 100; i++) {
       imported = await command("instruction_status", { chatId: importedChat.chatId, taskId: importId });

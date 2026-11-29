@@ -2,14 +2,14 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
-import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { freeHubPort } from "./hub-port.test.support.js";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 
 const binary = process.env.DECK_PACKAGE_BINARY;
-test("installed package runs hub, client, lazy provider imports and native tools outside the checkout without Node on PATH", { skip: !binary, timeout: 20_000 }, async () => {
+test("installed package runs hub, lazy provider imports and native tools outside the checkout without Node on PATH", { skip: !binary, timeout: 20_000 }, async () => {
   const scratch = await mkdtemp(join(tmpdir(), "deck-package-"));
   let state = join(scratch, "state");
   const env = { ...process.env, HOME: scratch, DECK_CLIENT_STATE_DIRECTORY: join(scratch, "client"), PATH: "/missing-tools", DECK_NODE: "/missing-node", DECK_RUNTIME_ROOT: "/missing-runtime" };
@@ -53,7 +53,7 @@ test("installed package runs hub, client, lazy provider imports and native tools
         for (const name of ['host_list','task_list','task_history','task_activity','task_create','task_message','hub_message','subagent']) assert.ok(agent.tools.some(tool => tool.name === name));
         await runtime.main.commit(async tx => {
           for (let i=0;i<110;i++) await tx.appendEntry(runtime.main.id,{kind:'deck.input',data:{text:'packaged retained '+i}});
-          // Seed a paired tool exchange to check installed-client result rendering.
+          // Seed a paired tool exchange that the packaged hub must serve back.
           await tx.appendEntry(runtime.main.id,{kind:'pi.assistant',model:[fauxAssistantMessage(fauxToolCall('bash',{command:'printf packaged-shell'},{id:'seeded-call'}),{stopReason:'toolUse'})]});
           await tx.appendEntry(runtime.main.id,{kind:'pi.tool-result',model:[{role:'toolResult',toolCallId:'seeded-call',toolName:'bash',content:[{type:'text',text:'seeded packaged tool result'}],isError:false,timestamp:Date.now(),details:{code:'ok',exitCode:0}}]});
         },context);
@@ -86,9 +86,8 @@ test("installed package runs hub, client, lazy provider imports and native tools
     assert.match(String(status.implementation), /^[a-f0-9]{64}$/);
     const checkpoint = await command("history", { chatId: status.mainChatId, limit: 1 });
     const checkpointId = String((checkpoint.items as Record<string, unknown>[])[0]!.id);
-    const message = invoke(["agent", "--no-tui", "--port", String(port), "--message", "packaged chat"]);
-    for (const bucket of await readdir(join(scratch, "client", "drafts"))) assert.deepEqual(await readdir(join(scratch, "client", "drafts", bucket)), []);
-    assert.equal(message.status, 0, message.stderr); assert.match(message.stdout, /submissionId/);
+    const message = await command("admit", { chatId: status.mainChatId, requestId: "packaged-message", text: "packaged chat", mode: "steer" });
+    assert.equal(typeof message.submissionId, "string");
     for (let i = 0; i < 100; i++) {
       if (JSON.stringify(await command("history", { chatId: status.mainChatId })).includes("no inference performed")) break;
       await new Promise((resolve) => setTimeout(resolve, 20));
@@ -102,12 +101,16 @@ test("installed package runs hub, client, lazy provider imports and native tools
     const binding = status.binding as Record<string, unknown>;
     const task = await command("create_task", { requestId: "packaged-task", title: "Packaged task", machineId: binding.machineId, cwd: binding.cwd });
     await writeFile(join(scratch, "AGENTS.md"), "PACKAGED_RELOADED_INSTRUCTIONS");
-    const client = invoke(["agent", "--no-tui", "--port", String(port)], `/older\n/older\n/activity\n/tasks\n/select ${task.chatId}\n/status\n/main\n/instructions\n/instructions load\n/instructions\n/exit\n`);
-    assert.equal(client.status, 0, client.stderr);
-    assert.match(client.stdout, /you: packaged chat/); assert.match(client.stdout, /assistant: Deck prototype response/);
-    assert.match(client.stdout, /seeded packaged tool result/); assert.match(client.stdout, /activity: /);
-    assert.match(client.stdout, /you: packaged retained 0\n/); assert.match(client.stdout, /Beginning of retained history/);
-    const importId = /Instruction import admitted: task ([1-9]\d*)\./.exec(client.stdout)?.[1]; assert.ok(importId, client.stderr);
+    let retained = ""; let before: unknown;
+    do {
+      const page = await command("history", { chatId: status.mainChatId, limit: 100, ...(before === undefined ? {} : { before }) });
+      retained += JSON.stringify(page.items); before = page.next;
+    } while (before !== undefined);
+    assert.match(retained, /"packaged retained 0"/); assert.match(retained, /seeded packaged tool result/);
+    const chats = await command("list_chats");
+    assert.ok((chats.items as Record<string, unknown>[]).some((chat) => chat.chatId === task.chatId && chat.title === "Packaged task"));
+    const imported = await command("import_instructions", { chatId: status.mainChatId, requestId: "packaged-import", machineId: binding.machineId, cwd: binding.cwd });
+    const importId = String(imported.taskId); assert.doesNotMatch(JSON.stringify(imported), /PACKAGED_RELOADED_INSTRUCTIONS/);
     let applied = false;
     for (let i = 0; i < 100; i++) {
       const receipt = await command("instruction_status", { chatId: status.mainChatId, taskId: importId });
@@ -117,9 +120,7 @@ test("installed package runs hub, client, lazy provider imports and native tools
       }
       await new Promise((resolve) => setTimeout(resolve, 20));
     }
-    assert.ok(applied); assert.doesNotMatch(client.stdout, /PACKAGED_RELOADED_INSTRUCTIONS/);
-    for (const bucket of await readdir(join(scratch, "client", "drafts"))) assert.deepEqual(await readdir(join(scratch, "client", "drafts", bucket)), []);
-    assert.match(client.stdout, /Packaged task/); assert.match(client.stdout, new RegExp(`Selected chat ${task.chatId}`));
+    assert.ok(applied);
   } finally {
     if (hub && hub.exitCode === null && hub.signalCode === null) {
       const closed = once(hub, "close"); hub.kill("SIGTERM"); await closed;

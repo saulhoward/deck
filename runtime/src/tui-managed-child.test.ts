@@ -422,27 +422,23 @@ for (const missingCapability of [false, true]) test(`framed bridge :new-child ${
   } finally { if (bridge) { const closed = once(bridge.child, "close"); bridge.child.kill(); await closed; } await f.close(); }
 });
 
-test("plain allocation client resumes a TUI auto draft with /retry through framed guards, reusing its child/name and exact title-absent request", { timeout: 15_000 }, async () => {
+test("a restarted allocation TUI resumes an auto draft with retry, reusing its child/name and exact title-absent request", { timeout: 15_000 }, async () => {
   const f = await fixture(true, true); f.flags.loseCreateOnce = true;
-  let processChild: ReturnType<typeof spawn> | undefined;
   try {
-    const parent = await f.session(), problem = "  TUI problem to plain recovery 日本語\n  ";
+    const parent = await f.session(), problem = "  TUI problem to restarted recovery 日本語\n  ";
     await assert.rejects(parent.act("newChild", { text: problem }));
     const draft = (await f.store.list())[0]!, receipt = (await f.runtime.harness.snapshot(ManagedChildRequest, draft.requestId, context))!;
     const child = await f.runtime.chat(String(receipt.chatId)), saved = await f.runtime.harness.snapshot(ChatDoc, child.id, context), cursor = await f.runtime.harness.snapshot(NameCursor, context);
-    const allocation = (await f.runtime.harness.snapshot(RexDoc, f.parent.id, context))!;
-    processChild = spawn(process.execPath, [fileURLToPath(new URL("./client.js", import.meta.url)), "--no-tui", "--task", f.parentId, "--hub-id", f.runtime.hubId,
-      "--rex-allocation", allocation.allocationId!, "--worker-socket", f.client.socket], { env: { ...process.env, REX_BLOCK: allocation.binding!.blockId, DECK_CLIENT_STATE_DIRECTORY: join(f.root, "drafts") } });
-    let output = "", errors = ""; processChild.stdout!.on("data", data => { output += data; }); processChild.stderr!.on("data", data => { errors += data; });
-    const closed = once(processChild, "close"); processChild.stdin!.end("/draft\n/retry\n/exit\n"); assert.equal((await closed)[0], 0, errors);
-    assert.match(output, /Recovered task draft/); assert.match(output, /Parent chat remains selected/); assert.equal(errors, "");
+    const recovered = await f.session();
+    assert.equal((await recovered.act("poll")).draft!.requestId, draft.requestId);
+    const created = await recovered.act("retry"); assert.equal(created.chatId, f.parentId); assert.equal(created.draft, null); assert.match(created.notice, /Child TUI opening/);
     const creates = f.requests.filter(r => r.command === "create_managed_child"); assert.equal(creates.length, 2); assert.deepEqual(creates[1].args, creates[0].args);
     assert.deepEqual(creates[1].args, { requestId: draft.requestId, parentChatId: f.parentId, problem, description: "" });
     const open = f.replies.find(r => r.command === "open_managed_child"); await f.settle(open.result.ack.taskId); assert.equal(open.result.childId, String(child.id));
     assert.deepEqual(await f.runtime.harness.snapshot(NameCursor, context), cursor); assert.deepEqual(await f.runtime.harness.snapshot(ChatDoc, child.id, context), saved);
     assert.deepEqual(await f.store.list(), []); assert.deepEqual(f.draftsAtOpen, [[]]); assert.equal(f.plans.length, 2); assert.equal(f.faux.state.callCount, 0);
     assert.ok(!f.requests.some(r => ["admit", "rex_open", "create_task", "create_task_brief"].includes(r.command)));
-  } finally { if (processChild && processChild.exitCode === null && processChild.signalCode === null) { const closed = once(processChild, "close"); processChild.kill(); await closed; } await f.close(); }
+  } finally { await f.close(); }
 });
 
 for (const remote of [false, true]) test(`${remote ? "remote" : "local"} new-child checks changed capabilities before reserving a fresh identity`, async () => {
