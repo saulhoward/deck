@@ -413,7 +413,7 @@ test("real PTY: a send queued behind a delayed poll freezes exact input and disp
       { keys: "XXXXX\x7f\x1b[13;2u" }, { keys: "\x1b[200~rejected\npaste :q!\x1b[201~" }, { keys: "\r\r\x13" }, { capture: "frozen" },
       // Locked mode must still let the wheel inspect the chat, keeping both notices.
       { keys: "\x1b[<64;4;6M" }, { wait: "Scrolled up · :latest to follow new messages" }, { capture: "lockedUp" },
-      { keys: "\x1b[<65;4;6M" }, { capture: "lockedDown" },
+      { keys: "\x1b[<65;4;6M" }, { wait_absent: "Scrolled up" }, { capture: "lockedDown" },
       { checkpoint: "dispatch" }, { wait: "SENDING" }, { capture: "sending" },
       { keys: "YYYYY\r\r\x13" }, { capture: "sendingFrozen" },
       { checkpoint: "acknowledge" }, { wait: "Input admitted" }, { capture: "admitted" },
@@ -1041,9 +1041,9 @@ test("real PTY: automatic scrollback cancels intent queued behind a poll but ret
     await pty(f.port, f.local.env, [
       { wait: "line 120" }, { keys: "queued scrollback prompt" }, { checkpoint: "hold poll" },
       { keys: scrollbackUp.repeat(60) }, { wait: "line 101" }, { capture: "queuedTop" },
-      { keys: scrollbackDown.repeat(4) }, { capture: "cancelled" }, { checkpoint: "cancelled" },
-      { keys: scrollbackUp.repeat(4) }, { checkpoint: "dispatch" }, { wait: loadingOlder },
-      { keys: scrollbackDown.repeat(4) }, { capture: "pendingDown" }, { checkpoint: "complete" },
+      { keys: scrollbackDown.repeat(4) }, { wait_change: "queuedTop" }, { capture: "cancelled" }, { checkpoint: "cancelled" },
+      { keys: scrollbackUp.repeat(4) }, { checkpoint: "dispatch" }, { wait: loadingOlder }, { capture: "pendingUp" },
+      { keys: scrollbackDown.repeat(4) }, { wait_change: "pendingUp" }, { capture: "pendingDown" }, { checkpoint: "complete" },
       { wait: olderNotice }, { capture: "loadedDown" },
       // Wheel/PageUp while Help hides the chat must not create older intent.
       { keys: "\x1b" }, { keys: ":help\r" }, { wait: "HELP" },
@@ -1079,7 +1079,7 @@ test("real PTY: automatic scrollback skips at most four hidden pages per gesture
       { capture: "before" }, { checkpoint: "skip four" },
       { wait: olderNotice }, { capture: "budgetSpent" },
       { checkpoint: "no polling crawl" }, { keys: scrollbackUp }, { checkpoint: "resume" },
-      { keys: "\x1b" }, { keys: ":" }, { wait: "client idle" }, { keys: "\x1b" }, { capture: "visiblePrepend" },
+      { keys: "\x1b" }, { keys: ":" }, { wait: "client idle" }, { keys: "\x1b" }, { wait_absent: "client idle" }, { capture: "visiblePrepend" },
       { keys: "\tgg" }, { wait: "Start of history · :latest to return" }, { wait: "line 1" }, { capture: "start" },
       { keys: ":latest" }, { wait: "client idle" }, { keys: "\r" },
       { keys: ":" }, { wait: "client idle" }, { keys: "\x1b" }, { wait: "line 8" }, { capture: "latest" },
@@ -1213,7 +1213,7 @@ test("real PTY: admission acknowledgement disappears after a successful refresh 
   try {
     await pty(f.port, f.local.env, [
       { wait: "line 120" }, { keys: "once only" }, { keys: "\r" }, { wait: "Input admitted" }, { capture: "admitted" },
-      { checkpoint: "refreshed" }, { keys: "\x1b" }, { keys: ":" }, { wait: "client idle" }, { keys: "\x1b" }, { capture: "live" },
+      { checkpoint: "refreshed" }, { keys: "\x1b" }, { keys: ":" }, { wait: "client idle" }, { keys: "\x1b" }, { wait_absent: "client idle" }, { capture: "live" },
       { keys: ":q\r" },
     ], screens, { refreshed: async () => { const read = f.holdNext("history"); await read.entered; read.release(); } });
     assert.match(screens.admitted!, /Input admitted; completion not yet confirmed/);
@@ -1353,8 +1353,8 @@ test("real PTY: admitted text appears immediately in grey and is replaced once b
   try {
     const output = await pty(f.port, f.local.env, [
       { wait: "line 120" }, { keys: "admitted echo text" }, { keys: "\r" }, { wait: "Input admitted" }, { capture: "acknowledged" },
-      { checkpoint: "unobserved refresh" }, { keys: "\x1b" }, { keys: ":" }, { wait: "client idle" }, { keys: "\x1b" }, { capture: "stillUnobserved" },
-      { checkpoint: "confirm history" }, { keys: ":" }, { wait: "client idle" }, { keys: "\x1b" }, { capture: "retained" }, { keys: ":q\r" },
+      { checkpoint: "unobserved refresh" }, { keys: "\x1b" }, { keys: ":" }, { wait: "client idle" }, { keys: "\x1b" }, { wait_absent: "client idle" }, { capture: "stillUnobserved" },
+      { checkpoint: "confirm history" }, { keys: ":" }, { wait: "client idle" }, { keys: "\x1b" }, { wait_absent: "client idle" }, { capture: "retained" }, { keys: ":q\r" },
     ], screens, {
       "unobserved refresh": async () => { const next = f.holdNext("history"); await next.entered; next.release(); },
       "confirm history": async () => { const next = f.holdNext("history"); await next.entered; f.retainInputs(); next.release(); },
