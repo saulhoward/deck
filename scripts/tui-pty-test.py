@@ -229,7 +229,10 @@ finally:
     if not exited:
         try:
             os.kill(pid, signal.SIGKILL)
-            os.waitpid(pid, 0)
         except ProcessLookupError:
             pass
+    # Close before reaping. On macOS a killed client cannot finish exiting
+    # while its terminal holds unread output, and nothing reads it from here.
     os.close(master)
+    if not exited:
+        os.waitpid(pid, 0)
