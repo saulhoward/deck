@@ -2030,7 +2030,7 @@ pub fn parseToolInventory(allocator: std.mem.Allocator, encoded: []const u8) !st
     if (!validToolInventory(raw.value)) return error.InvalidContract;
     return std.json.parseFromSlice(ToolInventory, allocator, encoded, .{ .ignore_unknown_fields = true });
 }
-pub const ToolInventoryStatus = enum { ready, unsupported, unavailable };
+pub const ToolInventoryStatus = enum { ready, unavailable };
 pub fn validToolInventoryStatus(x: std.json.Value) bool {
     return v565(x);
 }
@@ -2042,7 +2042,7 @@ pub fn parseToolInventoryStatus(allocator: std.mem.Allocator, encoded: []const u
 }
 pub const StatusSnapshot = struct {
     toolInventory: ?ToolInventory = null,
-    toolInventoryStatus: ?ToolInventoryStatus = null,
+    toolInventoryStatus: ToolInventoryStatus,
     authentication: ?enum { mock, api_key, chatgpt_oauth } = null,
     machineId: ?ChatListLabel = null,
     implementation: ?Sha256 = null,
@@ -2067,10 +2067,8 @@ pub const StatusSnapshot = struct {
             try writer.objectField("toolInventory");
             try writer.write(value);
         }
-        if (self.toolInventoryStatus) |value| {
-            try writer.objectField("toolInventoryStatus");
-            try writer.write(value);
-        }
+        try writer.objectField("toolInventoryStatus");
+        try writer.write(self.toolInventoryStatus);
         if (self.authentication) |value| {
             try writer.objectField("authentication");
             try writer.write(value);
@@ -5457,7 +5455,7 @@ pub const TuiSnapshot = struct {
     inspectParentChatId: ?PiId = null,
     activeTools: ?[]const []const u8 = null,
     toolInventory: ?ToolInventory = null,
-    toolInventoryStatus: ?ToolInventoryStatus = null,
+    toolInventoryStatus: ToolInventoryStatus,
     agentRune: ?AgentRune = null,
     kind: ?ChatListKind = null,
     cwd: ?[]const u8 = null,
@@ -5525,10 +5523,8 @@ pub const TuiSnapshot = struct {
             try writer.objectField("toolInventory");
             try writer.write(value);
         }
-        if (self.toolInventoryStatus) |value| {
-            try writer.objectField("toolInventoryStatus");
-            try writer.write(value);
-        }
+        try writer.objectField("toolInventoryStatus");
+        try writer.write(self.toolInventoryStatus);
         if (self.agentRune) |value| {
             try writer.objectField("agentRune");
             try writer.write(value);
@@ -9385,7 +9381,7 @@ fn v564(x: std.json.Value) bool {
     return v541(x);
 }
 fn v565(x: std.json.Value) bool {
-    return x == .string and (std.mem.eql(u8, x.string, "ready") or std.mem.eql(u8, x.string, "unsupported") or std.mem.eql(u8, x.string, "unavailable"));
+    return x == .string and (std.mem.eql(u8, x.string, "ready") or std.mem.eql(u8, x.string, "unavailable"));
 }
 fn v566(x: std.json.Value) bool {
     if (x != .object) return false;
@@ -9394,7 +9390,7 @@ fn v566(x: std.json.Value) bool {
     }
     if (x.object.get("toolInventoryStatus")) |value| {
         if (!v568(value)) return false;
-    }
+    } else return false;
     if (x.object.get("authentication")) |value| {
         if (!v569(value)) return false;
     }
@@ -13245,7 +13241,7 @@ fn v1183(x: std.json.Value) bool {
     }
     if (x.object.get("toolInventoryStatus")) |value| {
         if (!v1193(value)) return false;
-    }
+    } else return false;
     if (x.object.get("agentRune")) |value| {
         if (!v1194(value)) return false;
     }

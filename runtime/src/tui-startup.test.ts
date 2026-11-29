@@ -18,7 +18,7 @@ for (const mode of ["matched", "unbound", "hub_chat", "wrong_hub", "wrong_chat",
       const value = JSON.parse(Buffer.concat(chunks).toString()); calls.push(value.command);
       assert.equal(value.hubId, "expected-hub");
       const reply = (result: object) => response.end(JSON.stringify({ version: 1, id: value.id, ok: true, result }));
-      if (value.command === "status") reply({ hubId: mode === "wrong_hub" ? "another-hub" : "expected-hub", mainChatId: mode === "hub_chat" ? "2" : "1", chatId: mode === "wrong_chat" ? "3" : "2", tools: "offline" });
+      if (value.command === "status") reply({ hubId: mode === "wrong_hub" ? "another-hub" : "expected-hub", mainChatId: mode === "hub_chat" ? "2" : "1", chatId: mode === "wrong_chat" ? "3" : "2", tools: "offline", toolInventoryStatus: "unavailable" });
       else if (value.command === "model_settings") reply(modelSettings("expected-hub", "2"));
       else if (value.command === "history") reply(mode === "bad_history" ? { items: [{ id: "1" }] } : { items: [] });
       else if (value.command === "rex_startup") {

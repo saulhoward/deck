@@ -6,17 +6,17 @@ import type { ToolInventory, TuiRequest } from "./generated/contracts.js";
 
 const sample = (chatId: string, name = "read"): ToolInventory => ({ chatId, builtins: [{ name, location: "worker" }], mcp: [] });
 
-test("TuiSession selects and periodically refreshes scoped inventory, clears failures/legacy data and guards identities", async t => {
+test("TuiSession selects and periodically refreshes scoped inventory, clears failures and missing data and guards identities", async t => {
   const local = await clientEnv();
   t.mock.timers.enable({ apis: ["Date"], now: 100_000 });
   const calls: { name: string; args: Record<string, unknown>; hub?: string }[] = [];
-  let result: "ready" | "legacy" | "fail" | "invalid" | "wrongChat" | "wrongHub" | "wrongMain" | "serverUnavailable" = "ready", name = "read";
+  let result: "ready" | "missing" | "fail" | "invalid" | "wrongChat" | "wrongHub" | "wrongMain" | "serverUnavailable" = "ready", name = "read";
   const session = new TuiSession(async (command, args, hub) => {
     calls.push({ name: command, args, ...(hub ? { hub } : {}) });
     if (command === "status") {
       if (result === "fail") throw new Error("Private connection diagnostic");
       const chatId = String(args.chatId ?? "1");
-      return { hubId: result === "wrongHub" ? "another-hub" : "hub", mainChatId: result === "wrongMain" ? "9" : "1", chatId: result === "wrongChat" ? "3" : chatId, tools: "offline", ...(result === "legacy" ? {} : result === "serverUnavailable" ? { toolInventoryStatus: "unavailable" } : { toolInventory: { ...sample(result === "invalid" ? "9" : chatId, name) }, toolInventoryStatus: "ready" }) };
+      return { hubId: result === "wrongHub" ? "another-hub" : "hub", mainChatId: result === "wrongMain" ? "9" : "1", chatId: result === "wrongChat" ? "3" : chatId, tools: "offline", ...(result === "missing" ? {} : result === "serverUnavailable" ? { toolInventoryStatus: "unavailable" } : { toolInventory: { ...sample(result === "invalid" ? "9" : chatId, name) }, toolInventoryStatus: "ready" }) };
     }
     if (command === "model_settings") return modelSettings("hub", String(args.chatId));
     if (command === "history") return { items: [{ id: 2, kind: "deck.input", data: { text: "visible history" } }], next: args.before ? undefined : "2" };
@@ -42,37 +42,38 @@ test("TuiSession selects and periodically refreshes scoped inventory, clears fai
     await act("latest"); const older = await act("older"); assert.equal(older.historical, true);
     name = "edit"; t.mock.timers.tick(2000);
     const held = await act("poll", { hold: true }); assert.deepEqual(held.toolInventory, sample("2", "edit")); assert.deepEqual(held.entries, older.entries); assert.equal(held.historical, true);
-    for (const failure of ["fail", "invalid", "wrongChat", "wrongHub", "wrongMain", "serverUnavailable", "legacy"] as const) {
+    for (const failure of ["fail", "invalid", "wrongChat", "wrongHub", "wrongMain", "serverUnavailable", "missing"] as const) {
       result = failure; t.mock.timers.tick(2000);
       const state = await act("poll", { hold: true });
       assert.equal(state.toolInventory, undefined, failure);
-      assert.equal(state.toolInventoryStatus, failure === "legacy" ? "unsupported" : "unavailable", failure);
+      assert.equal(state.toolInventoryStatus, "unavailable", failure);
       assert.doesNotMatch(JSON.stringify(state), /Private connection diagnostic/);
       result = "ready"; t.mock.timers.tick(2000);
       assert.equal((await act("poll", { hold: true })).toolInventoryStatus, "ready");
     }
-    result = "legacy";
-    const legacy = await act("select", { chatId: "4" }); assert.equal(legacy.toolInventory, undefined); assert.equal(legacy.toolInventoryStatus, "unsupported");
+    result = "missing";
+    const missing = await act("select", { chatId: "4" }); assert.equal(missing.toolInventory, undefined); assert.equal(missing.toolInventoryStatus, "unavailable");
     assert.ok(calls.every(c => ["status", "model_settings", "history", "activity", "progress"].includes(c.name)));
   } finally { await local.close(); }
 });
 
-test("legacy snapshot is valid unknown inventory, while crossed identities and contradictory states are rejected", async () => {
+test("unavailable inventory is unknown, while missing status, crossed identities and contradictory states are rejected", async () => {
   const local = await clientEnv();
   try {
-    const session = new TuiSession(async command => command === "status" ? { hubId: "hub", mainChatId: "1", chatId: "1", tools: "offline" } : command === "model_settings" ? modelSettings("hub", "1") : { items: [] }, undefined, "hub", local.env.DECK_CLIENT_STATE_DIRECTORY);
+    const session = new TuiSession(async command => command === "status" ? { hubId: "hub", mainChatId: "1", chatId: "1", tools: "offline", toolInventoryStatus: "unavailable" } : command === "model_settings" ? modelSettings("hub", "1") : { items: [] }, undefined, "hub", local.env.DECK_CLIENT_STATE_DIRECTORY);
     const snapshot = await session.handle({ version: 1, id: "1", action: "poll" });
-    assert.equal(snapshot.toolInventoryStatus, "unsupported"); assert.equal(snapshot.toolInventory, undefined);
-    delete snapshot.toolInventoryStatus;
+    assert.equal(snapshot.toolInventoryStatus, "unavailable"); assert.equal(snapshot.toolInventory, undefined);
     const reply = (s: unknown) => validReply({ version: 1, id: "1", ok: true, snapshot: s }, "1");
+    const { toolInventoryStatus: _, ...missing } = snapshot;
     assert.equal(reply(snapshot), true);
-    assert.equal(reply({ ...snapshot, toolInventory: sample("1") }), true);
-    assert.equal(reply({ ...snapshot, toolInventory: sample("2") }), false);
+    assert.equal(reply(missing), false);
+    assert.equal(reply({ ...snapshot, toolInventory: sample("1"), toolInventoryStatus: "ready" }), true);
+    assert.equal(reply({ ...snapshot, toolInventory: sample("2"), toolInventoryStatus: "ready" }), false);
     assert.equal(reply({ ...snapshot, toolInventoryStatus: "ready" }), false);
-    assert.equal(reply({ ...snapshot, toolInventory: sample("1"), toolInventoryStatus: "unavailable" }), false);
+    assert.equal(reply({ ...snapshot, toolInventory: sample("1") }), false);
     // Task snapshots can carry only the selected chat's inventory without any
     // broad host/configuration capability; no new task-mode navigation privilege.
-    assert.equal(reply({ ...snapshot, clientMode: "task", chatId: "2", toolInventory: sample("2"), modelSettings: modelSettings("hub", "2") }), true);
+    assert.equal(reply({ ...snapshot, clientMode: "task", chatId: "2", toolInventory: sample("2"), toolInventoryStatus: "ready", modelSettings: modelSettings("hub", "2") }), true);
   } finally { await local.close(); }
 });
 
@@ -83,7 +84,7 @@ test("registered task-mode session refreshes through scoped status only, without
   try {
     const session = new TuiSession(async (command, args, expectedHub) => {
       calls.push(command); assert.equal(expectedHub, hubId);
-      if (command === "status") { assert.equal(args.chatId, "2"); return { hubId, mainChatId: "1", chatId: "2", tools: "offline", toolInventory: sample("2", name) }; }
+      if (command === "status") { assert.equal(args.chatId, "2"); return { hubId, mainChatId: "1", chatId: "2", tools: "offline", toolInventoryStatus: "ready", toolInventory: sample("2", name) }; }
       if (command === "model_settings") return modelSettings(hubId, "2");
       if (command === "history") return { items: [] };
       if (command === "rex_startup") return {};

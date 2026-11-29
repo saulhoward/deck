@@ -50,7 +50,7 @@ test("online login pins the native state machine and observed hub; loss or wrong
   const root = await mkdtemp(join(tmpdir(), "deck-online-login-"));
   try {
     const calls: { command: string; hubId?: string }[] = [];
-    const status = { hubId: "hub", mainChatId: "1", chatId: "1", machineId: machine, tools: "offline" };
+    const status = { hubId: "hub", mainChatId: "1", chatId: "1", machineId: machine, tools: "offline", toolInventoryStatus: "unavailable" };
     const dependencies = {
       command: async (_port: number, command: string, _args?: Record<string, unknown>, hubId?: string) => {
         calls.push({ command, ...(hubId ? { hubId } : {}) }); return command === "status" ? status : { accepted: true };

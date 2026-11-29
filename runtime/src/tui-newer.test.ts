@@ -112,7 +112,7 @@ test("forward history reduces oversized pages and correlates safe cursors only t
 test("captured task inspection forwards after through the original parent pin and never gains navigation authority", async () => {
   const local = await clientEnv(), hubId = randomUUID(), machineId = "a".repeat(32);
   const calls: { name: string, args: Record<string, any> }[] = [];
-  const status = (child = false) => ({ hubId, mainChatId: "1", chatId: child ? "3" : "2", model: { provider: "mock", modelId: "echo" }, tools: "offline",
+  const status = (child = false) => ({ hubId, mainChatId: "1", chatId: child ? "3" : "2", model: { provider: "mock", modelId: "echo" }, tools: "offline", toolInventoryStatus: "unavailable",
     binding: { machineId, cwd: "/saved", kind: child ? "subagent" : "task", title: "Read only", ...(child ? { parentChatId: "2", ownerTaskId: "1", agentName: "WM001", agentNameAlgorithm: "subagent-v1" } : {}) } });
   const session = new TuiSession(async (name, args) => {
     calls.push({ name, args });

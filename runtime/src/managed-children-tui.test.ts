@@ -69,7 +69,7 @@ for (const taskMode of [false, true]) {
 test("captured subagent inspection never sends includeChildren in closed options and cannot inherit a parent's managed list", async () => {
   const local = await clientEnv(), hub = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", machine = "a".repeat(32);
   const calls: { command: string; args: Record<string, any> }[] = [];
-  const status = (child: boolean) => ({ hubId: hub, mainChatId: "1", chatId: child ? "3" : "2", model: { provider: "mock", modelId: "echo" }, tools: "offline",
+  const status = (child: boolean) => ({ hubId: hub, mainChatId: "1", chatId: child ? "3" : "2", model: { provider: "mock", modelId: "echo" }, tools: "offline", toolInventoryStatus: "unavailable",
     binding: { machineId: machine, cwd: "/saved", kind: child ? "subagent" : "task", title: "Task", ...(child ? { parentChatId: "2", ownerTaskId: "1", agentName: "WM001", agentNameAlgorithm: "subagent-v1" } : {}) } });
   const activity = (chatId: string): ActivitySnapshot => ({ chatId, busy: false, queued: 0, tools: [], omittedTools: 0, compactions: 0, compactionFailed: false,
     ...(chatId === "2" ? { children: { chatId, items: [{ chatId: "4", title: "Managed" }], hasMore: false } } : {}) });

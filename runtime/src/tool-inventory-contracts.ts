@@ -23,9 +23,8 @@ export function validToolInventory(value: unknown, chatId?: string): value is To
   return true;
 }
 
-// Legacy replies may omit both fields (unknown), or carry inventory without the
-// convenience status. An explicit status must never contradict its payload.
+// Ready carries the inventory; unavailable carries none.
 export function validInventoryFields(value: { chatId: string; toolInventory?: ToolInventory; toolInventoryStatus?: ToolInventoryStatus }): boolean {
   return (value.toolInventory === undefined || validToolInventory(value.toolInventory, value.chatId)) &&
-    (value.toolInventoryStatus === undefined || validToolInventoryStatus(value.toolInventoryStatus) && (value.toolInventoryStatus === "ready") === (value.toolInventory !== undefined));
+    validToolInventoryStatus(value.toolInventoryStatus) && (value.toolInventoryStatus === "ready") === (value.toolInventory !== undefined);
 }

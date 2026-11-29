@@ -32,7 +32,7 @@ test("managed child shared request, ACK correlation, metadata and form contracts
       case "metadata": {
         assert.equal(validDiscoveryPage({ items: [f.value] }), f.valid, `discovery: ${f.name}`);
         const { chatId, ...binding } = f.value;
-        assert.equal(validStatusLoginReply({ command: "status", args: { chatId }, hubId: "hub" }, { hubId: "hub", mainChatId: "1", chatId, tools: "offline", managedChildren: 1, binding }), f.valid, `status: ${f.name}`);
+        assert.equal(validStatusLoginReply({ command: "status", args: { chatId }, hubId: "hub" }, { hubId: "hub", mainChatId: "1", chatId, tools: "offline", toolInventoryStatus: "unavailable", managedChildren: 1, binding }), f.valid, `status: ${f.name}`);
         break;
       }
       case "form": assert.equal(validForm(f.value), f.valid, f.name); break;

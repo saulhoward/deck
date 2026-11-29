@@ -34,7 +34,7 @@ async function fixture(count = 96) {
     const chunks = []; for await (const chunk of request) chunks.push(chunk);
     const value = JSON.parse(Buffer.concat(chunks).toString()); requests.push(value);
     const { id, command, args } = value; let result;
-    if (command === "status") result = { hubId, mainChatId: "1", chatId: "1", model: { provider: "mock", modelId: "echo" }, tools: "offline" };
+    if (command === "status") result = { hubId, mainChatId: "1", chatId: "1", model: { provider: "mock", modelId: "echo" }, tools: "offline", toolInventoryStatus: "unavailable" };
     else if (command === "model_settings") result = modelSettings(hubId, "1");
     else if (command === "history") {
       const eligible = retained.filter(entry => args.before === undefined || entry.id < Number(args.before)).reverse();

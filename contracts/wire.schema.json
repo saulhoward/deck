@@ -247,7 +247,7 @@
     "SkillName": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-z0-9-]{1,64}$(?![\\s\\S])" },
     "LoadedSkill": { "type": "object", "additionalProperties": false, "properties": { "name": { "$ref": "#/$defs/SkillName" }, "scope": { "enum": ["local", "hub"] } }, "required": ["name", "scope"] },
     "ToolInventory": { "description": "Bounded selected-chat metadata only. No schemas, descriptions, environment, credentials or live health checks. Missing inventory is unknown, never an empty inventory.", "type": "object", "additionalProperties": false, "properties": { "chatId": { "$ref": "#/$defs/PiId" }, "hubMachineId": { "$ref": "#/$defs/InventoryMachineId" }, "workerMachineId": { "$ref": "#/$defs/InventoryMachineId" }, "loadedSkills": { "type": "array", "maxItems": 64, "items": { "$ref": "#/$defs/LoadedSkill" } }, "agentsMdLoaded": { "const": true }, "builtins": { "type": "array", "maxItems": 128, "items": { "$ref": "#/$defs/InventoryBuiltin" } }, "mcp": { "type": "array", "maxItems": 16, "items": { "$ref": "#/$defs/InventoryMcpProfile" } } }, "required": ["chatId", "builtins", "mcp"] },
-    "ToolInventoryStatus": { "enum": ["ready", "unsupported", "unavailable"] },
+    "ToolInventoryStatus": { "enum": ["ready", "unavailable"] },
     "StatusSnapshot": {
       "description": "Startup/selection identity. Each capability flag reports this chat's eligibility or the hub's configuration; absence means not available here.",
       "type": "object",
@@ -324,7 +324,8 @@
         "hubId",
         "mainChatId",
         "chatId",
-        "tools"
+        "tools",
+        "toolInventoryStatus"
       ]
     },
     "LoginId": { "description": "Opaque transient login/prompt identity. Legacy 200000 UTF-16-unit input limit remains semantic; not a durable mutation ID.", "$ref": "#/$defs/CommandString" },
@@ -1015,7 +1016,7 @@
       "toolInventory": { "$ref": "#/$defs/ToolInventory" }, "toolInventoryStatus": { "$ref": "#/$defs/ToolInventoryStatus" },
       "agentRune": { "$ref": "#/$defs/AgentRune" }, "kind": { "$ref": "#/$defs/ChatListKind" }, "cwd": { "type": "string", "maxLength": 4096 }, "gitBranch": { "type": "string", "maxLength": 160 }, "agentName": { "$ref": "#/$defs/AgentName" }, "clientMode": { "$ref": "#/$defs/TuiClientMode" }, "hubChatId": { "$ref": "#/$defs/PiId" }, "settingsPending": { "type": "boolean" }, "hosts": { "$ref": "#/$defs/HostInventory" }, "brief": { "$ref": "#/$defs/TaskBrief" }, "tasks": { "$ref": "#/$defs/TuiTasks" }, "rex": { "$ref": "#/$defs/TuiRex" }, "modelSettings": { "$ref": "#/$defs/ModelSettingsSnapshot" }, "hubId": { "$ref": "#/$defs/TransportId" }, "chatId": { "$ref": "#/$defs/PiId" }, "title": { "type": "string", "maxLength": 160 }, "model": { "type": "string", "maxLength": 160 }, "tools": { "type": "string", "maxLength": 80 },
       "agentStatus": { "$ref": "#/$defs/AgentStatus" }, "subagents": { "$ref": "#/$defs/SubagentSnapshot" }, "children": { "$ref": "#/$defs/ManagedChildSnapshot" }, "activityKnown": { "type": "boolean" }, "busy": { "type": "boolean" }, "queued": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }, "entries": { "type": "array", "maxItems": 80, "items": { "$ref": "#/$defs/TuiEntry" } }, "admittedInputs": { "type": "array", "maxItems": 16, "items": { "$ref": "#/$defs/TuiAdmittedInput" } }, "hasOlder": { "type": "boolean" }, "historical": { "type": "boolean" }, "preview": { "type": "string", "maxLength": 4096 }, "notice": { "type": "string", "maxLength": 1024 }, "draft": { "anyOf": [{ "$ref": "#/$defs/TuiDraft" }, { "type": "null" }] }
-    }, "required": ["clientMode", "hubChatId", "hubId", "chatId", "title", "model", "tools", "activityKnown", "busy", "queued", "entries", "hasOlder", "historical", "preview", "notice", "draft"] },
+    }, "required": ["clientMode", "hubChatId", "hubId", "chatId", "title", "model", "tools", "toolInventoryStatus", "activityKnown", "busy", "queued", "entries", "hasOlder", "historical", "preview", "notice", "draft"] },
     "TuiResponse": { "oneOf": [
       { "type": "object", "additionalProperties": false, "properties": { "version": { "const": 1 }, "id": { "$ref": "#/$defs/TransportId" }, "ok": { "const": true }, "snapshot": { "$ref": "#/$defs/TuiSnapshot" } }, "required": ["version", "id", "ok", "snapshot"] },
       { "type": "object", "additionalProperties": false, "properties": { "version": { "const": 1 }, "id": { "$ref": "#/$defs/TransportId" }, "ok": { "const": false }, "notSent": { "const": true, "description": "Client-local refusal before any mutation draft/command. Never inferred from remote error codes or missing receipts." }, "error": { "type": "string", "minLength": 1, "maxLength": 1024 } }, "required": ["version", "id", "ok", "error"] }

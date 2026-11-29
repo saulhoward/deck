@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import test from "node:test";
 const login = fileURLToPath(new URL("./login-main.js", import.meta.url));
 const machineId = "a".repeat(32);
-const status = { hubId: "control-hub", machineId, mainChatId: "1", chatId: "1", tools: "offline" };
+const status = { hubId: "control-hub", machineId, mainChatId: "1", chatId: "1", tools: "offline", toolInventoryStatus: "unavailable" };
 async function until(check: () => boolean) { for (let i = 0; i < 600; i++) { if (check()) return; await new Promise((r) => setTimeout(r, 10)); } throw new Error("Login client condition timed out"); }
 for (const mode of ["wrong_start", "malformed_status", "wrong_login", "secret", "bad_reply", "lost_reply", "done"]) test(`login client ${mode}: pinned identity, bounded views and no automatic answer retry`, { timeout: 10_000 }, async () => {
   let loginId = "", replies = 0, starts = 0, cancels = 0;

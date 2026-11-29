@@ -463,8 +463,7 @@ fn inventoryRows(ctx: fw.DrawContext, list: *std.ArrayList(Row), snapshot: ?wire
     const normal = if (compact) dim else base;
     const inventory = if (snapshot) |s| s.toolInventory else null;
     const inv = inventory orelse {
-        const unsupported = if (snapshot) |s| s.toolInventoryStatus == .unsupported else false;
-        try rows(ctx, list, if (unsupported) "Inventory unsupported by hub" else "Inventory unavailable", width, warning);
+        try rows(ctx, list, "Inventory unavailable", width, warning);
         try rows(ctx, list, "Unknown, not an empty tool list.", width, dim);
         return;
     };
@@ -2538,6 +2537,7 @@ test "paste is atomic literal data and layout uses bounded grapheme-safe surface
             .agentName = "wintermute",
             .model = "mock",
             .tools = "offline",
+            .toolInventoryStatus = .unavailable,
             .activityKnown = false,
             .busy = false,
             .queued = 0,
@@ -2879,6 +2879,7 @@ test "user panels pad full chat width, task footer uses brief, and filters canno
             .agentName = "wintermute",
             .model = "mock",
             .tools = "offline",
+            .toolInventoryStatus = .unavailable,
             .cwd = "/home/me/project",
             .gitBranch = "feature/demo",
             .brief = .{ .problem = "Fix the actual task problem" },
@@ -3027,6 +3028,7 @@ test "tool inventory separates locations and grants, preserves unknown, and offe
             .title = "Inventory",
             .model = "mock",
             .tools = "native-files + bash",
+            .toolInventoryStatus = .unavailable,
             .activityKnown = false,
             .busy = false,
             .queued = 0,
@@ -3049,8 +3051,6 @@ test "tool inventory separates locations and grants, preserves unknown, and offe
     const unknown = try testSurfaceText(alloc, try Model.draw(&model, ctx));
     try std.testing.expect(std.mem.indexOf(u8, unknown, "Inventory unavailable") != null);
     try std.testing.expect(std.mem.indexOf(u8, unknown, "No profiles") == null);
-    snap.toolInventoryStatus = .unsupported;
-    try std.testing.expect(std.mem.indexOf(u8, try testSurfaceText(alloc, try Model.draw(&model, ctx)), "Inventory unsupported") != null);
     const hub_machine = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
     const worker_machine = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
     const revision = "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc";
@@ -3297,6 +3297,7 @@ test "busy sidebar and problem animate independently; waiting stays silent and r
             .agentRune = "ᚦ",
             .model = "mock",
             .tools = "offline",
+            .toolInventoryStatus = .unavailable,
             .activityKnown = true,
             .busy = true,
             .queued = 0,
@@ -3363,7 +3364,7 @@ test "busy sidebar and problem animate independently; waiting stays silent and r
 
 fn testChatModel(a: std.mem.Allocator, bridge: *Bridge) !Model {
     var model: Model = .{ .a = a, .bridge = bridge, .editor = .init(a), .online = true, .snapshot = try std.json.parseFromSlice(wire.TuiResponse, a,
-        \\{"version":1,"id":"1","ok":true,"snapshot":{"hubId":"hub","chatId":"1","clientMode":"hub","hubChatId":"1","title":"Hub","model":"mock","tools":"offline","activityKnown":false,"busy":false,"queued":0,"entries":[],"hasOlder":false,"historical":false,"preview":"","notice":"","draft":null}}
+        \\{"version":1,"id":"1","ok":true,"snapshot":{"hubId":"hub","chatId":"1","clientMode":"hub","hubChatId":"1","title":"Hub","model":"mock","tools":"offline","toolInventoryStatus":"unavailable","activityKnown":false,"busy":false,"queued":0,"entries":[],"hasOlder":false,"historical":false,"preview":"","notice":"","draft":null}}
     , .{ .allocate = .alloc_always }) };
     model.editor.mode = .insert;
     return model;
@@ -3504,6 +3505,7 @@ test "subagent sidebar coexists with inventory, marks stale samples, and stays b
             .title = "Parent",
             .model = "mock",
             .tools = "offline",
+            .toolInventoryStatus = .unavailable,
             .activityKnown = true,
             .busy = false,
             .queued = 0,

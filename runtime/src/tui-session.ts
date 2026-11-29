@@ -174,7 +174,7 @@ export class TuiSession {
     this.supportsHosts = status.hostInventory === 1;
     this.settingsUncertain = !inspectParent;
     const notice = inspectParent ? "Read-only subagent inspection. :parent returns to the parent; :subagent NAME selects a sibling." : !writable ? `${inspectOnly}${saved.length ? " Saved requests remain untouched; review them in the Rex client." : ""}` : active ? `Saved ${active.kind} ${active.requestId}: ${active.kind === "instructions" && !active.source ? "workspace instruction drafts cannot be retried; :discard" : ":retry or :discard"}.${saved.length > 1 ? " Other drafts load after this one resolves and the chat reopens." : ""}` : "";
-    this.state = { ...(status.binding?.managedParentChatId === undefined ? {} : { managedParentChatId: status.binding.managedParentChatId }), ...(inspectParent ? { inspectParentChatId: inspectParent } : {}), ...(status.binding ? { cwd: displayText(status.binding.cwd, 4096), kind: status.binding.kind, ...(status.binding.agentRune === undefined ? {} : { agentRune: status.binding.agentRune }) } : {}), ...(status.binding?.agentName === undefined ? {} : { agentName: status.binding.agentName }), clientMode: this.mode, hubChatId: this.hubChatId!, hubId: this.hubId!, chatId: this.chatId!, title: this.chatId === this.hubChatId ? "Hub" : displayText(status.binding?.title || `Task ${this.chatId}`, 160), model: displayText(`${status.model?.provider ?? ""}/${status.model?.modelId ?? "unknown model"}`, 160), tools: status.tools, activityKnown: false, busy: false, queued: 0, entries: [], hasOlder: false, historical: false, preview: "", notice, draft: null, ...(status.binding?.brief ? { brief: { ...(status.binding.brief.problem === undefined ? {} : { problem: displayText(status.binding.brief.problem, 2048) }), ...(status.binding.brief.description === undefined ? {} : { description: displayText(status.binding.brief.description, 8192) }) } } : {}) };
+    this.state = { ...(status.binding?.managedParentChatId === undefined ? {} : { managedParentChatId: status.binding.managedParentChatId }), ...(inspectParent ? { inspectParentChatId: inspectParent } : {}), ...(status.binding ? { cwd: displayText(status.binding.cwd, 4096), kind: status.binding.kind, ...(status.binding.agentRune === undefined ? {} : { agentRune: status.binding.agentRune }) } : {}), ...(status.binding?.agentName === undefined ? {} : { agentName: status.binding.agentName }), clientMode: this.mode, hubChatId: this.hubChatId!, hubId: this.hubId!, chatId: this.chatId!, title: this.chatId === this.hubChatId ? "Hub" : displayText(status.binding?.title || `Task ${this.chatId}`, 160), model: displayText(`${status.model?.provider ?? ""}/${status.model?.modelId ?? "unknown model"}`, 160), tools: status.tools, toolInventoryStatus: "unavailable", activityKnown: false, busy: false, queued: 0, entries: [], hasOlder: false, historical: false, preview: "", notice, draft: null, ...(status.binding?.brief ? { brief: { ...(status.binding.brief.problem === undefined ? {} : { problem: displayText(status.binding.brief.problem, 2048) }), ...(status.binding.brief.description === undefined ? {} : { description: displayText(status.binding.brief.description, 8192) }) } } : {}) };
     this.inventorySampleAt = Date.now();
     this.inventory(status);
   }
@@ -208,12 +208,12 @@ export class TuiSession {
     if (status.toolInventory !== undefined) {
       this.state!.toolInventory = structuredClone(status.toolInventory);
       this.state!.toolInventoryStatus = "ready";
-    } else this.state!.toolInventoryStatus = status.toolInventoryStatus ?? "unsupported";
+    }
   }
   private async refreshInventory() {
     if (Date.now() - this.inventorySampleAt < 2000) return;
     this.inventorySampleAt = Date.now();
-    // Clear first: any failed/unsupported refresh means unknown, not a replay of
+    // Clear first: any failed or invalid refresh means unknown, not a replay of
     // formerly available tools. This read never gates participation/settings.
     delete this.state!.toolInventory;
     this.state!.toolInventoryStatus = "unavailable";

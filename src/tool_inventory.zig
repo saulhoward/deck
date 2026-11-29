@@ -63,8 +63,7 @@ pub fn validToolInventory(value: V, chat_id: ?[]const u8) bool {
     return true;
 }
 
-// Legacy snapshots may omit both fields, or omit just the convenience status.
-// Explicit ready requires a payload; unsupported/unavailable forbid one.
+// Ready requires a payload; unavailable forbids one.
 pub fn validInventoryFields(value: V) bool {
     if (value != .object) return false;
     const inventory = value.object.get("toolInventory");
@@ -72,10 +71,8 @@ pub fn validInventoryFields(value: V) bool {
         const chat = value.object.get("chatId") orelse return false;
         if (chat != .string or !validToolInventory(payload, chat.string)) return false;
     }
-    if (value.object.get("toolInventoryStatus")) |status| {
-        if (!wire.validToolInventoryStatus(status) or tag(status, "ready") != (inventory != null)) return false;
-    }
-    return true;
+    const status = value.object.get("toolInventoryStatus") orelse return false;
+    return wire.validToolInventoryStatus(status) and tag(status, "ready") == (inventory != null);
 }
 
 fn testValue(a: std.mem.Allocator, value: anytype) !V {
@@ -100,7 +97,7 @@ fn testInventory(a: std.mem.Allocator) !V {
 }
 
 // Exercise the actual renderer and status admission hooks, not just the helper.
-// These snapshots intentionally keep the legacy tools summary independent.
+// These snapshots keep the separate tools summary independent.
 fn expectFields(a: std.mem.Allocator, expected: bool, value: V) !void {
     try std.testing.expectEqual(expected, validInventoryFields(value));
     var response = (try std.json.parseFromSlice(V, a,
@@ -125,7 +122,7 @@ fn expectInventory(a: std.mem.Allocator, expected: bool, inventory: V) !void {
     try expectFields(a, expected, value);
 }
 
-test "inventory legacy fields and explicit statuses agree at TUI and status boundaries" {
+test "inventory status is required and agrees with its payload at TUI and status boundaries" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
     const a = arena.allocator();
@@ -134,7 +131,7 @@ test "inventory legacy fields and explicit statuses agree at TUI and status boun
             var value = try testValue(a, .{ .chatId = "1" });
             if (status) |s| try value.object.put(a, "toolInventoryStatus", .{ .string = s });
             if (payload) try value.object.put(a, "toolInventory", try testInventory(a));
-            const expected = if (status) |s| if (std.mem.eql(u8, s, "ready")) payload else (std.mem.eql(u8, s, "unsupported") or std.mem.eql(u8, s, "unavailable")) and !payload else true;
+            const expected = if (status) |s| if (std.mem.eql(u8, s, "ready")) payload else std.mem.eql(u8, s, "unavailable") and !payload else false;
             try expectFields(a, expected, value);
         }
     }
@@ -155,7 +152,7 @@ test "inventory correlates exact safe Pi IDs before display" {
         var inventory = try testInventory(a);
         try inventory.object.put(a, "chatId", .{ .string = id });
         try expectInventory(a, std.mem.eql(u8, id, "1"), inventory);
-        var value = try testValue(a, .{ .chatId = id });
+        var value = try testValue(a, .{ .chatId = id, .toolInventoryStatus = "ready" });
         try value.object.put(a, "toolInventory", inventory);
         const safe = std.mem.eql(u8, id, "1") or std.mem.eql(u8, id, "2") or std.mem.eql(u8, id, "9007199254740991");
         try std.testing.expectEqual(safe, validToolInventory(inventory, null));

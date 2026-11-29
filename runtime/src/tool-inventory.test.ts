@@ -125,8 +125,9 @@ test("real foreground subagent inventory inherits grants and filtered model poli
 test("inventory semantic validation rejects crossed chat identity, duplicates, contradictory statuses and private metadata", () => {
   const value: ToolInventory = { chatId: "1", hubMachineId: hub, builtins: [{ name: "read", location: "worker" }], mcp: [{ ...profileGrant(local), location: "hub", workspace: "task", state: "enabled", tools: [{ name: "lookup", alias: toolAlias(local, "lookup") }] }] };
   assert.ok(validToolInventory(value, "1")); assert.equal(validToolInventory(value, "2"), false);
-  assert.ok(validInventoryFields({ chatId: "1" })); assert.ok(validInventoryFields({ chatId: "1", toolInventory: value }));
-  for (const status of ["unsupported", "unavailable"] as const) assert.equal(validInventoryFields({ chatId: "1", toolInventory: value, toolInventoryStatus: status }), false);
+  assert.ok(validInventoryFields({ chatId: "1", toolInventory: value, toolInventoryStatus: "ready" })); assert.ok(validInventoryFields({ chatId: "1", toolInventoryStatus: "unavailable" }));
+  assert.equal(validInventoryFields({ chatId: "1" }), false); assert.equal(validInventoryFields({ chatId: "1", toolInventory: value }), false);
+  assert.equal(validInventoryFields({ chatId: "1", toolInventory: value, toolInventoryStatus: "unavailable" }), false);
   assert.equal(validInventoryFields({ chatId: "1", toolInventoryStatus: "ready" }), false);
   for (const bad of [
     { ...value, chatId: "9007199254740992" }, { ...value, builtins: [value.builtins[0], value.builtins[0]] },

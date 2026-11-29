@@ -555,7 +555,7 @@ test "task selection pins only the requested chat and owns correlation bytes" {
     var target = [_]u8{'2'};
     try std.testing.expect(try fixture.bridge.selectChat(&target));
     target[0] = '3';
-    try fixture.reply("{\"version\":1,\"id\":\"1\",\"ok\":true,\"snapshot\":{\"clientMode\":\"hub\",\"hubChatId\":\"1\",\"hubId\":\"hub\",\"chatId\":\"2\",\"title\":\"Task\",\"model\":\"mock\",\"tools\":\"offline\",\"activityKnown\":false,\"busy\":false,\"queued\":0,\"entries\":[],\"hasOlder\":false,\"historical\":false,\"preview\":\"\",\"notice\":\"\",\"draft\":null}}");
+    try fixture.reply("{\"version\":1,\"id\":\"1\",\"ok\":true,\"snapshot\":{\"clientMode\":\"hub\",\"hubChatId\":\"1\",\"hubId\":\"hub\",\"chatId\":\"2\",\"title\":\"Task\",\"model\":\"mock\",\"tools\":\"offline\",\"toolInventoryStatus\":\"unavailable\",\"activityKnown\":false,\"busy\":false,\"queued\":0,\"entries\":[],\"hasOlder\":false,\"historical\":false,\"preview\":\"\",\"notice\":\"\",\"draft\":null}}");
     const selected = (try fixture.bridge.poll()).?;
     selected.deinit();
     try std.testing.expectEqualStrings("2", fixture.bridge.chat_id.?);
@@ -565,7 +565,7 @@ test "task selection pins only the requested chat and owns correlation bytes" {
     refused.deinit();
     try std.testing.expectEqualStrings("2", fixture.bridge.chat_id.?);
     try std.testing.expect(try fixture.bridge.request(.poll, null, false));
-    try fixture.reply("{\"version\":1,\"id\":\"3\",\"ok\":true,\"snapshot\":{\"clientMode\":\"hub\",\"hubChatId\":\"1\",\"hubId\":\"hub\",\"chatId\":\"1\",\"title\":\"Old\",\"model\":\"mock\",\"tools\":\"offline\",\"activityKnown\":false,\"busy\":false,\"queued\":0,\"entries\":[],\"hasOlder\":false,\"historical\":false,\"preview\":\"\",\"notice\":\"\",\"draft\":null}}");
+    try fixture.reply("{\"version\":1,\"id\":\"3\",\"ok\":true,\"snapshot\":{\"clientMode\":\"hub\",\"hubChatId\":\"1\",\"hubId\":\"hub\",\"chatId\":\"1\",\"title\":\"Old\",\"model\":\"mock\",\"tools\":\"offline\",\"toolInventoryStatus\":\"unavailable\",\"activityKnown\":false,\"busy\":false,\"queued\":0,\"entries\":[],\"hasOlder\":false,\"historical\":false,\"preview\":\"\",\"notice\":\"\",\"draft\":null}}");
     try std.testing.expectError(error.InvalidFrame, fixture.bridge.poll());
     try std.testing.expectEqualStrings("2", fixture.bridge.chat_id.?);
     try std.testing.expect(fixture.bridge.failed);
@@ -682,7 +682,7 @@ test "entries carry parts only and part display bytes are bounded before rendere
     defer arena.deinit();
     const a = arena.allocator();
     var response = (try std.json.parseFromSlice(std.json.Value, a,
-        \\{"version":1,"id":"1","ok":true,"snapshot":{"clientMode":"hub","hubChatId":"1","hubId":"hub","chatId":"1","title":"Task","model":"mock","tools":"offline","activityKnown":false,"busy":false,"queued":0,"entries":[],"hasOlder":false,"historical":false,"preview":"","notice":"","draft":null}}
+        \\{"version":1,"id":"1","ok":true,"snapshot":{"clientMode":"hub","hubChatId":"1","hubId":"hub","chatId":"1","title":"Task","model":"mock","tools":"offline","toolInventoryStatus":"unavailable","activityKnown":false,"busy":false,"queued":0,"entries":[],"hasOlder":false,"historical":false,"preview":"","notice":"","draft":null}}
     , .{})).value;
     const snapshot = response.object.getPtr("snapshot").?;
     for ([_]struct { entries: []const u8, valid: bool }{
@@ -727,7 +727,7 @@ test "renderer subagent samples validate nested semantics and selected-chat scop
     defer arena.deinit();
     const a = arena.allocator();
     var response = (try std.json.parseFromSlice(std.json.Value, a,
-        \\{"version":1,"id":"1","ok":true,"snapshot":{"clientMode":"hub","hubChatId":"1","hubId":"hub","chatId":"1","title":"Task","model":"mock","tools":"offline","activityKnown":false,"busy":false,"queued":0,"entries":[],"hasOlder":false,"historical":false,"preview":"","notice":"","draft":null}}
+        \\{"version":1,"id":"1","ok":true,"snapshot":{"clientMode":"hub","hubChatId":"1","hubId":"hub","chatId":"1","title":"Task","model":"mock","tools":"offline","toolInventoryStatus":"unavailable","activityKnown":false,"busy":false,"queued":0,"entries":[],"hasOlder":false,"historical":false,"preview":"","notice":"","draft":null}}
     , .{})).value;
     const snapshot = response.object.getPtr("snapshot").?;
     // Reuse the shared semantic corpus at the final native renderer boundary.
@@ -780,7 +780,7 @@ test "renderer subagent samples validate nested semantics and selected-chat scop
 test "subagent navigation replies retain parent authority and remain read-only" {
     const a = std.testing.allocator;
     const parsed = try std.json.parseFromSlice(std.json.Value, a,
-        \\{"version":1,"id":"1","ok":true,"snapshot":{"clientMode":"task","hubId":"hub","hubChatId":"1","chatId":"3","inspectParentChatId":"2","kind":"subagent","agentName":"WM001","title":"Review","model":"mock","tools":"offline","activityKnown":false,"busy":false,"queued":0,"entries":[],"hasOlder":false,"historical":false,"preview":"","notice":"","draft":null}}
+        \\{"version":1,"id":"1","ok":true,"snapshot":{"clientMode":"task","hubId":"hub","hubChatId":"1","chatId":"3","inspectParentChatId":"2","kind":"subagent","agentName":"WM001","title":"Review","model":"mock","tools":"offline","toolInventoryStatus":"unavailable","activityKnown":false,"busy":false,"queued":0,"entries":[],"hasOlder":false,"historical":false,"preview":"","notice":"","draft":null}}
     , .{});
     defer parsed.deinit();
     try std.testing.expect(validReply(parsed.value, "1", "hub", null));
@@ -1021,7 +1021,7 @@ test "forward request cursors are safe owned and replies are action scoped with 
     try std.testing.expect(!try pipe.bridge.newer(999));
     try std.testing.expectEqualStrings("100", pipe.bridge.pending.?.after.?);
     var response = (try std.json.parseFromSlice(std.json.Value, scratch,
-        \\{"version":1,"id":"1","ok":true,"snapshot":{"clientMode":"hub","hubChatId":"1","hubId":"hub","chatId":"1","title":"Task","model":"mock","tools":"offline","activityKnown":false,"busy":false,"queued":0,"entries":[{"id":101,"role":"user","parts":[{"kind":"text","text":"new"}]}],"hasOlder":true,"historical":false,"preview":"","notice":"","draft":null,"newerAfter":"100","newerFound":true}}
+        \\{"version":1,"id":"1","ok":true,"snapshot":{"clientMode":"hub","hubChatId":"1","hubId":"hub","chatId":"1","title":"Task","model":"mock","tools":"offline","toolInventoryStatus":"unavailable","activityKnown":false,"busy":false,"queued":0,"entries":[{"id":101,"role":"user","parts":[{"kind":"text","text":"new"}]}],"hasOlder":true,"historical":false,"preview":"","notice":"","draft":null,"newerAfter":"100","newerFound":true}}
     , .{})).value;
     const request_value = pipe.bridge.pending.?;
     try std.testing.expect(validReplyAction(response, request_value, "hub", "1"));
@@ -1089,7 +1089,7 @@ test "managed children are unavailable in captured inspection, never an owner sc
     defer arena.deinit();
     const a = arena.allocator();
     var response = (try std.json.parseFromSlice(std.json.Value, a,
-        \\{"version":1,"id":"1","ok":true,"snapshot":{"clientMode":"task","hubId":"hub","hubChatId":"1","chatId":"3","inspectParentChatId":"2","kind":"subagent","title":"Review","model":"mock","tools":"offline","activityKnown":false,"busy":false,"queued":0,"entries":[],"hasOlder":false,"historical":false,"preview":"","notice":"","draft":null}}
+        \\{"version":1,"id":"1","ok":true,"snapshot":{"clientMode":"task","hubId":"hub","hubChatId":"1","chatId":"3","inspectParentChatId":"2","kind":"subagent","title":"Review","model":"mock","tools":"offline","toolInventoryStatus":"unavailable","activityKnown":false,"busy":false,"queued":0,"entries":[],"hasOlder":false,"historical":false,"preview":"","notice":"","draft":null}}
     , .{})).value;
     try std.testing.expect(validReply(response, "1", "hub", "3"));
     const snapshot = response.object.getPtr("snapshot").?;

@@ -65,7 +65,7 @@ async function fixture(retained: HistoryEntry[], pageSize = 80, content = new Ma
       const chunks = []; for await (const chunk of request) chunks.push(chunk);
       const value = JSON.parse(Buffer.concat(chunks).toString()); requests.push(value);
       const { id, command, args } = value; let result;
-      if (command === "status") result = { hubId: "tui-message-selection", mainChatId: "1", chatId: "1", model: { provider: "mock", modelId: "echo" }, tools: "offline" };
+      if (command === "status") result = { hubId: "tui-message-selection", mainChatId: "1", chatId: "1", model: { provider: "mock", modelId: "echo" }, tools: "offline", toolInventoryStatus: "unavailable" };
       else if (command === "model_settings") result = modelSettings("tui-message-selection", "1");
       else if (command === "history") {
         assert.equal(args.chatId, "1");

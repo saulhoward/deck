@@ -51,14 +51,14 @@ async function fixture(withProgramStatus = false, withStyle = false, withTools =
       builtins: [{ name: "read", location: "worker" }, { name: "bash", location: "worker" }, { name: "task_list", location: "hub" }, { name: "custom_environment_tool", location: "environment" }],
       mcp: [{ profileId: "hub_search", machineId: "a".repeat(32), location: "hub", workspace: "fixed", revision: "c".repeat(64), state: "enabled", tools: [{ name: "search", alias: "mcp_hub_search_alias" }] },
         { profileId: "worker_browser", machineId: "b".repeat(32), location: "worker", workspace: "task", revision: "d".repeat(64), state: "not_granted", tools: [{ name: "browse", alias: "mcp_worker_browser_alias" }] }],
-    } } : {}), ...(withStyle ? { machineId: "local", binding: { machineId: "local", cwd: process.cwd(), kind: "main", title: "Hub", agentName: "wintermute", agentNameAlgorithm: "wintermute-v1", agentRune: "Δ" } } : {}), hubId: "tui-test", mainChatId: "1", chatId: "1", provider: "mock", model: { provider: "mock", modelId: "echo" }, tools: "offline" };
+    } } : { toolInventoryStatus: "unavailable" }), ...(withStyle ? { machineId: "local", binding: { machineId: "local", cwd: process.cwd(), kind: "main", title: "Hub", agentName: "wintermute", agentNameAlgorithm: "wintermute-v1", agentRune: "Δ" } } : {}), hubId: "tui-test", mainChatId: "1", chatId: "1", provider: "mock", model: { provider: "mock", modelId: "echo" }, tools: "offline" };
     else if (command === "subagent_view") {
       assert.equal(args.chatId, "1");
       const childId = args.childId ?? (args.name.toUpperCase() === "WM001" ? "2" : args.name.toUpperCase() === "WM002" ? "3" : undefined);
       if (!childId) { response.end(JSON.stringify({ version: 1, id, ok: false, error: { code: "not_found", message: "Subagent not found" } })); return; }
       const childActivity = { ...activity, chatId: childId, subagents: { chatId: childId, items: [], hasMore: false } };
       let childResult: unknown;
-      if (args.operation === "status") childResult = { hubId: "tui-test", mainChatId: "1", chatId: childId, provider: "mock", model: { provider: "mock", modelId: "echo" }, tools: "offline", binding: { machineId: "local", cwd: process.cwd(), kind: "subagent", title: "Review implementation", agentName: childId === "2" ? "WM001" : "WM002", agentNameAlgorithm: "subagent-v1", parentChatId: "1", ownerTaskId: "1" } };
+      if (args.operation === "status") childResult = { hubId: "tui-test", mainChatId: "1", chatId: childId, provider: "mock", model: { provider: "mock", modelId: "echo" }, tools: "offline", toolInventoryStatus: "unavailable", binding: { machineId: "local", cwd: process.cwd(), kind: "subagent", title: "Review implementation", agentName: childId === "2" ? "WM001" : "WM002", agentNameAlgorithm: "subagent-v1", parentChatId: "1", ownerTaskId: "1" } };
       else if (args.operation === "history") {
         const newest = args.options?.before ? Number(args.options.before) - 1 : 200;
         const items = Array.from({ length: Math.min(20, newest) }, (_, i) => ({ id: newest - i, kind: "deck.input", data: { text: `CHILD ${childId} HISTORY ${newest - i}` } }));
@@ -155,7 +155,7 @@ test(":agentsmd keeps the source/binding on lost admission; polls only the recei
   const admissions: Record<string, unknown>[] = [];
   let terminal = false, applied = false, available = false, taskId = "20";
   const session = new TuiSession(async (name, args, expected) => {
-    if (name === "status") return { hubId: "test", mainChatId: "1", chatId: "1", binding, tools: "native", toolInventory: { chatId: "1", builtins: [], mcp: [], ...(applied ? { agentsMdLoaded: true } : {}) } };
+    if (name === "status") return { hubId: "test", mainChatId: "1", chatId: "1", binding, tools: "native", toolInventoryStatus: "ready", toolInventory: { chatId: "1", builtins: [], mcp: [], ...(applied ? { agentsMdLoaded: true } : {}) } };
     assert.equal(expected, "test");
     if (name === "model_settings") return modelSettings("test", "1");
     if (name === "history") return { items: [] };
@@ -628,7 +628,7 @@ test("real PTY: Vesper sidebar, centered Markdown/table, expanding prompt and En
     assert.equal(wide[39]!.indexOf("mock/echo"), 121);
     assert.ok(wide.slice(0, 37).every(row => row[88] === (row.startsWith("─") ? "┤" : "│")));
     assert.equal(wide[37]!, "─".repeat(88) + "┴" + "─".repeat(51));
-    assert.match(screens.wide!, /Inventory unsupported by hub/);
+    assert.match(screens.wide!, /Inventory unavailable/);
     assert.doesNotMatch(screens.wide!, /:tools/);
     assert.equal(wide[30]!.slice(90).trim(), "#SUBAGENTS");
     assert.equal(wide[33]!.slice(90).trim(), "#TOOLS");
@@ -854,8 +854,7 @@ test("real PTY: subagent sidebar updates working/done/error and unknown, reports
     assert.equal(sidebar[6], "#CHILDREN"); assert.equal(sidebar[7], "Unavailable");
     assert.ok(sidebar.slice(8, 29).every(row => row === ""));
     const small = screens.small!.split("\n").map(row => row.slice(90).trim());
-    assert.equal(small[19], "2 more rows"); // New top section reserves space; clipped tools remain explicit.
-    assert.equal(small[20], ""); assert.equal(sidebar[36], "");
+    assert.deepEqual(small.slice(16, 21), ["#TOOLS", "Inventory unavailable", "Unknown, not an", "empty tool list.", ""]); assert.equal(sidebar[36], "");
     assert.doesNotMatch(screens.small!, /Inventory unavailable.*working/);
     assert.ok(f.requests.filter(r => r.command === "history" || r.command === "activity").every(r => r.args.includeSubagents === true));
     assert.ok(f.requests.every(r => ["status", "model_settings", "history", "activity", "progress"].includes(r.command)));

@@ -28,7 +28,7 @@ async function fixture() {
     // Keep the lost-ACK case stale until its explicit retry. A fast successful
     // background read must not hide the disconnected rendering path.
     if (flags.offlineReadsAfterCreate && chats.some(c => c.chatId === "3") && (command === "status" || command === "history")) { response.destroy(); return; }
-    if (command === "status") result = { hubId: hub, ...(flags.managed ? { managedChildren: 1 } : {}), ...(flags.phase1 ? { hostInventory: 1 } : {}), ...(flags.noRex ? {} : { rexOpen: 1 }), mainChatId: "1", chatId: flags.badSelect ? "1" : chat.chatId, binding: chat, tools: "offline", activity: { scheduling: "running", tasks: [{ record: { otherTaskText: "OTHER_TASK_CONTENT" }, state: {} }], submissions: [] } };
+    if (command === "status") result = { hubId: hub, ...(flags.managed ? { managedChildren: 1 } : {}), ...(flags.phase1 ? { hostInventory: 1 } : {}), ...(flags.noRex ? {} : { rexOpen: 1 }), mainChatId: "1", chatId: flags.badSelect ? "1" : chat.chatId, toolInventoryStatus: "unavailable", binding: chat, tools: "offline", activity: { scheduling: "running", tasks: [{ record: { otherTaskText: "OTHER_TASK_CONTENT" }, state: {} }], submissions: [] } };
     else if (command === "model_settings") result = modelSettings(hub, args.chatId);
     else if (command === "history") result = { items: [{ id: Number(chat.chatId) * 100, kind: "deck.input", data: { text: `history for ${chat.chatId}` } }], next: String(Number(chat.chatId) * 100) };
     else if (command === "list_hosts") result = { sampledAtMs: 1, items: [{ machineId: "a".repeat(32), kind: "local", rex: true, connection: "local" }, { machineId: "b".repeat(32), kind: "worker", rex: true, connection: "offline" }] };
