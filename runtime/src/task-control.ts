@@ -28,8 +28,7 @@ export function taskControl(runtime: () => DeckRuntime) {
       if (metadata.managedParentChatId !== args.chatId || !independentDeckChat(record, target, source.main.id)) throw new Error("parent_message requires a managed child and its independent parent");
     } else if (route === "hub" ? metadata.kind !== "task" || chat.id !== source.main.id : chat.id === source.main.id || target?.kind !== "task") throw new Error(route === "hub" ? "hub_message requires an independent task" : "task_message requires another existing Deck task, not main or an unmanaged chat");
     const requestId = `deck-tool:${api.taskId}:message`, mode = args.mode ?? "followUp";
-    const legacy = { kind: "task-tool" as const, chatId: String(api.conversationId), taskId: String(api.taskId) };
-    const origin = route === "task" && await source.hasLegacyMessageReceipt(args.chatId, { requestId, text: args.text, mode, origin: legacy }) ? legacy : await toolMessageOrigin(api, context);
+    const origin = await toolMessageOrigin(api, context);
     const submission = await source.admit(args.chatId, { requestId, text: args.text, mode, origin }, context.abortSignal);
     return result({ chatId: args.chatId, submissionId: String(submission.id), requestId, mode, origin, admitted: true, completion: "not_waited" });
   };
@@ -44,14 +43,7 @@ export function taskControl(runtime: () => DeckRuntime) {
         if (args.machineId !== undefined && (api.conversationId !== source.main.id || !await source.registeredTarget(args.machineId))) throw new Error("Only the hub can select an explicitly registered host");
         const binding = args.machineId === undefined ? metadata : { machineId: args.machineId, cwd: args.cwd! };
         const requestId = `deck-tool:${api.taskId}:create`;
-        if (!validForm({ ...args })) {
-          // Old model titles were bounded in UTF-16 units, not UTF-8 bytes.
-          // Read an already committed title-only receipt; never create new work
-          // outside today's byte bounds or repair an uncommitted legacy draft.
-          const old = Object.keys(args).length === 1 ? await source.legacyCreatedTask(args.title, binding, requestId) : undefined;
-          if (!old) throw new Error("Invalid task title, brief or paired host/cwd");
-          return result({ chatId: String(old.id), requestId, createdOrRecovered: true, started: false, ownership: "ownerless" });
-        }
+        if (!validForm({ ...args })) throw new Error("Invalid task title, brief or paired host/cwd");
         const chat = await source.createTask(args.title, { machineId: binding.machineId, cwd: binding.cwd }, requestId, context.abortSignal, briefFields(args));
         return result({ chatId: String(chat.id), requestId, createdOrRecovered: true, started: false, ownership: "ownerless" });
       },

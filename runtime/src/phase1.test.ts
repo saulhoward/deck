@@ -63,15 +63,13 @@ test("host observation timeout retains one correlation and consumes late replies
   } finally { release({ ok: false, code: "offline", output: "closed" }); }
 });
 
-test("brief creation is exact, idempotent, idle, centrally retained and legacy compatible", async () => {
+test("brief creation is exact, idempotent, idle, centrally retained and keeps title-only receipts", async () => {
   const directory = await mkdtemp(join(tmpdir(), "deck-brief-")), { faux, options } = setup();
   let runtime = await DeckRuntime.open(join(directory, "pi.sqlite"), options);
   const brief = { problem: "  Problem 日本語\n", description: "Description 😀\n".repeat(100) };
   try {
     const old = await runtime.createTask("Old", options.binding, "old");
-    const oldUnicode = await runtime.createTask("😀".repeat(100), options.binding, "old-unicode");
-    assert.equal((await runtime.legacyCreatedTask("😀".repeat(100), options.binding, "old-unicode"))?.id, oldUnicode.id);
-    assert.equal(await runtime.legacyCreatedTask("😀".repeat(100), options.binding, "not-created"), undefined);
+    await runtime.createTask("😀".repeat(100), options.binding, "old-unicode");
     const task = await runtime.createTask("Title", { machineId: worker, cwd: "/remote path" }, "new", undefined, brief);
     assert.equal((await runtime.createTask("Old", options.binding, "old")).id, old.id);
     assert.equal((await runtime.createTask("Title", { machineId: worker, cwd: "/remote path" }, "new", undefined, brief)).id, task.id);
@@ -229,9 +227,9 @@ test("host selection is hub-only and explicit registration is not enrollment or 
   } finally { await runtime.close(); await rm(directory, { recursive: true, force: true }); }
 });
 
-for (const mode of ["report", "legacy"]) test(`SIGKILL after ${mode} admission recovers the original provenance/receipt without input replay`, { timeout: 15_000 }, async () => {
+test("SIGKILL after report admission recovers the original provenance/receipt without input replay", { timeout: 15_000 }, async () => {
   const directory = await mkdtemp(join(tmpdir(), "deck-message-recovery-")), path = join(directory, "pi.sqlite");
-  const child = spawn(process.execPath, [fileURLToPath(new URL("./phase1-recovery.test.fixture.js", import.meta.url)), path, mode]);
+  const child = spawn(process.execPath, [fileURLToPath(new URL("./phase1-recovery.test.fixture.js", import.meta.url)), path]);
   const closed = once(child, "close"); let errors = ""; child.stdout.resume(); child.stderr.on("data", c => errors += String(c));
   let runtime: DeckRuntime | undefined;
   try {
@@ -250,8 +248,8 @@ for (const mode of ["report", "legacy"]) test(`SIGKILL after ${mode} admission r
     const recorded = (await inputs(runtime, checkpoint.target)).filter(i => i.requestId === checkpoint!.input.requestId);
     assert.equal(recorded.length, 1); assert.deepEqual(recorded[0]!.origin, checkpoint.input.origin);
     assert.equal((await runtime.admit(checkpoint.target, checkpoint.input)).id.toString(), checkpoint.submissionId);
-    if (mode === "report") assert.equal(recorded[0]!.origin?.chain?.hop, 1); else assert.equal(recorded[0]!.origin?.chain, undefined);
-    const results = [...(await runtime.history(String(runtime.main.id), { limit: 100 })).items, ...(await runtime.history(checkpoint.sender, { limit: 100 })).items].flatMap(e => e.model ?? []).filter(m => m.role === "toolResult" && m.toolName === (mode === "legacy" ? "task_message" : "hub_message"));
+    assert.equal(recorded[0]!.origin?.chain?.hop, 1);
+    const results = [...(await runtime.history(String(runtime.main.id), { limit: 100 })).items, ...(await runtime.history(checkpoint.sender, { limit: 100 })).items].flatMap(e => e.model ?? []).filter(m => m.role === "toolResult" && m.toolName === "hub_message");
     assert.ok(results.some(m => m.role === "toolResult" && !m.isError && JSON.parse(text(m)).submissionId === checkpoint!.submissionId));
   } finally {
     if (child.exitCode === null && child.signalCode === null) { child.kill("SIGKILL"); await closed; }

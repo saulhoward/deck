@@ -354,21 +354,6 @@ export class DeckRuntime {
     if (!validHosts(inventory)) throw new DeckError("invalid", "Invalid registered-host inventory");
     return inventory;
   }
-  async legacyCreatedTask(title: string, binding: Binding, requestId: string): Promise<Conversation | undefined> {
-    const saved = await this.harness.snapshot(TaskRequest, requestId, context);
-    const hash = createHash("sha256").update(JSON.stringify([title, binding.machineId, binding.cwd])).digest("hex");
-    return saved?.chatId && saved.hash === hash ? this.chat(String(saved.chatId)) : undefined;
-  }
-  async hasLegacyMessageReceipt(id: string, input: Input): Promise<boolean> {
-    // Recovery only: never turn a legacy reservation without a submission into
-    // fresh unbudgeted agent input. Exact hashes retain their old provenance.
-    if (!input.origin || input.origin.chain !== undefined) return false;
-    const chat = await this.chat(id);
-    const existing = await chat.commit(tx => tx.submissionByRequest(chat.id, input.requestId), context);
-    if (!existing || existing.type !== "input") return false;
-    const reservation = await this.harness.snapshot(Admission, chat.id, input.requestId, context);
-    return reservation?.hash === createHash("sha256").update(JSON.stringify([input.text, input.mode, input.origin])).digest("hex");
-  }
   async registeredTarget(machineId: string): Promise<boolean> {
     return (await this.hosts()).items.some(h => h.machineId === machineId);
   }
