@@ -89,7 +89,7 @@ const help =
     \\Explicit --resume NAME --here attaches to an independent task on this worker.
     \\Add --force to attach without changing the existing Rex allocation.
     \\Terminal allocation uses local Unix endpoints (API 8+); forwarding requires 14+.
-    \\Jobs/child terminals remain future.
+    \\Scheduled jobs remain future. Managed children open in the parent's Rex session.
     \\
 ;
 
