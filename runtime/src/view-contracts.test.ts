@@ -9,8 +9,8 @@ import { validHistoryPage } from "./history-contracts.js";
 import { responseResult } from "./responses.js";
 import { serveIpc } from "./ipc.js";
 import { encodeFrame, FrameDecoder } from "./protocol.js";
-import { projectProgress, ProgressDisplay } from "./progress.js";
-import { instructionSnapshot, InstructionsDisplay } from "./instructions-view.js";
+import { projectProgress } from "./progress.js";
+import { instructionSnapshot } from "./instructions-view.js";
 import { prefixUnits, tailUnits } from "./view-text.js";
 
 const activity = { chatId: "1", busy: false, queued: 0, tools: [], omittedTools: 0, compactions: 0, compactionFailed: false };
@@ -55,11 +55,6 @@ test("Unicode clipping preserves well-formed pairs and original UTF-16 budgets w
   const fake = { chat: async () => ({ id: 1 }), harness: { snapshot: async () => state } } as unknown as DeckRuntime;
   const projected = await DeckRuntime.prototype.activity.call(fake, "1");
   assert.equal(validActivity(projected), true); assert.equal(projected.tools[0]!.callId.length, 127); assert.equal(projected.tools[0]!.name.length, 79);
-  const display = new ProgressDisplay((text) => text); assert.ok(display.render(sample, "1"));
-  assert.equal(display.render({ ...sample, generation: { ...sample.generation, text: "\ud800" } }, "1"), undefined);
-  assert.equal(display.render(sample, "1"), undefined);
-  const sourceDisplay = new InstructionsDisplay(); assert.ok(sourceDisplay.render(snapshot, "1"));
-  assert.equal(sourceDisplay.render({ ...snapshot, import: {} }, "1"), ""); assert.equal(sourceDisplay.render(snapshot, "1"), "");
 });
 
 test("all read commands validate before dispatch and serialized egress, preserve defaults, and reject malformed history attachments", async () => {

@@ -1,7 +1,7 @@
 import type { LiveState } from "@earendil-works/pi-durable";
 
 import type { ProgressSnapshot, ProgressTool } from "./generated/contracts.js";
-import { PREVIEW_UNITS, TOOL_PREVIEW_UNITS, TOOL_PREVIEW_LIMIT, validProgress } from "./view-contracts.js";
+import { PREVIEW_UNITS, TOOL_PREVIEW_UNITS, TOOL_PREVIEW_LIMIT } from "./view-contracts.js";
 import { validSafePiId as id } from "./mutation-contracts.js";
 import { tailUnits } from "./view-text.js";
 export { PREVIEW_UNITS, TOOL_PREVIEW_UNITS, TOOL_PREVIEW_LIMIT } from "./view-contracts.js";
@@ -51,42 +51,4 @@ export function projectProgress(chatId: string, live: Readonly<LiveState> | unde
 
 function record(value: unknown): Record<string, unknown> | undefined {
   return value !== null && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : undefined;
-}
-
-// Plain mode prints self-contained, one-line snapshots. Never infer append-only
-// deltas from a clipped/replaced partial or hide the later canonical answer.
-export class ProgressDisplay {
-  private last: string | undefined;
-  private lastTools: string | undefined;
-  constructor(private readonly sanitize: (text: string) => string) {}
-  reset() { this.last = undefined; this.lastTools = undefined; }
-  render(value: unknown, chatId: string): string | undefined {
-    if (!validProgress(value, chatId)) return; // Invalid samples never clear display state.
-    const progress = value, generation = progress.generation;
-    const text = generation ? this.sanitize(generation.text) : "";
-    const lines: string[] = [];
-    if (!text) {
-      if (this.last) { this.last = undefined; lines.push("assistant preview cleared; retained history remains authoritative.\n"); }
-    } else {
-      const snapshot = JSON.stringify({ runTaskId: progress.runTaskId, attempt: generation!.attempt, phase: generation!.phase, text,
-        ...(generation!.textClipped === true ? { textClipped: true } : {}),
-        ...(generation!.nonTextOmitted === true ? { nonTextOmitted: true } : {}),
-        ...(Number.isSafeInteger(generation!.blocksOmitted) && Number(generation!.blocksOmitted) > 0 ? { blocksOmitted: generation!.blocksOmitted } : {}),
-      });
-      if (snapshot !== this.last) { this.last = snapshot; lines.push(`assistant preview (provisional snapshot): ${snapshot}\n`); }
-    }
-    const tools = progress.tools;
-    {
-      const projected = tools?.map((tool) => ({ taskId: tool.taskId, name: "bash", text: this.sanitize(tool.text),
-        ...(tool.textClipped === true ? { textClipped: true } : {}), ...(tool.lossyUtf8 === true ? { lossyUtf8: true } : {}),
-      })).filter((tool) => tool.text);
-      const snapshot = projected?.length ? JSON.stringify({ runTaskId: progress.runTaskId, tools: projected, ...(progress.toolSlotsOmitted === true ? { toolSlotsOmitted: true } : {}) }) : undefined;
-      if (snapshot !== this.lastTools) {
-        if (snapshot) lines.push(`bash output preview (provisional snapshot): ${snapshot}\n`);
-        else if (this.lastTools) lines.push("bash output preview cleared; retained tool results remain authoritative.\n");
-        this.lastTools = snapshot;
-      }
-    }
-    return lines.length ? lines.join("") : undefined;
-  }
 }

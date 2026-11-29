@@ -1,12 +1,12 @@
 // Bounded, text-free public projection. No Pi/worker runtime is loaded by the client.
 import { validSafePiId } from "./mutation-contracts.js";
 import { validInstructionTaskState, validInstructionOutcome, validInstructionRejection, type InstructionSourceView, type InstructionResultView, type InstructionTaskView, type InstructionSnapshot } from "./generated/contracts.js";
-import { validSource, validInstructionTask, validInstructions } from "./view-contracts.js";
+import { validSource, validInstructionTask } from "./view-contracts.js";
 import { prefixUnits } from "./view-text.js";
 import type { JsonValue } from "@earendil-works/chord";
 import type { TaskRecord } from "@earendil-works/pi-durable";
 function object(value: unknown): Record<string, unknown> | undefined { return value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : undefined; }
-export const validInstructionId = validSafePiId;
+const validInstructionId = validSafePiId;
 // Domain projection may omit invalid/private stored data; wire ingress below
 // never normalizes a malformed sample into a valid one.
 function sourceView(value: unknown): InstructionSourceView | undefined {
@@ -39,23 +39,4 @@ export function projectInstructionTask(task: TaskRecord<JsonValue, JsonValue, Js
 export function instructionSnapshot(chatId: string, source: unknown, task: ReturnType<typeof projectInstructionTask>): InstructionSnapshot {
   const projected = sourceView(source);
   return { version: 1 as const, chatId, source: projected ?? null, import: task, ...(source && !projected ? { sourceOmitted: true } : {}) };
-}
-export class InstructionsDisplay {
-  private last: string | undefined;
-  reset() { this.last = undefined; }
-  render(raw: unknown, chatId: string, force = false): string {
-    if (!validInstructions(raw, chatId)) return "";
-    // Canonical display ordering preserves deduplication across JSON key order
-    // changes. Validation ran first; this never repairs an invalid wire sample.
-    const source = raw.source === null ? null : sourceView(raw.source)!;
-    const task = raw.import === null ? null : importView(raw.import)!;
-    const snapshot = { version: 1, chatId, source, import: task, ...(raw.sourceOmitted === true ? { sourceOmitted: true } : {}) };
-    const key = JSON.stringify(snapshot); const initial = this.last === undefined;
-    if (!force && key === this.last) return "";
-    this.last = key;
-    if (!force && initial && !source && !task && !snapshot.sourceOmitted) return "";
-    // JSON escapes C0 controls, but not DEL/C1 terminal controls in labels.
-    const printable = key.replace(/[\x7f-\x9f]/g, (char) => `\\u${char.charCodeAt(0).toString(16).padStart(4, "0")}`);
-    return `instructions (current source + import task): ${printable}\n`;
-  }
 }

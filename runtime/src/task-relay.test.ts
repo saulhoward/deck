@@ -15,7 +15,7 @@ import { taskClientResponse } from "./remote-clients.js";
 import { taskCommand, taskScope } from "./task-client.js";
 import { TuiSession, validRequest } from "./tui-session.js";
 import { dispatch } from "./ipc.js";
-import { parseTaskTarget } from "./task-target.js";
+import { validTaskTarget } from "./task-target.js";
 import { FrameDecoder, encodeFrame } from "./protocol.js";
 import { IMPLEMENTATION, model, provider, gate, within } from "./instructions.test.support.js";
 import type { TaskClientScope } from "./generated/contracts.js";
@@ -100,8 +100,8 @@ test("explicit task targets keep exact host/cwd/title and create once before sep
   const f = await fixture();
   try {
     const target = { machineId: machine, cwd: "/remote workspace", title: " exact 🧪 title " };
-    assert.deepEqual(parseTaskTarget(JSON.stringify(target)), target);
-    for (const invalid of [{ ...target, cwd: "relative" }, { ...target, cwd: "/bad\0path" }, { ...target, machineId: "label" }, { ...target, title: "🧪".repeat(51) }, { ...target, title: " " }, { ...target, extra: true }]) assert.throws(() => parseTaskTarget(JSON.stringify(invalid)));
+    assert.equal(validTaskTarget(target), true);
+    for (const invalid of [{ ...target, cwd: "relative" }, { ...target, cwd: "/bad\0path" }, { ...target, machineId: "label" }, { ...target, title: "🧪".repeat(51) }, { ...target, title: " " }, { ...target, extra: true }]) assert.equal(validTaskTarget(invalid), false);
     assert.ok(validRequest({ version: 1, id: "1", action: "create", taskTarget: target }));
     for (const action of ["poll", "send", "configure", "select"]) assert.equal(validRequest({ version: 1, id: "1", action, taskTarget: target }), false);
     assert.equal(validRequest({ version: 1, id: "1", action: "create", text: "other title", taskTarget: target }), false);

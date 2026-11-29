@@ -294,7 +294,7 @@ Agent startup refusals append `deck: native startup reason: CODE`, where `CODE` 
 | `runtime/src/launcher-{contracts,hub}.ts` | Closed launcher requests/ACKs and hub-side approved-machine/ownerless-task guards |
 | `runtime/src/launcher-{client,drafts,main}.ts` | Client-only configured Unix transport, exact private unacknowledged requests and explicit bootstrap CLI |
 | `runtime/src/task-client.ts`, `task-target.ts` | Client-only Unix transport and exact explicit task-target validation |
-| `runtime/src/client.ts`, `hub-client.ts`, `drafts.ts` | Plain client, bounded HTTP, and durable request drafts |
+| `runtime/src/hub-client.ts`, `drafts.ts` | Bounded HTTP and durable request drafts |
 | `runtime/src/tui-bridge.ts`, `tui-session.ts`, `tui-workspace.ts` | Client-only adapter and bounded local git display observation |
 | `runtime/src/task-tools.ts`, `task-control.ts`, `subagent.ts` | Model task inspection, independent tasks, and owned delegation |
 | `runtime/src/agent-names.ts` | Versioned name algorithms, central transactional sequence and permanent name reservations |

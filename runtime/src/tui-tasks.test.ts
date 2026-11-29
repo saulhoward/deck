@@ -213,50 +213,7 @@ test("acknowledged task creation plus lost Rex open never replays either mutatio
   } finally { await f.close(); }
 });
 
-for (const rex of [false, true]) test(`plain client ${rex ? "Rex task locked" : "direct task read-only"} cannot bypass client roles`, async () => {
-  const f = await fixture();
-  try {
-    const child = spawn(process.execPath, [fileURLToPath(new URL("./client.js", import.meta.url)), "--port", String(f.port), "--task", "2", ...(rex ? ["--hub-id", hub, "--rex-allocation", hub] : [])], { env: { ...f.local.env, REX_BLOCK: `block:${hub}` } });
-    const closed = once(child, "close"); let out = "", errors = "";
-    child.stdout.on("data", c => { out += c; }); child.stderr.on("data", c => { errors += c; });
-    child.stdin.end(rex ? "/tasks\n/select 1\n/hub\n/main\n/task forbidden\n/task-at {}\n/status\nallowed task input\n/exit\n" : "forbidden input\n/stop\n/instructions load\n/retry\n/discard\n/exit\n");
-    assert.equal((await closed)[0], 0, errors);
-    assert.match(errors, rex ? /locked/ : /Read-only/);
-    assert.doesNotMatch(out, /OTHER_TASK_CONTENT/);
-    assert.equal(f.requests.filter(r => r.command === "admit").length, rex ? 1 : 0);
-    assert.ok(!f.requests.some(r => ["list_chats", "create_task", "stop", "import_instructions"].includes(r.command)));
-    assert.ok(f.requests.every(r => r.args.chatId === "2"));
-    assert.deepEqual(await new DraftStore(hub, f.local.env.DECK_CLIENT_STATE_DIRECTORY).list(), []);
-  } finally { await f.close(); }
-});
-
-test("one-shot direct task input refuses without saving or sending; REX_BLOCK alone grants nothing", async () => {
-  const f = await fixture();
-  try {
-    const child = spawn(process.execPath, [fileURLToPath(new URL("./client.js", import.meta.url)), "--port", String(f.port), "--task", "2", "--message", "must not send"], { env: { ...f.local.env, REX_BLOCK: `block:${hub}` } });
-    const closed = once(child, "close"); child.stdin.end(); child.stdout.resume(); let errors = ""; child.stderr.on("data", c => { errors += c; });
-    assert.equal((await closed)[0], 1); assert.match(errors, /Read-only/);
-    assert.deepEqual(f.requests.map(r => r.command), ["status"]);
-    assert.deepEqual(await new DraftStore(hub, f.local.env.DECK_CLIENT_STATE_DIRECTORY).list(), []);
-  } finally { await f.close(); }
-});
-
 const binary = process.env.DECK_TEST_BINARY;
-test("plain client /new keeps a long exact brief and uses the distinct creation command", async () => {
-  const f = await fixture(); f.flags.phase1 = true;
-  try {
-    const form = { title: "Plain brief", machineId: "b".repeat(32), cwd: "/worker path", problem: " exact 日本語\n", description: "long description ".repeat(80) };
-    const child = spawn(process.execPath, [fileURLToPath(new URL("./client.js", import.meta.url)), "--port", String(f.port)], { env: f.local.env, stdio: ["pipe", "pipe", "pipe"] });
-    let out = "", errors = ""; child.stdout.on("data", c => out += String(c)); child.stderr.on("data", c => errors += String(c));
-    child.stdin.end(`/hosts\n/new ${JSON.stringify(form)}\n/exit\n`); const [code] = await once(child, "exit"); assert.equal(code, 0, errors + out);
-    const creates = f.requests.filter(r => r.command === "create_task_brief"); assert.equal(creates.length, 1);
-    const { requestId, ...actual } = creates[0].args; assert.deepEqual(actual, form);
-    assert.equal(f.requests.filter(r => r.command === "create_task" || r.command === "admit").length, 0);
-    assert.equal(f.requests.filter(r => r.command === "rex_open").length, 1);
-    assert.deepEqual(await new DraftStore(hub, f.local.env.DECK_CLIENT_STATE_DIRECTORY).list(), []);
-  } finally { await f.close(); }
-});
-
 for (const oldHub of [false, true]) test(`brief creation ${oldHub ? "refuses an old hub before mutation" : "rejects an incomplete ACK"} without fallback, draft loss or Rex open`, async () => {
   const f = await fixture(); f.flags.phase1 = true;
   try {
@@ -304,16 +261,14 @@ for (const lose of [false, true]) test(`real PTY: deck hub brief composer, host 
   } finally { await f.close(); }
 });
 
-for (const tui of [false, true]) test(`${tui ? "real PTY: :" : "plain client: /"}task-at saves exact explicit target and opens Rex without input`, { skip: tui && !binary, timeout: 30_000 }, async () => {
+test("real PTY: :task-at saves exact explicit target and opens Rex without input", { skip: !binary, timeout: 30_000 }, async () => {
   const f = await fixture();
   try {
     const target = { machineId: "b".repeat(32), cwd: "/remote path 🧪", title: " exact remote title " };
-    const command = `${tui ? ":" : "/"}task-at ${JSON.stringify(target)}`;
-    const child = tui
-      ? spawn("python3", [fileURLToPath(new URL("../../scripts/tui-pty-test.py", import.meta.url)), resolve(binary!), "agent", "--tui", "--port", String(f.port)], { env: { ...f.local.env, DECK_NODE: process.execPath } })
-      : spawn(process.execPath, [fileURLToPath(new URL("./client.js", import.meta.url)), "--port", String(f.port)], { env: f.local.env });
+    const command = `:task-at ${JSON.stringify(target)}`;
+    const child = spawn("python3", [fileURLToPath(new URL("../../scripts/tui-pty-test.py", import.meta.url)), resolve(binary!), "agent", "--tui", "--port", String(f.port)], { env: { ...f.local.env, DECK_NODE: process.execPath } });
     const closed = once(child, "close"); child.stdout.resume(); let errors = ""; child.stderr.on("data", b => { errors += b; });
-    child.stdin.end(tui ? JSON.stringify([{ wait: "history for 1" }, { keys: "\x1b" }, { keys: command }, { wait: "exact remote title" }, { wait: "client idle" }, { keys: "\r" }, { wait: "Task 3 created" }, { keys: ":q\r" }]) : `${command}\n/exit\n`);
+    child.stdin.end(JSON.stringify([{ wait: "history for 1" }, { keys: "\x1b" }, { keys: command }, { wait: "exact remote title" }, { wait: "client idle" }, { keys: "\r" }, { wait: "Task 3 created" }, { keys: ":q\r" }]));
     assert.equal((await closed)[0], 0, errors);
     const creation = f.requests.filter(r => r.command === "create_task"); assert.equal(creation.length, 1);
     for (const [key, value] of Object.entries(target)) assert.equal(creation[0].args[key], value);
@@ -629,21 +584,6 @@ for (const loseOpen of [false, true]) test(`real PTY: required new-child problem
     assert.equal(f.requests.filter(r => r.command === "rex_status").length, 1);
     assert.ok(!f.requests.some(r => ["rex_open", "admit", "create_task", "create_task_brief", "list_chats"].includes(r.command)));
     assert.deepEqual(await new DraftStore(hub, f.local.env.DECK_CLIENT_STATE_DIRECTORY).list(), []);
-  } finally { await f.close(); }
-});
-
-test("plain task client creates only its own child and opens the same-session route", async () => {
-  const f = await fixture(); Object.assign(f.flags, { managed: true, managedOpen: true, parentRex: true, phase1: true });
-  try {
-    const form = { title: "Plain child", managedParentChatId: "2", problem: "own child problem" };
-    const child = spawn(process.execPath, [fileURLToPath(new URL("./client.js", import.meta.url)), "--port", String(f.port), "--task", "2", "--hub-id", hub, "--rex-allocation", hub], { env: { ...f.local.env, REX_BLOCK: `block:${hub}` } });
-    const closed = once(child, "close"); child.stdout.resume(); let errors = ""; child.stderr.on("data", c => errors += String(c));
-    child.stdin.end(`/new ${JSON.stringify({ ...form, managedParentChatId: "1" })}\n/new ${JSON.stringify(form)}\n/child-open 3\n/exit\n`);
-    assert.equal((await closed)[0], 0, errors); assert.match(errors, /locked/);
-    const creates = f.requests.filter(r => r.command === "create_managed_child"), opens = f.requests.filter(r => r.command === "open_managed_child");
-    assert.equal(creates.length, 1); assert.equal(creates[0].args.parentChatId, "2"); assert.equal(opens.length, 2);
-    assert.ok(opens.every(r => r.args.chatId === "2" && r.args.childId === "3"));
-    assert.ok(!f.requests.some(r => ["rex_open", "admit", "create_task"].includes(r.command)));
   } finally { await f.close(); }
 });
 

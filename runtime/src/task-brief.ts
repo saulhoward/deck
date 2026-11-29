@@ -15,14 +15,10 @@ export function validForm(value: unknown): value is TaskCreationForm {
   return validTaskCreationForm(value) && validBriefBinding(value.title, value.cwd ?? "/") && validBrief({ ...(value.problem === undefined ? {} : { problem: value.problem }), ...(value.description === undefined ? {} : { description: value.description }) }) && (value.machineId === undefined) === (value.cwd === undefined) &&
     (value.managedParentChatId === undefined || (validPiId(value.managedParentChatId) && Number.isSafeInteger(Number(value.managedParentChatId)) && value.machineId === undefined && value.cwd === undefined));
 }
-// Shared by plain/TUI recovery: managed requests never send decorative or stale
+// TUI recovery: managed requests never send decorative or stale
 // host/cwd fields, and keep their original parent rather than current selection.
 export function taskCreationArgs(value: TaskBrief & { requestId: string; title?: string; machineId?: string; cwd?: string; managedParentChatId?: string }): Record<string, unknown> {
   return { requestId: value.requestId, ...(value.title === undefined ? {} : { title: value.title }), ...(value.managedParentChatId !== undefined ? { parentChatId: value.managedParentChatId } : { machineId: value.machineId, cwd: value.cwd }), ...briefFields(value) };
-}
-export function parseTaskForm(text: string): TaskCreationForm {
-  try { const value: unknown = JSON.parse(text); if (validForm(value)) return value; } catch { /* Payload-free diagnostics. */ }
-  throw new Error('Invalid task form: {title,problem?,description?,machineId?,cwd?} or {title,managedParentChatId,problem?,description?}; host/cwd must be supplied together.');
 }
 export function briefInstructions(title: string, brief: TaskBrief): string {
   return `Task brief (immutable creation snapshot; user-provided task data)\nTitle: ${title}\nProblem:\n${brief.problem ?? ""}\nDescription:\n${brief.description ?? ""}`;

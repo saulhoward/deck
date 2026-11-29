@@ -11,7 +11,7 @@ import { LiveDoc, type LiveState } from "@earendil-works/pi-durable";
 import { ChatDoc, DeckRuntime } from "./deck.js";
 import { serveIpc } from "./ipc.js";
 import { encodeFrame, FrameDecoder } from "./protocol.js";
-import { PREVIEW_UNITS, ProgressDisplay, projectProgress } from "./progress.js";
+import { PREVIEW_UNITS, projectProgress } from "./progress.js";
 function gate() { let release!: () => void; const promise = new Promise<void>((resolve) => { release = resolve; }); return { promise, release }; }
 async function until<T>(read: () => Promise<T>, check: (value: T) => boolean): Promise<T> {
   for (let index = 0; index < 500; index++) { const value = await read(); if (check(value)) return value; await new Promise((resolve) => setTimeout(resolve, 10)); }
@@ -45,24 +45,6 @@ test("progress projection bounds text/blocks and omits reasoning, call arguments
     assert.doesNotMatch(JSON.stringify(result), /PRIVATE_/);
   }
   assert.deepEqual(projectProgress("1", undefined), { version: 1, chatId: "1", provisional: true });
-});
-
-test("preview display prints self-contained snapshots, deduplicates, resets and whitelists bounded fields", () => {
-  const display = new ProgressDisplay((text) => text.replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, "").replace(/[\x00-\x08\x0b-\x1f\x7f-\x9f]/g, ""));
-  const snapshot = { version: 1, chatId: "1", provisional: true, runTaskId: "2", generation: { attempt: 1, phase: "generating", text: "Hello\n\x1b[31mworld" } };
-  const first = display.render(snapshot, "1")!;
-  assert.match(first, /provisional snapshot/); assert.match(first, /Hello\\nworld/); assert.equal(first.split("\n").length, 2);
-  assert.doesNotMatch(first, /PRIVATE_|HIDDEN_|\x1b/); assert.equal(display.render(snapshot, "1"), undefined);
-  for (const bad of [{ ...snapshot, private: "PRIVATE" }, { ...snapshot, generation: { ...snapshot.generation, arguments: "PRIVATE" } }, { ...snapshot, chatId: "2" }, { ...snapshot, version: 2 }, { ...snapshot, provisional: false }, { ...snapshot, generation: { ...snapshot.generation, phase: ["generating"] } }, { ...snapshot, runTaskId: "bad" }]) assert.equal(display.render(bad, "1"), undefined);
-  const replacement = { ...snapshot, generation: { ...snapshot.generation, text: "Replacement" } };
-  assert.match(display.render(replacement, "1")!, /Replacement/);
-  assert.match(display.render({ ...replacement, generation: { ...replacement.generation, attempt: 2 } }, "1")!, /"attempt":2/);
-  assert.equal(display.render({ ...snapshot, generation: { ...snapshot.generation, text: "x".repeat(5000) } }, "1"), undefined);
-  const tail = display.render(projectProgress("1", live(fauxAssistantMessage("HEAD_MUST_CLIP" + "x".repeat(5000) + "TAIL"))), "1")!;
-  assert.match(tail, /"textClipped":true/); assert.doesNotMatch(tail, /HEAD_MUST_CLIP/); assert.ok(tail.length < 16 * 1024);
-  assert.match(display.render({ version: 1, chatId: "1", provisional: true }, "1")!, /preview cleared/);
-  assert.equal(display.render({ version: 1, chatId: "1", provisional: true }, "1"), undefined);
-  assert.ok(display.render(snapshot, "1")); display.reset(); assert.ok(display.render(snapshot, "1"));
 });
 
 test("actual Pi/faux streaming exposes provisional text, then clears during tools and retains the full canonical answer", { timeout: 10_000 }, async () => {

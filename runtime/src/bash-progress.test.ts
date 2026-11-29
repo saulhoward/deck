@@ -3,7 +3,7 @@ import test from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
 import type { LiveState, ToolExecutionApi } from "@earendil-works/pi-durable";
 import { nativeFiles, type HostFiles, type ShellProgress } from "./host-files.js";
-import { ProgressDisplay, projectProgress, TOOL_PREVIEW_UNITS } from "./progress.js";
+import { projectProgress, TOOL_PREVIEW_UNITS } from "./progress.js";
 
 function slot(taskId: number, output: string) {
   return { taskId: taskId as NonNullable<LiveState["run"]>["taskId"], callId: "PRIVATE_CALL_ID", name: "bash", status: "running", output: "PRIVATE_GENERIC_OUTPUT", details: { kind: "deck.bash-progress", version: 1, provisional: true, operationId: String(taskId), output, truncated: true, lossyUtf8: true, private: "PRIVATE_DETAILS" } } satisfies NonNullable<LiveState["tools"]>[number];
@@ -25,24 +25,6 @@ test("bash progress whitelists only running native snapshots, bounds nested scan
   state.nestedTools = Array.from({ length: 100 }, (_, i) => ({ ...slot(i + 100, "nested"), parentCallId: "PRIVATE_PARENT", parentTaskId: 2 as NonNullable<LiveState["run"]>["taskId"], arguments: { secret: "PRIVATE_ARGUMENTS" } }));
   assert.ok(projectProgress("1", state).tools!.every((tool) => tool.text === "nested"));
   assert.doesNotMatch(JSON.stringify(projectProgress("1", state)), /PRIVATE_/);
-});
-
-test("bash display validates, sanitizes, deduplicates and clears independently from assistant snapshots", () => {
-  const display = new ProgressDisplay((text) => text.replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, "").replace(/[\x00-\x08\x0b-\x1f\x7f-\x9f]/g, ""));
-  const value = { version: 1, chatId: "1", provisional: true, runTaskId: "2", tools: [{ taskId: "3", name: "bash", text: "hello\n\x1b[31mworld" }] };
-  const rendered = display.render(value, "1")!;
-  assert.match(rendered, /bash output preview \(provisional snapshot\)/); assert.match(rendered, /hello\\nworld/); assert.equal(rendered.split("\n").length, 2); assert.doesNotMatch(rendered, /PRIVATE_|\x1b/);
-  assert.equal(display.render(value, "1"), undefined);
-  for (const bad of [{ ...value, tools: [{ ...value.tools[0], private: "PRIVATE" }] }, { ...value, chatId: "2" }, { ...value, runTaskId: "bad" }, { ...value, tools: [{ ...value.tools[0], taskId: "bad" }] }, { ...value, tools: Array(5).fill(value.tools[0]) }]) assert.equal(display.render(bad, "1"), undefined);
-  assert.equal(display.render(value, "1"), undefined);
-  assert.equal(display.render({ ...value, tools: [{ taskId: "3", name: "bash", text: "x".repeat(3000) }] }, "1"), undefined);
-  assert.match(display.render(projectProgress("1", { run: { taskId: 2 as NonNullable<LiveState["run"]>["taskId"], inputs: [] }, tools: [slot(3, "HEAD" + "x".repeat(3000) + "TAIL")] }), "1")!, /"textClipped":true/);
-  const assistant = { ...value, generation: { attempt: 1, phase: "generating", text: "Assistant" } };
-  assert.match(display.render(assistant, "1")!, /assistant preview/);
-  const cleared = display.render({ version: 1, chatId: "1", provisional: true }, "1")!;
-  assert.match(cleared, /assistant preview cleared/); assert.match(cleared, /bash output preview cleared/);
-  assert.equal(display.render({ version: 1, chatId: "1", provisional: true }, "1"), undefined);
-  display.reset(); assert.ok(display.render(value, "1"));
 });
 
 test("native tool publication coalesces to one in-flight commit and one replacement; late samples and presentation failure cannot change the final result", async () => {
