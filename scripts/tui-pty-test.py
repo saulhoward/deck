@@ -90,27 +90,55 @@ def program_status():
 status = None
 exited = False
 
+def read_available():
+    """Append one available output chunk. Return False once the client is gone."""
+    try:
+        data = os.read(master, read_chunk or 65536)
+    except OSError as error:
+        if error.errno == errno.EIO:
+            return False
+        raise
+    if not data:
+        return False
+    output.extend(data)
+    if len(output) > 4 * 1024 * 1024:
+        raise AssertionError("Unbounded terminal output")
+    return True
+
 def pump(seconds, frame_after=None):
     end = time.monotonic() + seconds
     while time.monotonic() < end:
         readers, _, _ = select.select([master], [], [], min(.02, max(0, end - time.monotonic())))
         if readers:
-            try:
-                data = os.read(master, read_chunk or 65536)
-                if not data:
-                    return
-                output.extend(data)
-                if len(output) > 4 * 1024 * 1024:
-                    raise AssertionError("Unbounded terminal output")
-                # Fault injection: expose each PTY fragment to the next wait
-                # observation, independent of OS read coalescing. No sleeps or
-                # longer deadlines; normal input/capture behavior is unchanged.
-                if read_chunk is not None or (frame_after is not None and output.find(b"\x1b[?2026l", frame_after) >= 0):
-                    return
-            except OSError as error:
-                if error.errno == errno.EIO:
-                    return
-                raise
+            if not read_available():
+                return
+            # Fault injection: expose each PTY fragment to the next wait
+            # observation, independent of OS read coalescing. No sleeps or
+            # longer deadlines; normal input/capture behavior is unchanged.
+            if read_chunk is not None or (frame_after is not None and output.find(b"\x1b[?2026l", frame_after) >= 0):
+                return
+
+def send(data, seconds=6):
+    # A terminal keeps reading output while it writes input. A blocking burst
+    # lets the client fill the output buffer, stop reading input and deadlock
+    # with this driver (macOS PTY buffers are small), so interleave and bound.
+    end = time.monotonic() + seconds
+    flags = fcntl.fcntl(master, fcntl.F_GETFL)
+    fcntl.fcntl(master, fcntl.F_SETFL, flags | os.O_NONBLOCK)
+    try:
+        while data:
+            if time.monotonic() >= end:
+                raise AssertionError("Client stopped reading input with %d bytes unsent: %r" % (len(data), output[-6000:]))
+            readers, writers, _ = select.select([master], [master], [], min(.02, max(0, end - time.monotonic())))
+            if readers and not read_available():
+                return
+            if writers:
+                try:
+                    data = data[os.write(master, data):]
+                except BlockingIOError:
+                    pass
+    finally:
+        fcntl.fcntl(master, fcntl.F_SETFL, flags)
 
 try:
     for step in steps:
@@ -142,7 +170,7 @@ try:
             else:
                 raise AssertionError("Missing status %s: %r" % (wanted, program_status()))
         elif "keys" in step:
-            os.write(master, step["keys"].encode())
+            send(step["keys"].encode())
             # A bare Escape needs an inter-byte gap. Otherwise advance on the
             # next committed redraw, with a short cap for keys that do not draw.
             # Tests use wait/wait_row/checkpoint for specific state transitions.
