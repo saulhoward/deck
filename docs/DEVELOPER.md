@@ -110,7 +110,7 @@ Remote task clients use the verified worker link and allocation-scoped hub dispa
 
 ## Target native MCP tools
 
-**Stdio implemented; Phases 2/3 accepted for the recorded test scope.** The native client, private profile loader, public catalogs and per-conversation grants are implemented for hub-hosted tools. Worker-hosted MCP and its routing were removed with the static worker path: Rex-enrolled workers register without MCP. The [operator workflow](../README.md#native-stdio-mcp) uses native export/probe commands and trusted-local hub API controls, not a new TUI picker. HTTP/OAuth and arbitrary Pi-plugin compatibility remain outside this implementation.
+**Stdio implemented; Phases 2/3 accepted for the recorded test scope.** The native client, private profile loader, public catalogs and per-conversation grants are implemented for hub-hosted tools. Worker-hosted MCP and its routing were removed with the static worker path: Rex-enrolled workers register without MCP. The [operator workflow](OPERATIONS.md#native-stdio-mcp) uses native export/probe commands and trusted-local hub API controls, not a new TUI picker. HTTP/OAuth and arbitrary Pi-plugin compatibility remain outside this implementation.
 
 ### Ownership and execution
 
@@ -832,7 +832,7 @@ Login interactions are transient, not transcript entries. The callback binds `12
 
 ### State layout
 
-The default hub root is `~/.local/share/deck/hubs/default` on both platforms. `--directory` overrides it. Identity and Pi state share this recovery domain. User-edited hub secret references live separately at `~/.config/deck/hubs/default/.env`. See [data layout and manual migration](../README.md#data-config-and-manual-migration); there is no legacy path lookup.
+The default hub root is `~/.local/share/deck/hubs/default` on both platforms. `--directory` overrides it. Identity and Pi state share this recovery domain. User-edited hub secret references live separately at `~/.config/deck/hubs/default/.env`. See [data layout and manual migration](OPERATIONS.md#data-config-and-manual-migration); there is no legacy path lookup.
 
 ```text
 config.json                    persistent machine identity
@@ -891,4 +891,4 @@ Receipt, config, restore-marker and backup publication sync their parent directo
 - Use Pi public APIs. Keep owned-child authority and saved-host routing explicit.
 - Use scratch state, fake providers, and isolated Rex servers. Do not alter live credentials, restart a live hub, or widen deadlines to make tests pass.
 - Treat building and deployment as separate actions. Code/native/dependency changes can change the implementation fingerprint.
-- Keep user instructions in the README, current engineering rules here, future work in the Roadmap, and previous evidence in History. Use short sentences, active voice, and one meaning per term. Preserve legal notices verbatim.
+- Keep installation and first run in the README, operator procedures in [Operations](OPERATIONS.md), current engineering rules here, future work in the Roadmap, and previous evidence in History. Use short sentences, active voice, and one meaning per term. Preserve legal notices verbatim.
