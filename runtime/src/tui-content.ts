@@ -55,7 +55,7 @@ export function partBytes(parts: readonly TuiPart[]): number {
 }
 
 function boundParts(original: TuiPart[], failures: Set<TuiPart>, needsNotice: boolean): TuiPart[] {
-  const clipped: TuiPart = { kind: "notice", text: "[view clipped]" };
+  const clipped: TuiPart = { kind: "notice", text: "[view clipped]", clipped: true };
   const required = (part: TuiPart) => failures.has(part) || part === clipped;
   const minimum = (part: TuiPart) => Buffer.byteLength(toolHeading(part)) + (required(part) ? Buffer.byteLength(part.text) : 0);
   let parts = original.slice();

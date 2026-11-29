@@ -308,7 +308,7 @@ fn messageRows(ctx: fw.DrawContext, chat: *std.ArrayList(Row), entry: Message, w
         index += 1;
         switch (part.kind) {
             .tool_request, .tool => {},
-            .notice => if (entry.role == .note or std.mem.eql(u8, part.text, "[view clipped]")) try rows(ctx, chat, part.text, width, dim),
+            .notice => if (entry.role == .note or (part.clipped orelse false)) try rows(ctx, chat, part.text, width, dim),
             .text => {
                 // Adjacent text blocks form one Markdown document (fences
                 // and tables may span blocks). Notices never enter Markdown.
@@ -3150,7 +3150,7 @@ test "only message text persists; literal brackets stay white and latest notice 
     const entries: []const wire.TuiEntry = &.{
         .{ .id = 1, .role = .assistant, .parts = &.{
             .{ .kind = .text, .text = "[error]\n[non-text content]" },
-            .{ .kind = .notice, .text = "[view clipped]" },
+            .{ .kind = .notice, .text = "[view clipped]", .clipped = true },
             .{ .kind = .tool_request, .toolName = "read", .text = "[tool requested: read]" },
             .{ .kind = .notice, .text = "[error]" },
         }, .thinkingTokens = 27 },
@@ -3161,6 +3161,14 @@ test "only message text persists; literal brackets stay white and latest notice 
     try std.testing.expectEqualStrings("[view clipped]", rendered.items[2].text);
     for (rendered.items[0..2]) |row| for (row.cells.?) |cell| try std.testing.expectEqualDeep(base.fg, cell.style.fg);
     try std.testing.expectEqual(0, (try transientRows(ctx, entries, "", 80)).len);
+    // The clipped flag, not the notice wording, shows a notice in a message.
+    rendered.clearRetainingCapacity();
+    try chatRows(ctx, &rendered, &.{.{ .id = 4, .role = .assistant, .parts = &.{
+        .{ .kind = .text, .text = "body" },
+        .{ .kind = .notice, .text = "[view clipped]" },
+        .{ .kind = .notice, .text = "[omitted]", .clipped = true },
+    } }}, 80, "Δ");
+    try std.testing.expectEqualStrings("body\n[omitted]\n\n", try testRowsText(a, rendered.items));
     // Notice wrapping does not route continuation lines through Markdown.
     const notice = try transientRows(ctx, &.{.{ .id = 3, .role = .assistant, .parts = &.{.{ .kind = .notice, .text = "[a **long** generated notice that wraps]" }} }}, "", 10);
     try std.testing.expect(notice.len > 3);

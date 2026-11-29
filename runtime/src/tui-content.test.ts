@@ -79,7 +79,7 @@ test("long literal answers clip with separate notices and cannot hide generation
     const result = project({ kind: "pi.assistant", model: [assistant([text("[view clipped] literal\n" + "👩🏽‍💻".repeat(4000))], { stopReason, usage: { reasoning: 27, output: 50 } })] });
     assert.equal(result.parts![0]!.kind, "text");
     assert.ok(result.parts![0]!.text.startsWith("[view clipped] literal\n"));
-    assert.deepEqual(result.parts!.slice(-2), [{ kind: "notice", text: "[view clipped]" }, { kind: "notice", text: `[${stopReason}]` }]);
+    assert.deepEqual(result.parts!.slice(-2), [{ kind: "notice", text: "[view clipped]", clipped: true }, { kind: "notice", text: `[${stopReason}]` }]);
     assert.equal(result.thinkingTokens, 27);
     assert.ok(flattenParts(result.parts).endsWith(`[view clipped]\n[${stopReason}]`));
   }
@@ -91,12 +91,12 @@ test("part count and aggregate heading overflow are explicit and preserve late f
   assert.ok(exact.parts!.every(part => part.kind === "text"));
   for (const content of [Array.from({ length: 1000 }, () => text("a")), Array.from({ length: 256 }, () => text("x".repeat(100)))]) {
     const result = project({ kind: "pi.assistant", model: [assistant(content, { stopReason: "error" }), assistant([], { stopReason: "aborted" })] });
-    assert.ok(result.parts!.some(part => part.kind === "notice" && part.text === "[view clipped]"));
+    assert.ok(result.parts!.some(part => part.kind === "notice" && part.clipped === true));
     assert.deepEqual(result.parts!.slice(-2), [{ kind: "notice", text: "[error]" }, { kind: "notice", text: "[aborted]" }]);
   }
   const tools = project({ kind: "pi.tool-result", model: Array.from({ length: 256 }, () => tool("a".repeat(128), "output")) });
   assert.ok(tools.parts!.length < 256);
-  assert.deepEqual(tools.parts!.at(-1), { kind: "notice", text: "[view clipped]" });
+  assert.deepEqual(tools.parts!.at(-1), { kind: "notice", text: "[view clipped]", clipped: true });
 });
 
 test("sanitization handles complete and unterminated terminal control strings before clipping", () => {
