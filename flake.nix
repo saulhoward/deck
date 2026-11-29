@@ -8,7 +8,6 @@
       # Native cross-builds alone don't establish support for a full Nix closure.
       systems = [
         "aarch64-darwin"
-        "aarch64-linux"
         "x86_64-linux"
       ];
       builds = nixpkgs.lib.genAttrs systems (

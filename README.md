@@ -14,7 +14,7 @@ These documents distinguish current behavior from the target design. A local bui
 
 ## Install with Nix
 
-On **Apple Silicon macOS** or **ARM64/x86-64 Linux**, with a recent Nix and the `nix-command` / `flakes` features enabled:
+On **Apple Silicon macOS** or **x86-64 Linux**, with a recent Nix and the `nix-command` / `flakes` features enabled:
 
 ```sh
 nix profile add github:saulhoward/deck
