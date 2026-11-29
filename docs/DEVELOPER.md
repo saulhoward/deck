@@ -106,7 +106,7 @@ For scheduled work:
 - Jobs and their children open no Rex sessions or terminals. Scheduling, recovery, and history inspection must not create terminal objects.
 - Use Pi durable scheduling and ownership. Do not add a second queue, transcript store, or job-execution engine.
 
-Remote task clients use the verified worker link and allocation-scoped hub dispatch. Rex connectivity alone does not authenticate a separate HTTP connection. An offline host keeps its assignment; neither interactive nor scheduled effects fall back to the hub. Current version-3 admission observations are not the required per-run file capture. See the [implementation sequence](ROADMAP.md#next-implementation-sequence).
+Remote task clients use the verified worker link and allocation-scoped hub dispatch. Rex connectivity alone does not authenticate a separate HTTP connection. An offline host keeps its assignment; neither interactive nor scheduled effects fall back to the hub. Current version-3 admission observations are not the required per-run file capture. Jobs are listed under [Later](ROADMAP.md#later) in the roadmap.
 
 ## Target native MCP tools
 
@@ -880,7 +880,7 @@ Before serving a restored image:
 
 Hashes detect corruption, not a malicious rewrite of both payload and manifest. Backups are not encrypted. SQLite quick-check is not full Pi semantic validation. This is same-machine offline recovery, not workspace relocation, online backup, exactly-once rollback, or a complete disaster-recovery policy.
 
-See the [startup/recovery review](STARTUP-RECOVERY-REVIEW.md) for the targeted Linux fixes and proposed power-loss durability and bounded-supervision work. Those follow-up protocols are not implemented by the targeted fixes.
+Receipt, config, restore-marker and backup publication sync their parent directories before acknowledgement, and the writer exchange fails closed on an overall timeout. Neither has power-cut test evidence. Power-loss tests and a separate readiness signal are on the [Roadmap](ROADMAP.md#later). The [startup and recovery review](HISTORY.md#startup-and-recovery-review) records the targeted Linux fixes.
 
 ## Change rules
 
