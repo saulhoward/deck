@@ -172,10 +172,6 @@ fn workerDirectory(native: Native, a: std.mem.Allocator, root: []const u8, hub: 
             // Recovery/attachment must remain reachable when an unclaimed form
             // or active work is exactly what prevents a new-package transition.
             if (!allow_upgrade) return .{ .directory = path, .reuse_client = c.rexClient.executable };
-            if (c.handoffVersion == null) {
-                try std.Io.File.stderr().writeStreamingAll(native.io, "deck: upgrade deferred: legacy worker has no live handoff; reusing its verified client. Use the checked offline transition once.\n");
-                return .{ .directory = path, .reuse_client = c.rexClient.executable };
-            }
             const machine = (try @import("state.zig").load(native.io, a, dir)).value.machine_id;
             const scope = try std.json.Stringify.valueAlloc(a, Ready{ .hubId = c.hubId orelse return error.WorkerUpgradeDeferred, .machineId = machine }, .{});
             var scope_digest: [32]u8 = undefined;

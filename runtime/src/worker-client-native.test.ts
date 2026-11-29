@@ -49,10 +49,10 @@ test("new client reuses the verified original client without changing worker ide
     });
   });
   const connectionFile = join(worker, "rex-connection.json");
-  const connection = { version: 1, server: "https://fixture.invalid", hostId, hubId, account, executable: fakeRex, hubPort: 52800, pendingSession: false, pid: holder.pid!, implementation: digest, rexClient: { executable: old, socket } };
+  const connection = { version: 1, server: "https://fixture.invalid", hostId, hubId, account, executable: fakeRex, hubPort: 52800, pendingSession: false, handoffVersion: 1, pid: holder.pid!, implementation: digest, rexClient: { executable: old, socket } };
   const save = (value: unknown) => writeFile(connectionFile, JSON.stringify(value), { mode: 0o600 });
   const invoke = (environment: NodeJS.ProcessEnv = env) => new Promise<{ ok: boolean; stdout: string; stderr: string; failure: string | undefined }>(done => {
-    execFile(native, ["agent", "--hub", connection.server, "--rex", fakeRex, "--list"], { env: environment, cwd: root, timeout: 20000 }, (error, stdout, stderr) => done({ ok: !error, stdout, stderr, failure: error?.message }));
+    execFile(native, ["agent", "--hub", connection.server, "--rex", fakeRex, "--drafts"], { env: environment, cwd: root, timeout: 20000 }, (error, stdout, stderr) => done({ ok: !error, stdout, stderr, failure: error?.message }));
   });
   try {
     for (let i = 0; !output.includes("held"); i++) {
@@ -62,8 +62,8 @@ test("new client reuses the verified original client without changing worker ide
     server.listen(socket); await once(server, "listening");
     await save(connection);
     const result = await invoke(); assert.equal(result.ok, true, JSON.stringify(result));
-    assert.match(result.stdout, /No independent tasks/); assert.match(result.stderr, /verified client \(including its UI version\)/);
-    assert.equal(commands.length, 3); // Original worker readiness, selection and list; no mutations.
+    assert.equal(result.stdout, ""); assert.match(result.stderr, /verified client \(including its UI version\)/);
+    assert.equal(commands.length, 3); // Read-only launcher contact through the original client; no mutations.
     assert.equal(await readFile(connectionFile, "utf8"), JSON.stringify(connection));
     assert.equal(await readFile(join(worker, "config.json"), "utf8"), config);
     assert.equal(await readFile(join(worker, "operations", "1.json"), "utf8"), uncertain);
