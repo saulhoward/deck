@@ -18,7 +18,7 @@ async function main() {
   const remote = kind === "worker" ? await rexLauncherTarget(selected) : undefined;
   const status = remote ? undefined : await hubCommand(port, "status");
   const local = validStatusSnapshot(status) ? status : undefined;
-  if (!remote && (!local?.machineId || local.chatId !== local.mainChatId || local.binding?.kind !== "main" || local.binding.machineId !== local.machineId || local.rexAdopt !== 1 || local.taskBrief !== 1)) throw new Error("Local hub lacks automatic task startup; start the matching Deck build");
+  if (!remote && (!local?.machineId || local.chatId !== local.mainChatId || local.binding?.kind !== "main" || local.binding.machineId !== local.machineId || local.rexAdopt !== 1)) throw new Error("Local hub lacks automatic task startup; start the matching Deck build");
   const hubId: string = remote?.hubId ?? local!.hubId, machineId: string = remote?.machineId ?? local!.machineId!;
   const launch = async (request: LauncherRequest): Promise<any> => {
     if (!remote) throw new Error("No selected worker");

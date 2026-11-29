@@ -50,7 +50,7 @@ async function fixture(remote: boolean, managed = false, allocated = true) {
   const settle = (taskId: string) => runtime.harness.waitForTask(Number(taskId) as TaskId, context);
   if (allocated) await settle((await runtime.openTerminal({ chatId: parentId, requestId: randomUUID(), port: 52800, target })).taskId);
   const store = new DraftStore(runtime.hubId, join(root, "drafts"));
-  const flags = { loseCreateOnce: false, malformedCreateOnce: false, loseOpenOnce: false, hideProblemCapability: false };
+  const flags = { loseCreateOnce: false, malformedCreateOnce: false, loseOpenOnce: false, hideManagedCapability: false, driftParentWorkspace: false };
   const requests: any[] = [], replies: any[] = [], draftsAtOpen: unknown[][] = [], draftsAtCreate: unknown[][] = [], peers = new Set<Socket>();
   const server = createServer(socket => {
     peers.add(socket); socket.on("error", () => {}); socket.on("close", () => peers.delete(socket));
@@ -64,8 +64,9 @@ async function fixture(remote: boolean, managed = false, allocated = true) {
         const body = remote ? await taskClientResponse(runtime, machine, client, envelope) : await launcherResponse(runtime, machine, true, envelope);
         const reply = JSON.parse(body), inner = frame.launcher && reply.ok ? JSON.parse(reply.result.body) : reply;
         replies.push({ command: request.command, ...structuredClone(inner) });
-        if (request.command === "status" && flags.hideProblemCapability && inner.ok) {
-          delete inner.result.managedChildProblem;
+        if (request.command === "status" && inner.ok && (flags.hideManagedCapability || flags.driftParentWorkspace)) {
+          if (flags.hideManagedCapability) delete inner.result.managedChildren;
+          if (flags.driftParentWorkspace) inner.result.binding.cwd = "/drifted";
           if (frame.launcher) reply.result.body = JSON.stringify(inner);
         }
         if (request.command === "create_managed_child") {
@@ -345,7 +346,7 @@ for (const remote of [false, true]) test(`${remote ? "remote" : "local"} :new-ch
 });
 
 for (const remote of [false, true]) test(`${remote ? "remote" : "local"} :new-child missing capability refuses before draft and cannot clear a recovered auto draft`, async () => {
-  const f = await fixture(remote); f.flags.hideProblemCapability = true;
+  const f = await fixture(remote); f.flags.hideManagedCapability = true;
   try {
     const parent = await f.session(), cursor = await f.runtime.harness.snapshot(NameCursor, context), count = (await f.runtime.listChats()).items.length;
     await assert.rejects(parent.act("newChild", { text: "Requires a capable hub" }), TuiRequestNotSent);
@@ -354,7 +355,7 @@ for (const remote of [false, true]) test(`${remote ? "remote" : "local"} :new-ch
     await f.store.save(draft); const path = join(f.store.directory, `${draft.requestId}.json`), bytes = await readFile(path);
     const recovered = await f.session();
     await assert.rejects(recovered.act("newChild", { text: "Do not replace" }), error => error instanceof Error && !(error instanceof TuiRequestNotSent));
-    await assert.rejects(recovered.act("retry"), /saved request unchanged/);
+    await assert.rejects(recovered.act("retry"), /Hub lacks scoped managed children/);
     assert.equal((await recovered.act("poll")).draft!.requestId, draft.requestId); assert.deepEqual(await readFile(path), bytes);
     assert.equal((await f.runtime.listChats()).items.length, count); assert.deepEqual(await f.runtime.harness.snapshot(NameCursor, context), cursor);
     assert.ok(!f.requests.some(r => ["rex_status", "create_managed_child", "open_managed_child", "rex_open", "admit"].includes(r.command)));
@@ -397,7 +398,7 @@ test(":new-child accepts only text: nonblank well-formed Unicode, bounded by UTF
 });
 
 for (const missingCapability of [false, true]) test(`framed bridge :new-child ${missingCapability ? "missing capability" : "unallocated parent"} returns notSent:true, but never for an existing unresolved draft`, { timeout: 15_000 }, async () => {
-  const f = await fixture(false, false, missingCapability); f.flags.hideProblemCapability = missingCapability;
+  const f = await fixture(false, false, missingCapability); f.flags.hideManagedCapability = missingCapability;
   const start = () => {
     const child = spawn(process.execPath, [fileURLToPath(new URL("./tui-bridge.js", import.meta.url)), "--task", f.parentId, "--hub-id", f.runtime.hubId,
       "--attach-machine", f.machine, "--worker-socket", f.client.socket, "--client-state", join(f.root, "drafts")]);
@@ -441,22 +442,25 @@ test("a restarted allocation TUI resumes an auto draft with retry, reusing its c
   } finally { await f.close(); }
 });
 
-for (const remote of [false, true]) test(`${remote ? "remote" : "local"} new-child checks changed capabilities before reserving a fresh identity`, async () => {
+for (const remote of [false, true]) test(`${remote ? "remote" : "local"} new-child rereads the pinned parent before reserving a fresh identity`, async () => {
   const f = await fixture(remote);
   try {
     const parent = await f.session(), cursor = await f.runtime.harness.snapshot(NameCursor, context);
-    f.flags.hideProblemCapability = true;
-    await assert.rejects(parent.act("newChild", { text: "Hub capability removed after attachment" }), TuiRequestNotSent);
-    assert.deepEqual(await f.store.list(), []);
-    assert.deepEqual(await f.runtime.harness.snapshot(NameCursor, context), cursor);
-    assert.ok(!f.requests.some(r => ["rex_status", "create_managed_child", "open_managed_child"].includes(r.command)));
-    // Updating the same pinned hub is enough: no detach/reselection required.
-    f.flags.hideProblemCapability = false;
-    const result = await parent.act("newChild", { text: "Hub upgraded while attached" });
+    const refused = async (reason: RegExp) => {
+      await assert.rejects(parent.act("newChild", { text: "Parent changed after attachment" }), error => error instanceof TuiRequestNotSent && reason.test(error.message));
+      assert.deepEqual(await f.store.list(), []);
+      assert.deepEqual(await f.runtime.harness.snapshot(NameCursor, context), cursor);
+      assert.ok(!f.requests.some(r => ["rex_status", "create_managed_child", "open_managed_child"].includes(r.command)));
+    };
+    f.flags.driftParentWorkspace = true; await refused(/Parent identity\/workspace changed/);
+    f.flags.driftParentWorkspace = false; f.flags.hideManagedCapability = true; await refused(/lacks managed children/);
+    // The same pinned parent recovers on the next fresh read: no reselection.
+    f.flags.hideManagedCapability = false;
+    const result = await parent.act("newChild", { text: "Parent confirmed again" });
     assert.equal(result.draft, null); assert.equal(result.chatId, f.parentId);
     const open = f.replies.find(r => r.command === "open_managed_child"); await f.settle(open.result.ack.taskId);
     assert.equal(f.requests.filter(r => r.command === "create_managed_child").length, 1);
-    assert.equal((await f.runtime.harness.snapshot(ChatDoc, (await f.runtime.chat(open.result.childId)).id, context))!.brief!.problem, "Hub upgraded while attached");
+    assert.equal((await f.runtime.harness.snapshot(ChatDoc, (await f.runtime.chat(open.result.childId)).id, context))!.brief!.problem, "Parent confirmed again");
     assert.deepEqual(await f.store.list(), []); assert.equal(f.faux.state.callCount, 0);
   } finally { await f.close(); }
 });

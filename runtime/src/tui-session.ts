@@ -106,13 +106,8 @@ export class TuiSession {
   private observedInput: { chatId: string, requestId: string } | undefined; // A saved input may appear before explicit ACK recovery.
   private liveHead: number | undefined; // Anchor from a live read, never a historical page.
   private pageLimits = { latest: 80, older: 80, newer: 80 };
-  private supportsSettings = false;
   private supportsRex = false;
-  private supportsStartup = false;
-  private supportsBrief = false;
   private supportsManaged = false;
-  private supportsManagedOpen = false;
-  private supportsManagedProblem = false;
   private supportsHosts = false;
   private startupBlocked = false;
   private attachmentMachine?: string;
@@ -136,7 +131,6 @@ export class TuiSession {
     await this.initialize();
     if (this.chatId === this.hubChatId) throw new Error("Rex task startup cannot target the hub chat");
     if (expectedBinding && (this.binding?.machineId !== expectedBinding.machineId || this.binding.cwd !== expectedBinding.cwd)) throw new Error("Created task worker/workspace changed; no input enabled");
-    if (!this.supportsStartup) throw new Error("Hub lacks Rex startup capability; no input enabled");
     const page = this.renderHistory(await this.history());
     this.state!.entries = page.entries; this.before = page.next; this.state!.hasOlder = !!page.next;
     await this.command("rex_startup", args, this.hubId);
@@ -159,7 +153,7 @@ export class TuiSession {
     if (this.state && !inspectParent && !returning) requireNavigation(this.mode);
     if (this.active || this.userImport || (this.participates() && this.settingsUncertain)) throw new Error("Resolve saved requests/settings before switching tasks");
     const status = resolvedStatus ?? await this.command("status", target ? { chatId: target } : {}, this.hubId ?? this.expectedHub);
-    if (status.hubGuard !== 1 || (target && status.chatId !== target) || ((this.hubId ?? this.expectedHub) && status.hubId !== (this.hubId ?? this.expectedHub))) throw new Error("Hub/chat identity guard required; selection unchanged");
+    if ((target && status.chatId !== target) || ((this.hubId ?? this.expectedHub) && status.hubId !== (this.hubId ?? this.expectedHub))) throw new Error("Hub/chat identity guard required; selection unchanged");
     if (this.hubChatId !== undefined && status.mainChatId !== this.hubChatId) throw new Error("Hub chat identity changed; selection unchanged");
     if (!inspectParent && this.attachmentMachine && (status.chatId === status.mainChatId || status.binding?.kind !== "task" || status.binding.machineId !== this.attachmentMachine)) throw new Error("Attached task worker/binding changed; no input enabled");
     const store = this.store ?? new DraftStore(status.hubId, this.draftRoot);
@@ -177,9 +171,8 @@ export class TuiSession {
     this.gitSampleAt = 0;
     this.supportsRex = !inspectParent && status.rexOpen === 1;
     this.observeManagedCapabilities(status);
-    this.supportsBrief = status.taskBrief === 1; this.supportsHosts = status.hostInventory === 1;
-    this.supportsStartup = status.rexStartup === 1;
-    this.supportsSettings = status.modelSettings === 1; this.settingsUncertain = !inspectParent && this.supportsSettings;
+    this.supportsHosts = status.hostInventory === 1;
+    this.settingsUncertain = !inspectParent;
     const notice = inspectParent ? "Read-only subagent inspection. :parent returns to the parent; :subagent NAME selects a sibling." : !writable ? `${inspectOnly}${saved.length ? " Saved requests remain untouched; review them in the Rex client." : ""}` : active ? `Saved ${active.kind} ${active.requestId}: ${active.kind === "instructions" && !active.source ? "workspace instruction drafts cannot be retried; :discard" : ":retry or :discard"}.${saved.length > 1 ? " Other drafts load after this one resolves and the chat reopens." : ""}` : "";
     this.state = { ...(status.binding?.managedParentChatId === undefined ? {} : { managedParentChatId: status.binding.managedParentChatId }), ...(inspectParent ? { inspectParentChatId: inspectParent } : {}), ...(status.binding ? { cwd: displayText(status.binding.cwd, 4096), kind: status.binding.kind, ...(status.binding.agentRune === undefined ? {} : { agentRune: status.binding.agentRune }) } : {}), ...(status.binding?.agentName === undefined ? {} : { agentName: status.binding.agentName }), clientMode: this.mode, hubChatId: this.hubChatId!, hubId: this.hubId!, chatId: this.chatId!, title: this.chatId === this.hubChatId ? "Hub" : displayText(status.binding?.title || `Task ${this.chatId}`, 160), model: displayText(`${status.model?.provider ?? ""}/${status.model?.modelId ?? "unknown model"}`, 160), tools: status.tools, activityKnown: false, busy: false, queued: 0, entries: [], hasOlder: false, historical: false, preview: "", notice, draft: null, ...(status.binding?.brief ? { brief: { ...(status.binding.brief.problem === undefined ? {} : { problem: displayText(status.binding.brief.problem, 2048) }), ...(status.binding.brief.description === undefined ? {} : { description: displayText(status.binding.brief.description, 8192) }) } } : {}) };
     this.inventorySampleAt = Date.now();
@@ -194,7 +187,7 @@ export class TuiSession {
     await this.selectChat(reply.childId, parent, false, reply.result);
   }
   private async firstInspectionPage() {
-    if (this.supportsSettings) await this.refreshSettings();
+    await this.refreshSettings();
     const page = await this.history(), rendered = this.renderHistory(page);
     this.state!.entries = rendered.entries; this.before = rendered.next;
     this.state!.hasOlder = !!rendered.next;
@@ -226,13 +219,12 @@ export class TuiSession {
     this.state!.toolInventoryStatus = "unavailable";
     try {
       const status = await this.readView("status", { chatId: this.chatId });
-      if (status.hubGuard !== 1 || status.hubId !== this.hubId || status.chatId !== this.chatId || status.mainChatId !== this.hubChatId) return;
+      if (status.hubId !== this.hubId || status.chatId !== this.chatId || status.mainChatId !== this.hubChatId) return;
       this.observeManagedCapabilities(status);
       this.inventory(status);
     } catch { /* Observation unavailable; no automatic effect or health probe. */ }
   }
   private async refreshSettings() {
-    if (!this.supportsSettings) throw new Error("Hub does not advertise model settings; upgrade it only when idle");
     const settings = await this.readView("model_settings", { chatId: this.chatId });
     if (!validModelSettingsSnapshot(settings) || settings.hubId !== this.hubId || settings.chatId !== this.chatId) throw new Error("Invalid model settings; selection unconfirmed");
     this.state!.modelSettings = settings;
@@ -330,11 +322,9 @@ export class TuiSession {
     if (this.active.kind === "task") {
       requireCreation(this.mode, this.chatId, this.hubChatId, this.active.managedParentChatId);
       if (this.active.managedParentChatId !== undefined) {
-        if (this.active.title === undefined && !this.supportsManagedProblem) throw new Error("Hub lacks problem-only managed children; saved request unchanged");
-        if (!this.supportsManaged || (this.mode === "task" && !this.supportsManagedOpen)) throw new Error("Hub lacks scoped managed children; no request sent");
+        if (!this.supportsManaged) throw new Error("Hub lacks scoped managed children; no request sent");
       } else if (!this.supportsRex) throw new Error("Rex support is required to create a task; no request sent");
     }
-    if (this.active.kind === "task" && !this.supportsBrief && (this.active.problem !== undefined || this.active.description !== undefined)) throw new Error("Hub lacks task briefs; no request sent");
     this.activeSaved = false;
     await this.store!.save(this.active); // Must succeed before network; exact original fields.
     this.activeSaved = true;
@@ -382,29 +372,26 @@ export class TuiSession {
   }
   private async openChild(childId: string) {
     requireParticipation(this.mode, this.chatId, this.hubChatId);
-    if (!this.supportsManagedOpen || !validSafePiId(childId) || Number(childId) <= Number(this.chatId)) throw new Error("Same-session managed child opening unavailable; no request sent");
+    if (!this.supportsManaged || !validSafePiId(childId) || Number(childId) <= Number(this.chatId)) throw new Error("Same-session managed child opening unavailable; no request sent");
     return this.command("open_managed_child", { chatId: this.chatId, childId, requestId: randomUUID(), port: this.port }, this.hubId);
   }
   private observeManagedCapabilities(status: any) {
     this.supportsManaged = !this.inspectParentChatId && status.managedChildren === 1;
-    this.supportsManagedOpen = !this.inspectParentChatId && status.managedChildOpen === 1;
-    this.supportsManagedProblem = !this.inspectParentChatId && status.managedChildProblem === 1;
   }
-  private async requireChildProblemCapability() {
+  private async requireCurrentParent() {
     // New creation gets a fresh, pinned observation before reserving an ID.
     // This is not a permission lease and is never a replacement for saved retry.
     const status = await this.command("status", { chatId: this.chatId }, this.hubId);
-    if (status.hubGuard !== 1 || status.hubId !== this.hubId || status.chatId !== this.chatId || status.mainChatId !== this.hubChatId ||
+    if (status.hubId !== this.hubId || status.chatId !== this.chatId || status.mainChatId !== this.hubChatId ||
       !this.binding || status.binding?.machineId !== this.binding.machineId || status.binding?.cwd !== this.binding.cwd) throw new Error("Parent identity/workspace changed; no child requested");
     this.observeManagedCapabilities(status);
     this.supportsRex = status.rexOpen === 1;
-    if (!this.supportsManaged || !this.supportsManagedProblem || status.taskBrief !== 1) throw new Error("Hub lacks problem-only managed children; update the hub before :new-child PROBLEM. No child requested.");
-    this.supportsBrief = true;
+    if (!this.supportsManaged) throw new Error("Hub lacks managed children for this chat; no child requested");
   }
   private async requireParentTerminal() {
     // Read-only preflight for NEW forms, never a permission lease or a reason to
     // abandon an already saved creation identity. The runtime rechecks at open.
-    if (!this.supportsManagedOpen) throw new Error("Hub lacks same-session child opening; no child requested");
+    if (!this.supportsManaged) throw new Error("Hub lacks same-session child opening; no child requested");
     const status = await this.command("rex_status", { chatId: this.chatId }, this.hubId);
     if (status.status !== "allocated" || !status.binding || status.binding.chatId !== this.chatId || status.binding.machineId !== this.binding?.machineId || status.binding.cwd !== this.binding?.cwd) throw new Error("Parent has no confirmed Rex allocation; start/resume it with --here inside Rex, or open it in Rex first. No child created and no new-session fallback.");
   }
@@ -482,7 +469,7 @@ export class TuiSession {
       case "newChild": {
         try {
           if (this.active || this.userImport || this.settingsUncertain) throw new Error("Resolve saved requests/settings before creating a child");
-          await this.requireChildProblemCapability();
+          await this.requireCurrentParent();
           if (this.mode === "task") await this.requireParentTerminal();
         } catch (error) {
           if (this.active) throw error; // Never dismiss an older unresolved request.
@@ -509,7 +496,6 @@ export class TuiSession {
             const hosts = await this.command("list_hosts", {}, this.hubId);
             if (!hosts.items.some((h: any) => h.machineId === request.taskForm!.machineId)) throw new Error("Selected host is not registered; no task requested");
           }
-          if (!this.supportsBrief && (form?.problem !== undefined || form?.description !== undefined)) throw new Error("Hub lacks task briefs; no request sent");
         } catch (error) {
           if (this.active) throw error; // A refusal cannot clear an older unresolved draft.
           throw new TuiRequestNotSent(error instanceof Error ? error.message : "Creation preflight failed; no child requested");
@@ -559,7 +545,7 @@ export class TuiSession {
         await this.deliver(); break;
       case "models": await this.refreshSettings(); break;
       case "configure": {
-        if (!this.supportsSettings || !state.modelSettings) throw new Error("Open :model to read this hub's settings first");
+        if (!state.modelSettings) throw new Error("Open :model to read this hub's settings first");
         if (this.settingsUncertain) throw new Error("Previous settings outcome unconfirmed; observe current settings before choosing again");
         if (this.active || (await this.store!.list()).some((d) => d.chatId === this.chatId)) throw new Error("Resolve saved requests before changing model/thinking");
         const change = request.configuration!;
@@ -590,7 +576,7 @@ export class TuiSession {
       case "poll": {
         await this.observeUserImport();
         await this.refreshInventory();
-        if (this.supportsSettings) await this.refreshSettings();
+        await this.refreshSettings();
         if (request.action === "latest" || (!request.hold && !state.historical)) {
           const page = await this.history(), rendered = this.renderHistory(page, request.action);
           state.entries = rendered.entries; this.before = rendered.next; state.hasOlder = !!rendered.next; state.historical = false; this.sample(page);

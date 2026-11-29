@@ -215,7 +215,7 @@ test("managed child Rex participation changes only its own settings and cannot u
     const sibling = await f.runtime.createManagedChild(parentId, "Sibling", randomUUID()), siblingId = String(sibling.id);
     const status = await f.direct("status", { chatId: f.chatId }); assert.ok(status.ok);
     assert.equal(status.result.binding.kind, "task"); assert.equal(status.result.binding.managedParentChatId, parentId);
-    assert.equal(status.result.managedChildren, 1); assert.equal(status.result.managedChildOpen, 1); assert.equal(status.result.activity, undefined);
+    assert.equal(status.result.managedChildren, 1); assert.equal(status.result.activity, undefined);
     const initial = (await f.runtime.modelSettings(f.chatId)).selection;
     const settings = { chatId: f.chatId, expected: initial, selection: { ...initial, thinkingLevel: "high" } };
     assert.notDeepEqual(settings.selection, initial);

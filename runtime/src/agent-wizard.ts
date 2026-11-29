@@ -104,7 +104,7 @@ export class AgentWizard {
         if (!validLauncherTaskReply(reply) || reply.hubId !== form.hubId || reply.machineId !== form.machineId || reply.chatId !== chatId) throw new Error("Invalid attachment acknowledgement");
         status = responseResult(JSON.parse(reply.body), request.id, request);
       } else status = await this.transport.hub("status", { chatId });
-      if (!validStatusSnapshot(status) || status.hubGuard !== 1 || status.hubId !== form.hubId || status.chatId !== chatId || chatId === status.mainChatId || status.binding?.kind !== "task" || status.binding.machineId !== form.machineId || status.binding.cwd !== form.cwd) throw new Error("Created task attachment scope changed");
+      if (!validStatusSnapshot(status) || status.hubId !== form.hubId || status.chatId !== chatId || chatId === status.mainChatId || status.binding?.kind !== "task" || status.binding.machineId !== form.machineId || status.binding.cwd !== form.cwd) throw new Error("Created task attachment scope changed");
       this.attachment = { hubId: form.hubId, machineId: form.machineId, chatId };
       this.phase = "ready"; this.notice = "Task created. Attaching here; send a message when ready. No Rex allocation changed.";
       return;

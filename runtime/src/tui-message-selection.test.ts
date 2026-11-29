@@ -7,7 +7,7 @@ import { createServer } from "node:http";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
-import { clientEnv } from "./client.test.env.js";
+import { clientEnv, modelSettings } from "./client.test.env.js";
 import { DraftStore } from "./drafts.js";
 import { hubCommand } from "./hub-client.js";
 import { partBytes } from "./tui-content.js";
@@ -65,7 +65,8 @@ async function fixture(retained: HistoryEntry[], pageSize = 80, content = new Ma
       const chunks = []; for await (const chunk of request) chunks.push(chunk);
       const value = JSON.parse(Buffer.concat(chunks).toString()); requests.push(value);
       const { id, command, args } = value; let result;
-      if (command === "status") result = { hubId: "tui-message-selection", hubGuard: 1, mainChatId: "1", chatId: "1", model: { provider: "mock", modelId: "echo" }, tools: "offline" };
+      if (command === "status") result = { hubId: "tui-message-selection", mainChatId: "1", chatId: "1", model: { provider: "mock", modelId: "echo" }, tools: "offline" };
+      else if (command === "model_settings") result = modelSettings("tui-message-selection", "1");
       else if (command === "history") {
         assert.equal(args.chatId, "1");
         if (args.after !== undefined) await hooks.forward?.();
@@ -185,7 +186,7 @@ function sameChatPaint(before: Screen, after: Screen) {
   assert.deepEqual(after.attributes.slice(0, chat(after).length), before.attributes.slice(0, chat(before).length), "Selection must preserve Markdown bold and italic attributes");
 }
 function readOnlyRequests(f: Awaited<ReturnType<typeof fixture>>, allowAdmit = false) {
-  assert.ok(f.requests.every(request => ["status", "history", "activity", "progress", "message_content", ...(allowAdmit ? ["admit"] : [])].includes(request.command)), "Selection/viewing must never mutate a chat, task, draft or Rex allocation");
+  assert.ok(f.requests.every(request => ["status", "model_settings", "history", "activity", "progress", "message_content", ...(allowAdmit ? ["admit"] : [])].includes(request.command)), "Selection/viewing must never mutate a chat, task, draft or Rex allocation");
 }
 
 test("TUI adapter: full-message chunks are scoped transient replies, preserving historical cursor and exact saved draft even on invalid replies", async () => {

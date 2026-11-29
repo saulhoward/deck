@@ -15,7 +15,7 @@ export async function runLogin(args: string[], dependencies: typeof defaults = d
   if (mode === "online") {
     const port = Number(rawPort);
     const status = await dependencies.command(port, "status");
-    if (!validStatusSnapshot(status) || status.machineId !== machineId || status.hubGuard !== 1) throw new Error("Wrong or incompatible hub; no login requested");
+    if (!validStatusSnapshot(status) || status.machineId !== machineId) throw new Error("Wrong or incompatible hub; no login requested");
     process.stderr.write("deck: authenticating through the running hub; an existing API-key selection remains active until restart\n");
     await dependencies.client(async (name, args = {}) => await dependencies.command(port, name, args, status.hubId) as Record<string, unknown>);
     return;

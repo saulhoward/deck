@@ -3,7 +3,7 @@ import test from "node:test";
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { clientEnv } from "./client.test.env.js";
+import { clientEnv, modelSettings } from "./client.test.env.js";
 import { DraftStore } from "./drafts.js";
 import { HubError } from "./responses.js";
 import { partBytes } from "./tui-content.js";
@@ -18,7 +18,8 @@ async function fixture(retained: HistoryEntry[], pageSize = 80) {
   const activity = { chatId: "1", busy: false, queued: 0, tools: [], omittedTools: 0, compactions: 0, compactionFailed: false };
   const session = new TuiSession(async (name, args) => {
     calls.push({ name, args });
-    if (name === "status") return { hubId: "newer-test", hubGuard: 1, mainChatId: "1", chatId: "1", model: { provider: "mock", modelId: "echo" }, tools: "offline" };
+    if (name === "status") return { hubId: "newer-test", mainChatId: "1", chatId: "1", model: { provider: "mock", modelId: "echo" }, tools: "offline" };
+    if (name === "model_settings") return modelSettings("newer-test", "1");
     if (name === "activity") return activity;
     if (name === "progress") return { version: 1, chatId: "1", provisional: true };
     assert.equal(name, "history");
@@ -111,19 +112,21 @@ test("forward history reduces oversized pages and correlates safe cursors only t
 test("captured task inspection forwards after through the original parent pin and never gains navigation authority", async () => {
   const local = await clientEnv(), hubId = randomUUID(), machineId = "a".repeat(32);
   const calls: { name: string, args: Record<string, any> }[] = [];
-  const status = (child = false) => ({ hubId, hubGuard: 1, mainChatId: "1", chatId: child ? "3" : "2", model: { provider: "mock", modelId: "echo" }, tools: "offline",
+  const status = (child = false) => ({ hubId, mainChatId: "1", chatId: child ? "3" : "2", model: { provider: "mock", modelId: "echo" }, tools: "offline",
     binding: { machineId, cwd: "/saved", kind: child ? "subagent" : "task", title: "Read only", ...(child ? { parentChatId: "2", ownerTaskId: "1", agentName: "WM001", agentNameAlgorithm: "subagent-v1" } : {}) } });
   const session = new TuiSession(async (name, args) => {
     calls.push({ name, args });
     if (name === "status") return status();
+    if (name === "model_settings") return modelSettings(hubId, "2");
     if (name === "history") return { items: [message(1)] };
     assert.equal(name, "subagent_view"); assert.equal(args.chatId, "2");
-    const result = args.operation === "status" ? status(true) : { items: [message((args.options as any)?.after ? 14 : 7)] };
+    const result = args.operation === "status" ? status(true) : args.operation === "model_settings" ? modelSettings(hubId, "3") : { items: [message((args.options as any)?.after ? 14 : 7)] };
     return { hubId, parentChatId: "2", childId: "3", operation: args.operation, ...(args.name ? { name: args.name } : {}), result };
   }, "2", hubId, local.env.DECK_CLIENT_STATE_DIRECTORY);
   const act = (action: TuiRequest["action"], args: Partial<TuiRequest> = {}) => session.handle({ version: 1, id: randomUUID(), action, ...args });
   try {
     await session.registerAttachment(machineId);
+    await act("poll");
     await act("subagent", { text: "wm001" });
     const next = await act("newer", { after: "7" });
     assert.equal(next.chatId, "3"); assert.equal(next.clientMode, "task"); assert.equal(next.inspectParentChatId, "2");

@@ -218,7 +218,7 @@
       "type": "string", "minLength": 1, "maxLength": 200000
     },
     "StatusArgs": {
-      "type": "object", "properties": { "chatId": { "$ref": "#/$defs/PiId" }, "rexHereAdopt": { "const": 1 } }, "required": [], "additionalProperties": true
+      "type": "object", "properties": { "chatId": { "$ref": "#/$defs/PiId" } }, "required": [], "additionalProperties": true
     },
     "StatusBinding": {
       "description": "Read-only saved metadata projection; empty/offline bindings are not current worker authority. Older peers may omit display metadata.",
@@ -249,7 +249,7 @@
     "ToolInventory": { "description": "Bounded selected-chat metadata only. No schemas, descriptions, environment, credentials or live health checks. Missing inventory is unknown, never an empty inventory.", "type": "object", "additionalProperties": false, "properties": { "chatId": { "$ref": "#/$defs/PiId" }, "hubMachineId": { "$ref": "#/$defs/InventoryMachineId" }, "workerMachineId": { "$ref": "#/$defs/InventoryMachineId" }, "loadedSkills": { "type": "array", "maxItems": 64, "items": { "$ref": "#/$defs/LoadedSkill" } }, "agentsMdLoaded": { "const": true }, "builtins": { "type": "array", "maxItems": 128, "items": { "$ref": "#/$defs/InventoryBuiltin" } }, "mcp": { "type": "array", "maxItems": 16, "items": { "$ref": "#/$defs/InventoryMcpProfile" } } }, "required": ["chatId", "builtins", "mcp"] },
     "ToolInventoryStatus": { "enum": ["ready", "unsupported", "unavailable"] },
     "StatusSnapshot": {
-      "description": "Startup/selection identity. Optional capabilities are not inferred when missing on older peers; current producers emit all capabilities and implementation.",
+      "description": "Startup/selection identity. Each capability flag reports this chat's eligibility or the hub's configuration; absence means not available here.",
       "type": "object",
       "additionalProperties": false,
       "properties": {
@@ -278,33 +278,7 @@
         "managedChildren": {
           "const": 1
         },
-        "managedChildOpen": {
-          "const": 1
-        },
-        "managedChildProblem": {
-          "const": 1
-        },
-        "taskBrief": {
-          "type": "integer",
-          "minimum": 0,
-          "maximum": 1
-        },
         "hostInventory": {
-          "type": "integer",
-          "minimum": 0,
-          "maximum": 1
-        },
-        "modelSettings": {
-          "type": "integer",
-          "minimum": 0,
-          "maximum": 1
-        },
-        "hubGuard": {
-          "type": "integer",
-          "minimum": 0,
-          "maximum": 1
-        },
-        "rexStartup": {
           "type": "integer",
           "minimum": 0,
           "maximum": 1

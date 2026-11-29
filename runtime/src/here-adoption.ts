@@ -19,13 +19,9 @@ export type HereTransport = {
 };
 export function hereTransport(endpoint: HereEndpoint, signal: AbortSignal): HereTransport {
   const remote = endpoint.workerSocket ? { hubId: endpoint.hubId, machineId: endpoint.machineId, socket: endpoint.workerSocket } : undefined;
-  // Closed older status decoders must never receive an unsolicited new field.
-  // Old hubs ignore this optional read flag and omit the capability: refuse.
-  const read = (command: string, chatId: string) => {
-    const args = { chatId, ...(command === "status" ? { rexHereAdopt: 1 } : {}) };
-    return remote ? attachedCommand(remote, chatId, command, args, endpoint.hubId, signal)
-      : hubCommand(endpoint.port, command, args, endpoint.hubId, signal);
-  };
+  const read = (command: string, chatId: string) => remote
+    ? attachedCommand(remote, chatId, command, { chatId }, endpoint.hubId, signal)
+    : hubCommand(endpoint.port, command, { chatId }, endpoint.hubId, signal);
   return {
     status: chatId => read("status", chatId),
     rexStatus: chatId => read("rex_status", chatId),
@@ -37,7 +33,7 @@ export function hereTransport(endpoint: HereEndpoint, signal: AbortSignal): Here
 async function taskContext(endpoint: HereEndpoint, chatId: string, transport: HereTransport): Promise<RexHereContext> {
   if (!validSafePiId(chatId)) throw new Error("Invalid HERE task");
   const status = await transport.status(chatId);
-  if (!validStatusSnapshot(status) || status.hubGuard !== 1 || status.rexHereAdopt !== 1 || status.hubId !== endpoint.hubId || status.chatId !== chatId || chatId === status.mainChatId || status.binding?.kind !== "task" || status.binding.machineId !== endpoint.machineId) throw new Error("HERE task scope unavailable");
+  if (!validStatusSnapshot(status) || status.rexHereAdopt !== 1 || status.hubId !== endpoint.hubId || status.chatId !== chatId || chatId === status.mainChatId || status.binding?.kind !== "task" || status.binding.machineId !== endpoint.machineId) throw new Error("HERE task scope unavailable");
   const value = { hubId: endpoint.hubId, machineId: endpoint.machineId, chatId, cwd: status.binding.cwd };
   if (!validRexHereContext(value) || !value.cwd.startsWith("/") || value.cwd.includes("\0") || Buffer.byteLength(value.cwd) > 4096) throw new Error("Invalid HERE task workspace");
   return value;

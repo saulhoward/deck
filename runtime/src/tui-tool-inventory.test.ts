@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { clientEnv } from "./client.test.env.js";
+import { clientEnv, modelSettings } from "./client.test.env.js";
 import { TuiSession, validReply } from "./tui-session.js";
 import type { ToolInventory, TuiRequest } from "./generated/contracts.js";
 
@@ -16,8 +16,9 @@ test("TuiSession selects and periodically refreshes scoped inventory, clears fai
     if (command === "status") {
       if (result === "fail") throw new Error("Private connection diagnostic");
       const chatId = String(args.chatId ?? "1");
-      return { hubId: result === "wrongHub" ? "another-hub" : "hub", mainChatId: result === "wrongMain" ? "9" : "1", chatId: result === "wrongChat" ? "3" : chatId, hubGuard: 1, tools: "offline", ...(result === "legacy" ? {} : result === "serverUnavailable" ? { toolInventoryStatus: "unavailable" } : { toolInventory: { ...sample(result === "invalid" ? "9" : chatId, name) }, toolInventoryStatus: "ready" }) };
+      return { hubId: result === "wrongHub" ? "another-hub" : "hub", mainChatId: result === "wrongMain" ? "9" : "1", chatId: result === "wrongChat" ? "3" : chatId, tools: "offline", ...(result === "legacy" ? {} : result === "serverUnavailable" ? { toolInventoryStatus: "unavailable" } : { toolInventory: { ...sample(result === "invalid" ? "9" : chatId, name) }, toolInventoryStatus: "ready" }) };
     }
+    if (command === "model_settings") return modelSettings("hub", String(args.chatId));
     if (command === "history") return { items: [{ id: 2, kind: "deck.input", data: { text: "visible history" } }], next: args.before ? undefined : "2" };
     if (command === "activity") return { busy: false, queued: 0 };
     if (command === "progress") return {};
@@ -52,14 +53,14 @@ test("TuiSession selects and periodically refreshes scoped inventory, clears fai
     }
     result = "legacy";
     const legacy = await act("select", { chatId: "4" }); assert.equal(legacy.toolInventory, undefined); assert.equal(legacy.toolInventoryStatus, "unsupported");
-    assert.ok(calls.every(c => ["status", "history", "activity", "progress"].includes(c.name)));
+    assert.ok(calls.every(c => ["status", "model_settings", "history", "activity", "progress"].includes(c.name)));
   } finally { await local.close(); }
 });
 
 test("legacy snapshot is valid unknown inventory, while crossed identities and contradictory states are rejected", async () => {
   const local = await clientEnv();
   try {
-    const session = new TuiSession(async command => command === "status" ? { hubId: "hub", mainChatId: "1", chatId: "1", hubGuard: 1, tools: "offline" } : { items: [] }, undefined, "hub", local.env.DECK_CLIENT_STATE_DIRECTORY);
+    const session = new TuiSession(async command => command === "status" ? { hubId: "hub", mainChatId: "1", chatId: "1", tools: "offline" } : command === "model_settings" ? modelSettings("hub", "1") : { items: [] }, undefined, "hub", local.env.DECK_CLIENT_STATE_DIRECTORY);
     const snapshot = await session.handle({ version: 1, id: "1", action: "poll" });
     assert.equal(snapshot.toolInventoryStatus, "unsupported"); assert.equal(snapshot.toolInventory, undefined);
     delete snapshot.toolInventoryStatus;
@@ -71,7 +72,7 @@ test("legacy snapshot is valid unknown inventory, while crossed identities and c
     assert.equal(reply({ ...snapshot, toolInventory: sample("1"), toolInventoryStatus: "unavailable" }), false);
     // Task snapshots can carry only the selected chat's inventory without any
     // broad host/configuration capability; no new task-mode navigation privilege.
-    assert.equal(reply({ ...snapshot, clientMode: "task", chatId: "2", toolInventory: sample("2") }), true);
+    assert.equal(reply({ ...snapshot, clientMode: "task", chatId: "2", toolInventory: sample("2"), modelSettings: modelSettings("hub", "2") }), true);
   } finally { await local.close(); }
 });
 
@@ -82,7 +83,8 @@ test("registered task-mode session refreshes through scoped status only, without
   try {
     const session = new TuiSession(async (command, args, expectedHub) => {
       calls.push(command); assert.equal(expectedHub, hubId);
-      if (command === "status") { assert.equal(args.chatId, "2"); return { hubId, mainChatId: "1", chatId: "2", hubGuard: 1, rexStartup: 1, tools: "offline", toolInventory: sample("2", name) }; }
+      if (command === "status") { assert.equal(args.chatId, "2"); return { hubId, mainChatId: "1", chatId: "2", tools: "offline", toolInventory: sample("2", name) }; }
+      if (command === "model_settings") return modelSettings(hubId, "2");
       if (command === "history") return { items: [] };
       if (command === "rex_startup") return {};
       assert.fail(`Unexpected task-mode inventory command ${command}`);
@@ -97,6 +99,6 @@ test("registered task-mode session refreshes through scoped status only, without
     await assert.rejects(session.handle({ version: 1, id: "3", action: "hosts" }), /locked/);
     await assert.rejects(session.handle({ version: 1, id: "4", action: "select", chatId: "1" }), /locked/);
     assert.equal(calls.length, count);
-    assert.deepEqual(calls.filter(c => c !== "history"), ["status", "rex_startup", "status"]);
+    assert.deepEqual(calls.filter(c => c !== "history" && c !== "model_settings"), ["status", "rex_startup", "status"]);
   } finally { await local.close(); }
 });

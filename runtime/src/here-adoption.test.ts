@@ -77,7 +77,7 @@ async function fixture(remote = false, fresh = false) {
   const env = { session: process.env.REX_SESSION, block: process.env.REX_BLOCK };
   process.env.REX_SESSION = record.binding!.sessionId; process.env.REX_BLOCK = record.binding!.blockId;
   const read = async (command: string, selected: string) => {
-    const request = { version: 1 as const, id: randomUUID(), hubId: runtime.hubId, command, args: { chatId: selected, ...(command === "status" ? { rexHereAdopt: 1 } : {}) } };
+    const request = { version: 1 as const, id: randomUUID(), hubId: runtime.hubId, command, args: { chatId: selected } };
     if (!remote) return dispatch(runtime, request);
     const result = await send({ version: 1, id: randomUUID(), command: "launch_task", args: { chatId: selected, body: JSON.stringify(request) } });
     const reply = JSON.parse(result.body); if (!reply.ok) throw new Error(reply.error.code); return reply.result;
@@ -280,25 +280,6 @@ for (const drift of [false, true]) test(`HERE creation TUI uses exact allocation
   }
 });
 
-for (const remote of [false, true]) test(`HERE capability is opt-in, preserving older ${remote ? "scoped" : "local"} status decoders`, async () => {
-  const f = await fixture(remote);
-  try {
-    const read = async (args: Record<string, unknown>) => {
-      const request = { version: 1, id: randomUUID(), hubId: f.runtime.hubId, command: "status", args };
-      if (!remote) return dispatch(f.runtime, request) as Promise<any>;
-      const reply = await f.send({ version: 1, id: randomUUID(), command: "launch_task", args: { chatId: f.chatId, body: JSON.stringify(request) } });
-      return JSON.parse(reply.body).result;
-    };
-    const legacy = await read({ chatId: f.chatId });
-    assert.equal(Object.hasOwn(legacy, "rexHereAdopt"), false);
-    const opted = await read({ chatId: f.chatId, rexHereAdopt: 1 });
-    assert.equal(opted.rexHereAdopt, 1);
-    delete opted.rexHereAdopt;
-    assert.deepEqual(Object.keys(opted).sort(), Object.keys(legacy).sort(), "no other new unsolicited status fields");
-    await assert.rejects(hereContext(f.record, f.chatId, { ...f.transport, status: async () => legacy }), /scope unavailable/);
-    assert.equal(f.admissions(), 0);
-  } finally { await f.close(); }
-});
 test("HERE client exit still permits explicit separate child opening in its saved session", async () => {
   const f = await fixture();
   try {

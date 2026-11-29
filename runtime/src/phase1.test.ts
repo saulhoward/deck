@@ -17,6 +17,7 @@ import { validMutationArgs, validMutationAck } from "./mutation-contracts.js";
 import { validNativeRequest, validNativeResult } from "./native-contracts.js";
 import { groupedTasks } from "./task-groups.js";
 import { DraftStore } from "./drafts.js";
+import { modelSettings } from "./client.test.env.js";
 import { RoutedFiles } from "./remote-files.js";
 import type { PipeFiles, FileResult } from "./host-files.js";
 import { dispatch } from "./ipc.js";
@@ -260,10 +261,11 @@ test("SIGKILL after report admission recovers the original provenance/receipt wi
 test("TUI form lost creation ACK keeps exact brief and identity; retry clears before separate Rex open", async () => {
   const directory = await mkdtemp(join(tmpdir(), "deck-form-")); const calls: { name: string; args: any }[] = [];
   let lose = true;
-  const status = { hubGuard: 1, rexOpen: 1, taskBrief: 1, hostInventory: 1, hubId: "hub", mainChatId: "1", chatId: "1", tools: "native", binding: { machineId: local, cwd: "/saved" } };
+  const status = { rexOpen: 1, hostInventory: 1, hubId: "hub", mainChatId: "1", chatId: "1", tools: "native", binding: { machineId: local, cwd: "/saved" } };
   const session = new TuiSession(async (name, args) => {
     calls.push({ name, args });
     if (name === "status") return status;
+    if (name === "model_settings") return modelSettings("hub", "1");
     if (name === "history") return { items: [] };
     if (name === "list_hosts") return { sampledAtMs: 1, items: [{ machineId: worker, kind: "worker", rex: true, connection: "offline" }] };
     if (name === "create_task_brief") { if (lose) { lose = false; throw new Error("ACK lost"); } return { chatId: "9", brief: { problem: args.problem, description: args.description } }; }
@@ -272,6 +274,7 @@ test("TUI form lost creation ACK keeps exact brief and identity; retry clears be
   }, undefined, undefined, directory);
   try {
     const form = { title: "Exact title", machineId: worker, cwd: "/space path", problem: "  exact\n", description: "😀".repeat(300) };
+    await session.handle({ version: 1, id: "0", action: "poll" });
     await assert.rejects(session.handle({ version: 1, id: "1", action: "create", taskForm: form }), /ACK lost/);
     const store = new DraftStore("hub", directory), saved = (await store.list())[0]!;
     assert.deepEqual((await store.load(saved.requestId)).request, { kind: "task", chatId: "1", requestId: saved.requestId, ...form });
@@ -280,8 +283,5 @@ test("TUI form lost creation ACK keeps exact brief and identity; retry clears be
     const creates = calls.filter(c => c.name === "create_task_brief"); assert.equal(creates.length, 2); assert.deepEqual(creates[0]!.args, creates[1]!.args);
     assert.equal(calls.filter(c => c.name === "rex_open").length, 1); assert.equal(calls.filter(c => c.name === "admit").length, 0);
     assert.deepEqual(await store.list(), []);
-    status.taskBrief = 0;
-    const old = new TuiSession(async name => name === "status" ? status : { items: [] }, undefined, undefined, directory);
-    await assert.rejects(old.handle({ version: 1, id: "4", action: "create", taskForm: { title: "No silent loss", problem: "required" } }), /lacks task briefs/);
   } finally { await rm(directory, { recursive: true, force: true }); }
 });

@@ -7,13 +7,13 @@ import { freeHubPort } from "./hub-port.test.support.js";
 import { resolve, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
-import { clientEnv } from "./client.test.env.js";
+import { clientEnv, modelSettings } from "./client.test.env.js";
 import { DraftStore } from "./drafts.js";
 import { hubCommand } from "./hub-client.js";
 import { displayText, thinkingUsage, TuiSession, validRequest, validReply } from "./tui-session.js";
 import type { ActivitySnapshot, HistoryEntry, ModelSettingsChange, ModelSettingsSnapshot, TuiRequest } from "./generated/contracts.js";
 
-async function fixture(withSettings = false, withProgramStatus = false, withStyle = false, withTools = false, history: { newest?: number, pageSize?: number, hidden?: (id: number) => boolean } = {}) {
+async function fixture(withProgramStatus = false, withStyle = false, withTools = false, history: { newest?: number, pageSize?: number, hidden?: (id: number) => boolean } = {}) {
   const local = await clientEnv(); const requests: any[] = []; let loss = false, malformed = false, oversized = false, hang = false;
   let settingsLoss = false, settingsInvalid = false, plainHistory = false;
   let retainedInputs: { id: number, kind: string, data: { text: string, requestId: string } }[] = [];
@@ -51,20 +51,21 @@ async function fixture(withSettings = false, withProgramStatus = false, withStyl
       builtins: [{ name: "read", location: "worker" }, { name: "bash", location: "worker" }, { name: "task_list", location: "hub" }, { name: "custom_environment_tool", location: "environment" }],
       mcp: [{ profileId: "hub_search", machineId: "a".repeat(32), location: "hub", workspace: "fixed", revision: "c".repeat(64), state: "enabled", tools: [{ name: "search", alias: "mcp_hub_search_alias" }] },
         { profileId: "worker_browser", machineId: "b".repeat(32), location: "worker", workspace: "task", revision: "d".repeat(64), state: "not_granted", tools: [{ name: "browse", alias: "mcp_worker_browser_alias" }] }],
-    } } : {}), ...(withStyle ? { machineId: "local", binding: { machineId: "local", cwd: process.cwd(), kind: "main", title: "Hub", agentName: "wintermute", agentNameAlgorithm: "wintermute-v1", agentRune: "Δ" } } : {}), ...(withSettings ? { modelSettings: 1 } : {}), hubId: "tui-test", hubGuard: 1, mainChatId: "1", chatId: "1", provider: "mock", model: { provider: "mock", modelId: "echo" }, tools: "offline" };
+    } } : {}), ...(withStyle ? { machineId: "local", binding: { machineId: "local", cwd: process.cwd(), kind: "main", title: "Hub", agentName: "wintermute", agentNameAlgorithm: "wintermute-v1", agentRune: "Δ" } } : {}), hubId: "tui-test", mainChatId: "1", chatId: "1", provider: "mock", model: { provider: "mock", modelId: "echo" }, tools: "offline" };
     else if (command === "subagent_view") {
       assert.equal(args.chatId, "1");
       const childId = args.childId ?? (args.name.toUpperCase() === "WM001" ? "2" : args.name.toUpperCase() === "WM002" ? "3" : undefined);
       if (!childId) { response.end(JSON.stringify({ version: 1, id, ok: false, error: { code: "not_found", message: "Subagent not found" } })); return; }
       const childActivity = { ...activity, chatId: childId, subagents: { chatId: childId, items: [], hasMore: false } };
       let childResult: unknown;
-      if (args.operation === "status") childResult = { hubId: "tui-test", hubGuard: 1, mainChatId: "1", chatId: childId, provider: "mock", model: { provider: "mock", modelId: "echo" }, tools: "offline", binding: { machineId: "local", cwd: process.cwd(), kind: "subagent", title: "Review implementation", agentName: childId === "2" ? "WM001" : "WM002", agentNameAlgorithm: "subagent-v1", parentChatId: "1", ownerTaskId: "1" } };
+      if (args.operation === "status") childResult = { hubId: "tui-test", mainChatId: "1", chatId: childId, provider: "mock", model: { provider: "mock", modelId: "echo" }, tools: "offline", binding: { machineId: "local", cwd: process.cwd(), kind: "subagent", title: "Review implementation", agentName: childId === "2" ? "WM001" : "WM002", agentNameAlgorithm: "subagent-v1", parentChatId: "1", ownerTaskId: "1" } };
       else if (args.operation === "history") {
         const newest = args.options?.before ? Number(args.options.before) - 1 : 200;
         const items = Array.from({ length: Math.min(20, newest) }, (_, i) => ({ id: newest - i, kind: "deck.input", data: { text: `CHILD ${childId} HISTORY ${newest - i}` } }));
         childResult = { items, ...(items.at(-1)!.id > 1 ? { next: String(items.at(-1)!.id) } : {}), ...(args.options?.includeActivity ? { activity: childActivity } : {}), ...(args.options?.includeProgress ? { progress: { ...progress, chatId: childId } } : {}) };
       } else if (args.operation === "activity") childResult = childActivity;
       else if (args.operation === "progress") childResult = { ...progress, chatId: childId };
+      else if (args.operation === "model_settings") childResult = { ...settings, chatId: childId };
       else assert.fail(`Unexpected child operation ${args.operation}`);
       result = { hubId: "tui-test", parentChatId: "1", childId, operation: args.operation, ...(args.name === undefined ? {} : { name: args.name }), result: childResult };
     }
@@ -107,7 +108,9 @@ test("TUI adapter holds bounded canonical pages, samples independently, reduces 
     const first = await f.action("poll"); assert.equal(first.entries.length, 20); assert.equal(first.entries[0]!.id, 101);
     assert.equal(first.hubId, "tui-test"); assert.doesNotMatch(JSON.stringify(first), /DO_NOT_RENDER|\\u001b/);
     assert.ok(validReply({ version: 1, id: "1", ok: true, snapshot: first }, "1", "tui-test", "1"));
-    assert.equal(validReply({ version: 1, id: "1", ok: true, snapshot: first }, "1", "tui-test", "1", "configure"), false);
+    assert.ok(validReply({ version: 1, id: "1", ok: true, snapshot: first }, "1", "tui-test", "1", "configure"));
+    const { modelSettings: _, ...unconfigured } = first;
+    assert.equal(validReply({ version: 1, id: "1", ok: true, snapshot: unconfigured }, "1", "tui-test", "1", "configure"), false);
     assert.equal(validReply({ version: 1, id: "1", ok: true, snapshot: first }, "2"), false);
     assert.equal(validReply({ version: 1, id: "1", ok: true, snapshot: first }, "1", "wrong"), false);
     assert.equal(validReply({ version: 1, id: "1", ok: true, snapshot: { ...first, entries: first.entries.slice().reverse() } }, "1"), false);
@@ -124,7 +127,7 @@ test("TUI adapter holds bounded canonical pages, samples independently, reduces 
     await f.action("older"); // The two directions learn independently.
     assert.deepEqual(f.requests.slice(-7).map(v => v.args.limit), [80, 40, 20, 10, 5, 2, 1]);
     assert.ok(f.requests.slice(1).every((v) => v.hubId === "tui-test"));
-    assert.ok(f.requests.every((v) => ["status", "history", "activity", "progress"].includes(v.command)));
+    assert.ok(f.requests.every((v) => ["status", "model_settings", "history", "activity", "progress"].includes(v.command)));
   } finally { await f.close(); }
 });
 
@@ -132,7 +135,8 @@ test("a fitting history reply without optional samples cannot replay an old live
   const local = await clientEnv();
   let includeSample = true;
   const session = new TuiSession(async name => {
-    if (name === "status") return { hubGuard: 1, hubId: "test", chatId: "1", mainChatId: "1", tools: "offline" };
+    if (name === "status") return { hubId: "test", chatId: "1", mainChatId: "1", tools: "offline" };
+    if (name === "model_settings") return modelSettings("test", "1");
     assert.equal(name, "history");
     return { items: [], ...(includeSample ? { activity: { busy: true, queued: 1, tools: [{ status: "running", name: "bash" }, { status: "done", name: "read" }, { status: "running", name: "bash" }, { status: "running", name: "mcp_service" }] }, progress: { generation: { text: "partial" } } } : {}) };
   }, undefined, undefined, local.env.DECK_CLIENT_STATE_DIRECTORY);
@@ -151,8 +155,9 @@ test(":agentsmd keeps the source/binding on lost admission; polls only the recei
   const admissions: Record<string, unknown>[] = [];
   let terminal = false, applied = false, available = false, taskId = "20";
   const session = new TuiSession(async (name, args, expected) => {
-    if (name === "status") return { hubId: "test", hubGuard: 1, mainChatId: "1", chatId: "1", binding, tools: "native", toolInventory: { chatId: "1", builtins: [], mcp: [], ...(applied ? { agentsMdLoaded: true } : {}) } };
+    if (name === "status") return { hubId: "test", mainChatId: "1", chatId: "1", binding, tools: "native", toolInventory: { chatId: "1", builtins: [], mcp: [], ...(applied ? { agentsMdLoaded: true } : {}) } };
     assert.equal(expected, "test");
+    if (name === "model_settings") return modelSettings("test", "1");
     if (name === "history") return { items: [] };
     if (name === "import_instructions") {
       admissions.push(args); assert.deepEqual((await store.load(String(args.requestId))).request, { kind: "instructions", ...args });
@@ -165,6 +170,7 @@ test(":agentsmd keeps the source/binding on lost admission; polls only the recei
   }, undefined, undefined, local.env.DECK_CLIENT_STATE_DIRECTORY);
   const act = (action: TuiRequest["action"]) => session.handle({ version: 1, id: "1", action });
   try {
+    await act("poll");
     await assert.rejects(act("agentsmd"), /ACK lost/);
     assert.equal((await act("poll")).draft?.kind, "instructions"); assert.equal(admissions.length, 1);
     const ack = await act("retry"); assert.deepEqual(admissions[0], admissions[1]);
@@ -224,7 +230,7 @@ test("TUI stop and draft discard are distinct explicit actions", async () => {
 });
 
 test("TUI settings loss observes before new input, never replays changes or alters saved drafts", async () => {
-  const f = await fixture(true);
+  const f = await fixture();
   try {
     const before = (await f.action("poll")).modelSettings!;
     const change: ModelSettingsChange = { expected: before.selection, selection: { ...before.selection, modelId: "zeta", thinkingLevel: "high" } };
@@ -266,7 +272,7 @@ test("thinking usage shows only validated provider counts, not hidden reasoning"
 
 const testBinary = process.env.DECK_TEST_BINARY;
 test("real PTY: :model and Shift-Tab change settings without losing the prompt or submitting input", { skip: !testBinary, timeout: 20_000 }, async () => {
-  const f = await fixture(true);
+  const f = await fixture();
   try {
     await pty(f.port, f.local.env, [
       { wait: "mock/echo [medium]" }, { keys: "keep me" }, { keys: "\x1b" },
@@ -341,7 +347,7 @@ function assertScrollNotice(screen: string, text: string) {
   assert.equal(rows.filter(row => row.includes(text)).length, 1);
 }
 test("real PTY: Rex title and program status track agent work without polling flicker or stale completion", { skip: !testBinary, timeout: 25_000 }, async () => {
-  const f = await fixture(false, true);
+  const f = await fixture(true);
   try {
     const output = await pty(f.port, f.local.env, [
       { wait_status: "idle" }, { sleep: 1.2 },
@@ -598,7 +604,7 @@ test("real PTY: default hub explicitly loads symlinked personal AGENTS.md, prese
   }
 });
 test("real PTY: Vesper sidebar, centered Markdown/table, expanding prompt and Enter/Shift-Enter", { skip: !testBinary, timeout: 20000 }, async () => {
-  const f = await fixture(true, false, true); const screens: Record<string, string> = {};
+  const f = await fixture(false, true); const screens: Record<string, string> = {};
   try {
     const output = await pty(f.port, f.local.env, [
       { wait: "Report" }, { wait_row: { row: 38, text: "Δ hub" } }, { capture: "collapsed" },
@@ -737,7 +743,7 @@ test("real PTY: SGR wheel scrolls in Insert and chat focus, keeps the prompt, an
 });
 
 test("real PTY: footer commands, literal slash input and Normal-mode model leader", { skip: !testBinary, timeout: 15000 }, async () => {
-  const f = await fixture(true); const screens: Record<string, string> = {};
+  const f = await fixture(); const screens: Record<string, string> = {};
   try {
     await pty(f.port, f.local.env, [
       { wait: "mock/echo" }, { keys: "/model literal" }, { keys: "\x1b" },
@@ -786,13 +792,13 @@ for (const mode of ["ok", "exit", "oversized", "symlink", "fifo", "invalid", "mi
 
 test("real PTY: SIGTERM restores terminal without stopping the hub", { skip: !testBinary, timeout: 15_000 }, async () => {
   const f = await fixture();
-  try { await pty(f.port, f.local.env, [{ wait: "mock/echo" }, { signal: "SIGTERM" }]); assert.ok(f.requests.every((v) => ["status", "history"].includes(v.command))); }
+  try { await pty(f.port, f.local.env, [{ wait: "mock/echo" }, { signal: "SIGTERM" }]); assert.ok(f.requests.every((v) => ["status", "model_settings", "history"].includes(v.command))); }
   finally { await f.close(); }
 });
 
 
 test("real PTY: hub/local MCP inventory, full details and shell caveat remain read-only", { skip: !testBinary, timeout: 20000 }, async () => {
-  const f = await fixture(true, false, true, true), screens: Record<string, string> = {};
+  const f = await fixture(false, true, true), screens: Record<string, string> = {};
   try {
     await pty(f.port, f.local.env, [
       { wait: "mock/echo" }, { resize: [40, 140] }, { wait: "hub_search · enabled (1)" }, { capture: "sidebar" },
@@ -852,7 +858,7 @@ test("real PTY: subagent sidebar updates working/done/error and unknown, reports
     assert.equal(small[20], ""); assert.equal(sidebar[36], "");
     assert.doesNotMatch(screens.small!, /Inventory unavailable.*working/);
     assert.ok(f.requests.filter(r => r.command === "history" || r.command === "activity").every(r => r.args.includeSubagents === true));
-    assert.ok(f.requests.every(r => ["status", "history", "activity", "progress"].includes(r.command)));
+    assert.ok(f.requests.every(r => ["status", "model_settings", "history", "activity", "progress"].includes(r.command)));
   } finally { await f.close(); }
 });
 
@@ -895,7 +901,7 @@ test("real PTY: managed children stay at the top through status refresh, overflo
     }
     assert.match(screens.selected!, /SELECT MESSAGE/); assert.match(screens.historical!, /Older history/);
     assert.ok(f.requests.filter(r => ["history", "activity"].includes(r.command)).every(r => r.args.includeChildren === true));
-    assert.ok(f.requests.every(r => ["status", "history", "activity", "progress"].includes(r.command)));
+    assert.ok(f.requests.every(r => ["status", "model_settings", "history", "activity", "progress"].includes(r.command)));
   } finally { await f.close(); }
 });
 
@@ -946,7 +952,7 @@ test("real PTY: automatic scrollback deduplicates slow wheel bursts, anchors cac
     assert.doesNotMatch(screens.reset!, /Older history|Scrolled up|Loading older|Returning to latest/);
     for (const screen of Object.values(screens)) assert.deepEqual(promptRegion(screen).prompt, latest.prompt);
     assert.deepEqual(olderReads().map(r => r.args.before), ["101", "101"]);
-    assert.ok(f.requests.every(r => ["status", "history", "activity", "progress"].includes(r.command)));
+    assert.ok(f.requests.every(r => ["status", "model_settings", "history", "activity", "progress"].includes(r.command)));
   } finally { await f.close(); }
 });
 
@@ -982,12 +988,12 @@ test("real PTY: automatic scrollback failure preserves the viewport and retries 
       assert.deepEqual(promptRegion(screen).prompt, promptRegion(screens.before!).prompt);
     }
     assert.deepEqual(olderReads().map(r => r.args.before), ["101", "101"]);
-    assert.ok(f.requests.every(r => ["status", "history", "activity", "progress"].includes(r.command)));
+    assert.ok(f.requests.every(r => ["status", "model_settings", "history", "activity", "progress"].includes(r.command)));
   } finally { await f.close(); }
 });
 
 test("real PTY: automatic scrollback keyboard gestures traverse finite short pages and stop at the start of history", { skip: !testBinary, timeout: 20_000 }, async () => {
-  const f = await fixture(false, false, false, false, { newest: 14, pageSize: 2 }), screens: Record<string, string> = {}; f.plainHistory();
+  const f = await fixture(false, false, false, { newest: 14, pageSize: 2 }), screens: Record<string, string> = {}; f.plainHistory();
   let held = f.holdNext("older");
   const steps: object[] = [{ wait: "line 14" }, { keys: "short page prompt" }, { wait: "short page prompt" }, { capture: "initial" }, { keys: "\x1b" }];
   const checkpoints: PtyCheckpoints = {};
@@ -1070,7 +1076,7 @@ test("real PTY: automatic scrollback cancels intent queued behind a poll but ret
 });
 
 test("real PTY: automatic scrollback skips at most four hidden pages per gesture and resumes through sparse history", { skip: !testBinary, timeout: 20_000 }, async () => {
-  const f = await fixture(false, false, false, false, { newest: 8, pageSize: 1, hidden: id => id > 1 && id < 8 }), screens: Record<string, string> = {}; f.plainHistory();
+  const f = await fixture(false, false, false, { newest: 8, pageSize: 1, hidden: id => id > 1 && id < 8 }), screens: Record<string, string> = {}; f.plainHistory();
   const cursors = () => f.requests.filter(r => r.command === "history" && r.args.before).map(r => r.args.before);
   let held = f.holdNext("older"), poll: ReturnType<typeof f.holdNext>;
   try {
@@ -1147,13 +1153,13 @@ test("real PTY: subagent names open read-only history, paginate, switch siblings
     assert.match(screens.sibling!, /WM002/); assert.doesNotMatch(screens.parent!, /CHILD [23] HISTORY/);
     assert.ok(f.requests.some(r => r.command === "subagent_view" && r.args.name === "wM001"));
     assert.ok(f.requests.filter(r => r.command === "subagent_view").every(r => r.args.chatId === "1"));
-    assert.ok(f.requests.every(r => ["status", "history", "activity", "progress", "subagent_view"].includes(r.command)));
+    assert.ok(f.requests.every(r => ["status", "model_settings", "history", "activity", "progress", "subagent_view"].includes(r.command)));
   } finally { await f.close(); }
 });
 
 
 test("real PTY: working subagent names and active tools flicker grey-green without changing text or sending input", { skip: !testBinary, timeout: 20_000 }, async () => {
-  const f = await fixture(false, false, false, true); const screens: Record<string, string> = {};
+  const f = await fixture(false, false, true); const screens: Record<string, string> = {};
   f.plainHistory();
   f.subagents({ chatId: "1", items: [
     { chatId: "3", agentName: "DS001", title: "Review implementation", status: { state: "working" } },
@@ -1177,13 +1183,13 @@ test("real PTY: working subagent names and active tools flicker grey-green witho
     assert.ok((output.match(/DS001/g) ?? []).length >= 8);
     assert.match(screens.active!, /DS001/); assert.match(screens.active!, /Review implementation/);
     assert.match(screens.active!, /keep exact prompt/); assert.doesNotMatch(screens.active!, /worker_browser\/browse/);
-    assert.ok(f.requests.every(r => ["status", "history", "activity", "progress"].includes(r.command)));
+    assert.ok(f.requests.every(r => ["status", "model_settings", "history", "activity", "progress"].includes(r.command)));
   } finally { await f.close(); }
 });
 
 
 test("input admission notice clears on the next successful live or held refresh, not on failed reads or unrelated notices", async () => {
-  const f = await fixture(false, true);
+  const f = await fixture(true);
   try {
     await f.action("poll");
     const admitted = "Input admitted; completion not yet confirmed";
@@ -1244,7 +1250,7 @@ for (const manual of [false, true]) test(`real PTY: bottom intent waits for an i
       assert.match(screen, /keep bottom prompt/);
     }
     assert.equal(f.requests.filter(r => r.command === "history" && r.args.before).length, 1);
-    assert.ok(f.requests.every(r => ["status", "history", "activity", "progress"].includes(r.command)));
+    assert.ok(f.requests.every(r => ["status", "model_settings", "history", "activity", "progress"].includes(r.command)));
   } finally { await f.close(); }
 });
 
@@ -1265,7 +1271,7 @@ test("real PTY: Page Down at a manual older page returns live; a failed latest r
     assert.match(screens.failed!, /line 100/); assert.match(screens.failed!, /keep manual prompt/);
     assert.doesNotMatch(screens.live!, /Older history|Scrolled up|Returning to latest|Delayed fixture read failed/);
     assert.match(screens.live!, /keep manual prompt/);
-    assert.ok(f.requests.every(r => ["status", "history", "activity", "progress"].includes(r.command)));
+    assert.ok(f.requests.every(r => ["status", "model_settings", "history", "activity", "progress"].includes(r.command)));
   } finally { await f.close(); }
 });
 
@@ -1275,7 +1281,8 @@ test("admitted inputs remain distinct from history and drafts until an exact ret
   let items: any[] = [{ id: 1, kind: "deck.input", data: { text: "same text", requestId: "old" } }];
   let failRead = false, loseAck = false;
   const session = new TuiSession(async (name, args) => {
-    if (name === "status") return { hubGuard: 1, hubId: "test", chatId: "1", mainChatId: "1", tools: "offline" };
+    if (name === "status") return { hubId: "test", chatId: "1", mainChatId: "1", tools: "offline" };
+    if (name === "model_settings") return modelSettings("test", "1");
     if (name === "admit") { admissions.push(args); if (loseAck) throw new Error("Lost ACK"); return { submissionId: "9" }; }
     if (name === "history") { if (failRead) throw new Error("Read failed"); return { items, activity: { chatId: "1", busy: false, queued: 0, tools: [] } }; }
     if (name === "activity") return { chatId: "1", busy: false, queued: 0, tools: [] };
@@ -1325,6 +1332,7 @@ test("admitted inputs remain distinct from history and drafts until an exact ret
 test("admitted echoes stay parent-scoped during read-only subagent inspection and return without replay", async () => {
   const f = await fixture();
   try {
+    await f.action("poll");
     const sent = await f.action("send", "parent only");
     assert.equal((await f.action("subagent", "wm001")).admittedInputs, undefined);
     assert.equal((await f.action("poll")).admittedInputs, undefined);
@@ -1341,9 +1349,10 @@ test("admitted echo replies enforce closed bounds, unique identities and writabl
     assert.ok(valid([{ requestId: "r", text: "界".repeat(2730) }]));
     assert.equal(valid([{ requestId: "r", text: "界".repeat(2731) }]), false);
     for (const inputs of [null, [{ text: "no identity" }], [{ requestId: "r", text: "x", id: 1 }], Array(2).fill({ requestId: "same", text: "x" }), Array.from({ length: 17 }, (_, i) => ({ requestId: String(i), text: "x" }))]) assert.equal(valid(inputs), false);
-    assert.equal(valid([{ requestId: "r", text: "x" }], { chatId: "2", kind: "task" }), false);
-    assert.equal(valid([{ requestId: "r", text: "x" }], { chatId: "2", kind: "subagent", inspectParentChatId: "1" }), false);
-    assert.ok(valid([{ requestId: "r", text: "x" }], { chatId: "2", kind: "task", clientMode: "task" }));
+    const other = { chatId: "2", modelSettings: { ...snapshot.modelSettings!, chatId: "2" } };
+    assert.equal(valid([{ requestId: "r", text: "x" }], { ...other, kind: "task" }), false);
+    assert.equal(valid([{ requestId: "r", text: "x" }], { ...other, kind: "subagent", inspectParentChatId: "1" }), false);
+    assert.ok(valid([{ requestId: "r", text: "x" }], { ...other, kind: "task", clientMode: "task" }));
   } finally { await f.close(); }
 });
 
@@ -1371,7 +1380,7 @@ test("real PTY: admitted text appears immediately in grey and is replaced once b
 });
 
 test("real PTY: Tab completes commands and subagent names locally; Shift-Tab reverses without configuring or sending", { skip: !testBinary, timeout: 20_000 }, async () => {
-  const f = await fixture(true), screens: Record<string, string> = {};
+  const f = await fixture(), screens: Record<string, string> = {};
   f.subagents({ chatId: "1", items: [{ chatId: "3", title: "Second", agentName: "WM002" }, { chatId: "2", title: "First", agentName: "WM001" }], hasMore: true });
   let requests = 0;
   try {
@@ -1411,6 +1420,6 @@ test("real PTY: completed subagent names execute only on Enter and siblings rema
     assert.doesNotMatch(screens.parent!, /CHILD [23] HISTORY/);
     assert.ok(f.requests.some(r => r.command === "subagent_view" && r.args.name === "WM001"));
     assert.ok(f.requests.some(r => r.command === "subagent_view" && r.args.name === "WM002"));
-    assert.ok(f.requests.every(r => ["status", "history", "activity", "progress", "subagent_view"].includes(r.command)));
+    assert.ok(f.requests.every(r => ["status", "model_settings", "history", "activity", "progress", "subagent_view"].includes(r.command)));
   } finally { await f.close(); }
 });

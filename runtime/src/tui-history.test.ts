@@ -5,7 +5,7 @@ import { createServer } from "node:http";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
-import { clientEnv } from "./client.test.env.js";
+import { clientEnv, modelSettings } from "./client.test.env.js";
 import { DraftStore } from "./drafts.js";
 import { hubCommand } from "./hub-client.js";
 import { flattenParts, partBytes } from "./tui-content.js";
@@ -34,7 +34,8 @@ async function fixture(count = 96) {
     const chunks = []; for await (const chunk of request) chunks.push(chunk);
     const value = JSON.parse(Buffer.concat(chunks).toString()); requests.push(value);
     const { id, command, args } = value; let result;
-    if (command === "status") result = { hubId, hubGuard: 1, mainChatId: "1", chatId: "1", model: { provider: "mock", modelId: "echo" }, tools: "offline" };
+    if (command === "status") result = { hubId, mainChatId: "1", chatId: "1", model: { provider: "mock", modelId: "echo" }, tools: "offline" };
+    else if (command === "model_settings") result = modelSettings(hubId, "1");
     else if (command === "history") {
       const eligible = retained.filter(entry => args.before === undefined || entry.id < Number(args.before)).reverse();
       const items = eligible.slice(0, args.limit);
@@ -88,7 +89,7 @@ test("TUI view budget preserves newest answers and follow-ups after large tool r
     assert.equal(f.requests.find(request => request.command === "admit").args.text, text);
     assert.deepEqual(await new DraftStore(hubId, f.local.env.DECK_CLIENT_STATE_DIRECTORY).list(), []);
     assert.equal(JSON.stringify(f.retained.slice(0, -2)), original);
-    assert.ok(f.requests.every(request => ["status", "history", "activity", "progress", "admit"].includes(request.command)));
+    assert.ok(f.requests.every(request => ["status", "model_settings", "history", "activity", "progress", "admit"].includes(request.command)));
   } finally { await f.close(); }
 });
 
@@ -173,7 +174,7 @@ for (const count of [60, 96]) test(`TUI byte-limited older pages expose every re
     assert.equal(latest.historical, false); assert.equal(flattenParts(latest.entries.at(-1)!.parts), answer);
     assert.equal(f.requests.at(-1).args.before, undefined);
     assert.equal(JSON.stringify(f.retained), original);
-    assert.ok(f.requests.every(request => ["status", "history", "activity", "progress"].includes(request.command)));
+    assert.ok(f.requests.every(request => ["status", "model_settings", "history", "activity", "progress"].includes(request.command)));
   } finally { await f.close(); }
 });
 
@@ -181,7 +182,8 @@ test("live polls retain observed messages across an overlapping window of tool r
   const local = await clientEnv();
   const items: HistoryEntry[] = [{ id: 1, kind: "deck.input", data: { text: "Initial request" } }, { id: 2, kind: "pi.assistant", model: [{ role: "assistant", content: [{ type: "text", text: "Initial reply" }] }] }];
   const session = new TuiSession(async (name, args) => {
-    if (name === "status") return { hubId, hubGuard: 1, mainChatId: "1", chatId: "1", tools: "native" };
+    if (name === "status") return { hubId, mainChatId: "1", chatId: "1", tools: "native" };
+    if (name === "model_settings") return modelSettings(hubId, "1");
     assert.equal(name, "history"); const eligible = items.filter(e => !args.before || e.id < Number(args.before)).slice().reverse();
     const page = eligible.slice(0, 4); return { items: page, ...(page.length < eligible.length ? { next: String(page.at(-1)!.id) } : {}) };
   }, undefined, undefined, local.env.DECK_CLIENT_STATE_DIRECTORY);
@@ -208,7 +210,8 @@ test("TUI wire budget also paginates many tiny parts without skipping hidden can
   try {
     const retained = Array.from({ length: 83 }, (_, i) => ({ id: (i + 1) * 5, kind: "pi.assistant", model: [{ role: "assistant", content: i % 10 === 0 ? [{ type: "thinking", thinking: "PRIVATE_REASONING" }] : Array.from({ length: 256 }, () => ({ type: "text", text: "x" })) }] }));
     const session = new TuiSession(async (name, args) => {
-      if (name === "status") return { hubId, hubGuard: 1, mainChatId: "1", chatId: "1", model: { provider: "mock", modelId: "echo" }, tools: "offline" };
+      if (name === "status") return { hubId, mainChatId: "1", chatId: "1", model: { provider: "mock", modelId: "echo" }, tools: "offline" };
+      if (name === "model_settings") return modelSettings(hubId, "1");
       assert.equal(name, "history");
       const eligible = retained.filter(entry => args.before === undefined || entry.id < Number(args.before)).reverse(), items = eligible.slice(0, Number(args.limit));
       return { items, ...(eligible.length > items.length ? { next: String(items.at(-1)!.id) } : {}) };
@@ -264,7 +267,7 @@ test("real PTY: large retained tool output cannot hide the latest answer or a ne
     assert.match(result.screens.answered, /Complex task request/); assert.doesNotMatch(result.screens.answered, /bash|tool requested|retained entry/);
     const terminal = Buffer.from(result.output, "base64").toString(); assert.doesNotMatch(terminal, /\[view budget\]|DO_NOT_RENDER/);
     const admits = f.requests.filter(request => request.command === "admit"); assert.equal(admits.length, 1); assert.equal(admits[0].args.text, "What happened?");
-    assert.ok(f.requests.every(request => ["status", "history", "activity", "progress", "admit"].includes(request.command)));
+    assert.ok(f.requests.every(request => ["status", "model_settings", "history", "activity", "progress", "admit"].includes(request.command)));
   } finally {
     if (child && child.exitCode === null && child.signalCode === null) child.kill("SIGTERM");
     await closed; await f.close();
@@ -300,7 +303,7 @@ test("real PTY: only the latest tool activity is visible until the next message,
     assert.match(result.screens.answered, /Keep this message/);
     assert.doesNotMatch(result.screens.answered, /latest line|old output|thinking:|tool requested/);
     assert.equal(JSON.stringify(f.retained.slice(0, -2)), original);
-    assert.ok(f.requests.every(request => ["status", "history", "admit"].includes(request.command)));
+    assert.ok(f.requests.every(request => ["status", "model_settings", "history", "admit"].includes(request.command)));
   } finally {
     if (child && child.exitCode === null && child.signalCode === null) child.kill("SIGTERM");
     await closed; await f.close();

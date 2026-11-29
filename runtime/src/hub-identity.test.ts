@@ -13,9 +13,9 @@ test("expected hub guard rejects reads, admissions and stop before dispatch; leg
   const directory = await mkdtemp(join(tmpdir(), "deck-hub-guard-")); const { models } = provider(); let admissions = 0;
   const runtime = await DeckRuntime.open(join(directory, "pi.sqlite"), { models, model, binding: { machineId: "host", cwd: "/saved" }, implementation: IMPLEMENTATION, environment: () => undefined, admissionGuard: async () => { admissions++; } });
   const input = new PassThrough(); const output = new PassThrough(); const decoder = output.pipe(new FrameDecoder()); const frames = decoder[Symbol.asyncIterator](); const serving = serveIpc(runtime, input, output);
-  const request = async (command: string, hubId?: unknown, args = {}) => { input.write(encodeFrame({ version: 1, id: "guard", command, args, ...(hubId === undefined ? {} : { hubId }) })); return (await frames.next()).value as { ok: boolean; result: { hubGuard: number }; error: { code: string } }; };
+  const request = async (command: string, hubId?: unknown, args = {}) => { input.write(encodeFrame({ version: 1, id: "guard", command, args, ...(hubId === undefined ? {} : { hubId }) })); return (await frames.next()).value as { ok: boolean; result: { hubId: string }; error: { code: string } }; };
   try {
-    assert.equal((await request("status")).result.hubGuard, 1);
+    assert.equal((await request("status")).result.hubId, runtime.hubId);
     for (const command of ["status", "history", "admit", "create_task", "import_instructions", "stop", "login_start"]) {
       const result = await request(command, "wrong-hub", { chatId: String(runtime.main.id) }); assert.equal(result.ok, false); assert.equal(result.error.code, "conflict");
     }

@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import test, { type TestContext } from "node:test";
 import { bootstrapPath, StartupFiles } from "./agent-storage.js";
-import { clientEnv } from "./client.test.env.js";
+import { clientEnv, modelSettings } from "./client.test.env.js";
 import { DraftStore } from "./drafts.js";
 import type { RexBootstrapRecord, TuiRequest, TuiResponse } from "./generated/contracts.js";
 import { encodeFrame, FrameDecoder } from "./protocol.js";
@@ -24,7 +24,8 @@ async function fixture(t: TestContext, options: Options = {}) {
     const value = JSON.parse(Buffer.concat(chunks).toString()); calls.push(value);
     const { command, args, id } = value;
     const reply = (result: object) => response.end(JSON.stringify({ version: 1, id, ok: true, result }));
-    if (command === "status") reply({ hubId: record.hubId, hubGuard: 1, rexStartup: 1, mainChatId: "1", chatId: "2", tools: "offline", binding: { kind: "task", title: form.title, machineId: record.machineId, cwd: record.cwd, brief: { problem: form.problem, description: form.description } } });
+    if (command === "status") reply({ hubId: record.hubId, mainChatId: "1", chatId: "2", tools: "offline", binding: { kind: "task", title: form.title, machineId: record.machineId, cwd: record.cwd, brief: { problem: form.problem, description: form.description } } });
+    else if (command === "model_settings") reply(modelSettings(record.hubId, "2"));
     else if (command === "history") reply({ items: entries });
     else if (command === "rex_startup") {
       received.resolve(); await release.promise;
@@ -89,7 +90,7 @@ async function fixture(t: TestContext, options: Options = {}) {
     assert.deepEqual(await files.read("completed.json"), { version: 1 });
     assert.equal(await indexes.read(`${record.id}.json`), undefined);
   };
-  const noAdmission = () => assert.deepEqual(calls.filter(c => !["status", "history", "rex_startup"].includes(c.command)), []);
+  const noAdmission = () => assert.deepEqual(calls.filter(c => !["status", "model_settings", "history", "rex_startup"].includes(c.command)), []);
   return { start, release: () => release.resolve(), pending, completed, noAdmission, calls, files, form, store, legacy, draftBytes, record };
 }
 

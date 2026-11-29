@@ -168,7 +168,7 @@ test("managed child attachment allows its own model settings only on the assigne
       const inner = JSON.parse(response.result.body); assert.ok(inner.ok, JSON.stringify(inner)); return inner.result;
     };
     const status = await call("status"); assert.equal(status.binding.managedParentChatId, parentId); assert.equal(status.binding.kind, "task");
-    assert.equal(status.managedChildren, 1); assert.equal(status.managedChildOpen, 1);
+    assert.equal(status.managedChildren, 1);
     assert.equal(status.activity, undefined);
     const { selection } = await call("model_settings"), chosen = { ...selection, thinkingLevel: "high" };
     assert.notDeepEqual(chosen, selection);

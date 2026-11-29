@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { clientEnv } from "./client.test.env.js";
+import { clientEnv, modelSettings } from "./client.test.env.js";
 import { TuiSession, validReply } from "./tui-session.js";
 import type { ActivitySnapshot, SubagentSnapshot } from "./generated/contracts.js";
 
@@ -12,7 +12,8 @@ for (const taskMode of [false, true]) {
     const machine = "a".repeat(32), hub = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
     const session = new TuiSession(async (command, args) => {
       calls.push({ command, args }); const chatId = String(args.chatId ?? "2");
-      if (command === "status") return { hubId: hub, hubGuard: 1, mainChatId: "1", chatId, model: { provider: "mock", modelId: "echo" }, tools: "offline", binding: { kind: "task", title: "Parent", machineId: machine, cwd: "/saved" } };
+      if (command === "status") return { hubId: hub, mainChatId: "1", chatId, model: { provider: "mock", modelId: "echo" }, tools: "offline", binding: { kind: "task", title: "Parent", machineId: machine, cwd: "/saved" } };
+      if (command === "model_settings") return modelSettings(hub, chatId);
       const activity: ActivitySnapshot = { chatId, busy: false, queued: 0, tools: [], omittedTools: 0, compactions: 0, compactionFailed: false, ...(children ? { subagents: children } : {}) };
       if (command === "history" || command === "activity") assert.equal(args.includeSubagents, true);
       if (command === "history") return { items: [{ id: args.before ? 9 : 10, kind: "deck.input", data: { text: "Retained" } }], next: args.before ? "9" : "10", ...(!omitActivity ? { activity } : {}) };
@@ -53,7 +54,7 @@ for (const taskMode of [false, true]) {
         children = { chatId: "4", items: [], hasMore: false };
         assert.equal((await poll()).subagents!.chatId, "4");
       }
-      assert.ok(calls.every(call => ["status", "history", "activity", "progress"].includes(call.command)));
+      assert.ok(calls.every(call => ["status", "model_settings", "history", "activity", "progress"].includes(call.command)));
     } finally { await local.close(); }
   });
 }

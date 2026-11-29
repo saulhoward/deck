@@ -18,7 +18,6 @@ test("Rex startup wire requires explicit hub and exact intent/block arguments; n
   const input = new PassThrough(); const output = new PassThrough(); const decoder = output.pipe(new FrameDecoder()); const frames = decoder[Symbol.asyncIterator](); const serving = serveIpc(runtime, input, output);
   const send = async (command: string, args = {}, hubId?: string) => { input.write(encodeFrame({ version: 1, id: "startup-wire", command, args, ...(hubId ? { hubId } : {}) })); return (await frames.next()).value as { ok: boolean; result: Record<string, unknown>; error: { code: string } }; };
   try {
-    assert.equal((await send("status")).result.rexStartup, 1);
     const chat = await runtime.createTask("Rex", { machineId: "host", cwd: "/saved" }); const id = String(chat.id);
     const task = await runtime.allocateTerminal(id, "allocate", { executable: "/tools/rex", client: "/tools/deck", server: "unix:///tmp/rex.sock", hostId: uuid, instanceId: uuid, port: 52800 }); await within(entered.promise);
     const args = { chatId: id, allocationId: plan.allocationId, blockId: `block:${uuid}` };

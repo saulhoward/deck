@@ -6,7 +6,7 @@ import { createServer } from "node:http";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
-import { clientEnv } from "./client.test.env.js";
+import { clientEnv, modelSettings } from "./client.test.env.js";
 import { DraftStore } from "./drafts.js";
 import { hubCommand } from "./hub-client.js";
 import { TuiSession, validRequest, validReply } from "./tui-session.js";
@@ -15,7 +15,7 @@ import type { TuiRequest, ChatListItem } from "./generated/contracts.js";
 const hub = "12345678-1234-4234-8234-123456789abc";
 async function fixture() {
   const local = await clientEnv(); const requests: any[] = [];
-  const flags = { loseManagedOpenOnce: false, managedOpen: false, parentRex: false, badParentMachine: false, badParentCwd: false, badOpenAck: false, managed: false, badManagedAck: false, phase1: false, badBriefAck: false, legacyBriefHub: false, loseCreateOnce: false, offlineReadsAfterCreate: false, noRex: false, loseCreate: false, loseOpen: false, badSelect: false, badList: false, sparse: false, badRex: false };
+  const flags = { loseManagedOpenOnce: false, parentRex: false, badParentMachine: false, badParentCwd: false, badOpenAck: false, managed: false, badManagedAck: false, phase1: false, badBriefAck: false, legacyBriefHub: false, loseCreateOnce: false, offlineReadsAfterCreate: false, noRex: false, loseCreate: false, loseOpen: false, badSelect: false, badList: false, sparse: false, badRex: false };
   const chats: ChatListItem[] = [
     { chatId: "1", kind: "main", title: "Main", machineId: "saved-worker", cwd: "/saved/main" },
     { chatId: "2", kind: "task", title: "Existing task", machineId: "other-worker", cwd: "/saved/task" },
@@ -28,7 +28,8 @@ async function fixture() {
     // Keep the lost-ACK case stale until its explicit retry. A fast successful
     // background read must not hide the disconnected rendering path.
     if (flags.offlineReadsAfterCreate && chats.some(c => c.chatId === "3") && (command === "status" || command === "history")) { response.destroy(); return; }
-    if (command === "status") result = { hubId: hub, hubGuard: 1, ...(flags.managed ? { managedChildren: 1, managedChildProblem: 1 } : {}), ...(flags.managedOpen ? { managedChildOpen: 1 } : {}), ...(flags.phase1 ? { taskBrief: 1, hostInventory: 1 } : {}), ...(flags.noRex ? {} : { rexOpen: 1 }), rexStartup: 1, mainChatId: "1", chatId: flags.badSelect ? "1" : chat.chatId, binding: chat, tools: "offline", activity: { scheduling: "running", tasks: [{ record: { otherTaskText: "OTHER_TASK_CONTENT" }, state: {} }], submissions: [] } };
+    if (command === "status") result = { hubId: hub, ...(flags.managed ? { managedChildren: 1 } : {}), ...(flags.phase1 ? { hostInventory: 1 } : {}), ...(flags.noRex ? {} : { rexOpen: 1 }), mainChatId: "1", chatId: flags.badSelect ? "1" : chat.chatId, binding: chat, tools: "offline", activity: { scheduling: "running", tasks: [{ record: { otherTaskText: "OTHER_TASK_CONTENT" }, state: {} }], submissions: [] } };
+    else if (command === "model_settings") result = modelSettings(hub, args.chatId);
     else if (command === "history") result = { items: [{ id: Number(chat.chatId) * 100, kind: "deck.input", data: { text: `history for ${chat.chatId}` } }], next: String(Number(chat.chatId) * 100) };
     else if (command === "list_hosts") result = { sampledAtMs: 1, items: [{ machineId: "a".repeat(32), kind: "local", rex: true, connection: "local" }, { machineId: "b".repeat(32), kind: "worker", rex: true, connection: "offline" }] };
     else if (command === "list_chats") result = flags.badList ? { items: [chats[1], chats[0]] } : flags.sparse && !args.after ? { items: [], next: "1" } : { items: chats.filter((c) => Number(c.chatId) > Number(args.after ?? 0)) };
@@ -325,7 +326,7 @@ for (const brief of [undefined, { description: "Not the problem" }, { problem: "
     assert.equal(terminal.split("\x1b[22;2t").length - 1, 1);
     assert.equal(terminal.split("\x1b[23;2t").length - 1, 1);
     assert.ok(terminal.indexOf("\x1b[23;2t") > terminal.lastIndexOf("\x1b]2;"), "Detach restores the terminal title after the final update");
-    assert.ok(f.requests.every(r => ["status", "history", "activity"].includes(r.command)), "Title changes are presentation only");
+    assert.ok(f.requests.every(r => ["status", "model_settings", "history", "activity"].includes(r.command)), "Title changes are presentation only");
   } finally { await f.close(); }
 });
 
@@ -409,7 +410,7 @@ test("managed creation refuses an old hub and locked task clients before drafts/
     await assert.rejects(f.act("create", { taskForm: form }), /Hub lacks managed children/);
     assert.deepEqual(await new DraftStore(hub, f.local.env.DECK_CLIENT_STATE_DIRECTORY).list(), []);
     f.flags.managed = true;
-    const task = f.taskSession(); await task.registerStartup(hub, `block:${hub}`);
+    const task = f.taskSession(); await task.registerStartup(hub, `block:${hub}`); await task.handle({ version: 1, id: "observe", action: "poll" });
     await assert.rejects(task.handle({ version: 1, id: "1", action: "create", taskForm: form }), /locked/);
     assert.ok(!f.requests.some(r => r.command.startsWith("create_") || r.command === "admit"));
   } finally { await f.close(); }
@@ -443,10 +444,10 @@ test("real PTY: new-child preserves a legacy active form then creates a self-par
 });
 
 for (const managed of [false, true]) test(`registered ${managed ? "managed" : "ordinary"} task TUI creates its own child, clears the exact draft before scoped open and remains in the parent`, async () => {
-  const f = await fixture(); Object.assign(f.flags, { managed: true, managedOpen: true, parentRex: true, phase1: true });
+  const f = await fixture(); Object.assign(f.flags, { managed: true, parentRex: true, phase1: true });
   if (managed) f.chats[1]!.managedParentChatId = "1";
   try {
-    const task = f.taskSession(); await task.registerStartup(hub, `block:${hub}`);
+    const task = f.taskSession(); await task.registerStartup(hub, `block:${hub}`); await task.handle({ version: 1, id: "observe", action: "poll" });
     const form = { title: "Own child", managedParentChatId: "2", problem: " exact 日本語\n", description: "preserve trailing spaces  " };
     const created = await task.handle({ version: 1, id: "create", action: "create", taskForm: form });
     assert.equal(created.chatId, "2"); assert.equal(created.clientMode, "task"); assert.equal(created.draft, null);
@@ -469,17 +470,17 @@ for (const managed of [false, true]) test(`registered ${managed ? "managed" : "o
 });
 
 for (const reason of ["capability", "unallocated", "machine", "cwd", "chat"] as const) test(`task child composer refuses ${reason} preflight before reserving a draft or creating anything`, async () => {
-  const f = await fixture(); Object.assign(f.flags, { managed: true, managedOpen: reason !== "capability", parentRex: reason !== "unallocated", phase1: true });
+  const f = await fixture(); Object.assign(f.flags, { managed: reason !== "capability", parentRex: reason !== "unallocated", phase1: true });
   f.flags.badParentMachine = reason === "machine"; f.flags.badParentCwd = reason === "cwd"; f.flags.badRex = reason === "chat";
   try {
-    const task = f.taskSession(); await task.registerStartup(hub, `block:${hub}`);
+    const task = f.taskSession(); await task.registerStartup(hub, `block:${hub}`); await task.handle({ version: 1, id: "observe", action: "poll" });
     await assert.rejects(task.handle({ version: 1, id: "create", action: "create", taskForm: { title: "Must stay unsent", managedParentChatId: "2" } }));
     assert.equal((await task.handle({ version: 1, id: "poll", action: "poll" })).draft, null);
     assert.equal(f.requests.filter(r => r.command === "rex_status").length, reason === "capability" ? 0 : 1);
     assert.ok(!f.requests.some(r => r.command.startsWith("create_") || ["open_managed_child", "rex_open", "admit"].includes(r.command)));
     assert.deepEqual(await new DraftStore(hub, f.local.env.DECK_CLIENT_STATE_DIRECTORY).list(), []);
     // A refused new form does not leave an in-memory reservation either.
-    Object.assign(f.flags, { managedOpen: true, parentRex: true, badParentMachine: false, badParentCwd: false, badRex: false });
+    Object.assign(f.flags, { managed: true, parentRex: true, badParentMachine: false, badParentCwd: false, badRex: false });
     await task.handle({ version: 1, id: "refresh", action: "poll" });
     await assert.rejects(task.handle({ version: 1, id: "retry", action: "retry" }), /No pending draft/);
     if (reason !== "capability") assert.equal((await task.handle({ version: 1, id: "create2", action: "create", taskForm: { title: "Now allowed", managedParentChatId: "2" } })).draft, null);
@@ -487,9 +488,9 @@ for (const reason of ["capability", "unallocated", "machine", "cwd", "chat"] as 
 });
 
 for (const badAck of [false, true]) test(`task own-child ${badAck ? "malformed" : "lost"} creation ACK retains exact saved request across polls/restart; explicit retry opens only after acknowledgement`, async () => {
-  const f = await fixture(); Object.assign(f.flags, { managed: true, managedOpen: true, parentRex: true, phase1: true, badManagedAck: badAck, loseCreateOnce: !badAck });
+  const f = await fixture(); Object.assign(f.flags, { managed: true, parentRex: true, phase1: true, badManagedAck: badAck, loseCreateOnce: !badAck });
   try {
-    const task = f.taskSession(); await task.registerStartup(hub, `block:${hub}`);
+    const task = f.taskSession(); await task.registerStartup(hub, `block:${hub}`); await task.handle({ version: 1, id: "observe", action: "poll" });
     const form = { title: "Exact own child", managedParentChatId: "2", problem: "  exact\n日本語", description: "Own child brief" };
     await assert.rejects(task.handle({ version: 1, id: "create", action: "create", taskForm: form }));
     const store = new DraftStore(hub, f.local.env.DECK_CLIENT_STATE_DIRECTORY), saved = (await store.list())[0]!;
@@ -515,9 +516,9 @@ for (const badAck of [false, true]) test(`task own-child ${badAck ? "malformed" 
 });
 
 for (const badAck of [false, true]) test(`task child ${badAck ? "malformed open ACK" : "lost open ACK"} never recreates or reopens implicitly; childOpen retains parent snapshot`, async () => {
-  const f = await fixture(); Object.assign(f.flags, { managed: true, managedOpen: true, parentRex: true, phase1: true, loseOpen: !badAck, badOpenAck: badAck });
+  const f = await fixture(); Object.assign(f.flags, { managed: true, parentRex: true, phase1: true, loseOpen: !badAck, badOpenAck: badAck });
   try {
-    const task = f.taskSession(); await task.registerStartup(hub, `block:${hub}`);
+    const task = f.taskSession(); await task.registerStartup(hub, `block:${hub}`); await task.handle({ version: 1, id: "observe", action: "poll" });
     const created = await task.handle({ version: 1, id: "create", action: "create", taskForm: { title: "Created exactly once", managedParentChatId: "2" } });
     assert.match(created.notice, /Child 3 created; same-session Rex open unconfirmed/); assert.match(created.notice, /:child-open 3/); assert.equal(created.draft, null);
     const store = new DraftStore(hub, f.local.env.DECK_CLIENT_STATE_DIRECTORY); assert.deepEqual(await store.list(), []);
@@ -544,9 +545,9 @@ for (const badAck of [false, true]) test(`task child ${badAck ? "malformed open 
 });
 
 test("own-parent creation and childOpen do not grant read-only inspectors or forged forms participation", async () => {
-  const f = await fixture(); Object.assign(f.flags, { managed: true, managedOpen: true, parentRex: true, phase1: true });
+  const f = await fixture(); Object.assign(f.flags, { managed: true, parentRex: true, phase1: true });
   try {
-    const task = f.taskSession(); await task.registerStartup(hub, `block:${hub}`);
+    const task = f.taskSession(); await task.registerStartup(hub, `block:${hub}`); await task.handle({ version: 1, id: "observe", action: "poll" });
     const readonly = f.taskSession(); await readonly.handle({ version: 1, id: "poll", action: "poll" });
     const before = f.requests.length;
     for (const parent of ["1", "3"]) await assert.rejects(task.handle({ version: 1, id: "forge", action: "create", taskForm: { title: "forged", managedParentChatId: parent } }), /locked/);
@@ -557,7 +558,7 @@ test("own-parent creation and childOpen do not grant read-only inspectors or for
 });
 
 for (const loseOpen of [false, true]) test(`real PTY: required new-child problem self-parents and ${loseOpen ? "recovers lost open explicitly" : "opens scoped child"} while preserving unsent prompt`, { skip: !binary, timeout: 30_000 }, async () => {
-  const f = await fixture(); Object.assign(f.flags, { managed: true, managedOpen: true, parentRex: true, phase1: true, loseManagedOpenOnce: loseOpen });
+  const f = await fixture(); Object.assign(f.flags, { managed: true, parentRex: true, phase1: true, loseManagedOpenOnce: loseOpen });
   try {
     const command = (text: string) => [{ keys: text }, { wait: "client idle" }, { keys: "\r" }];
     const steps: object[] = [
@@ -580,7 +581,7 @@ for (const loseOpen of [false, true]) test(`real PTY: required new-child problem
     const opens = f.requests.filter(r => r.command === "open_managed_child"); assert.equal(opens.length, loseOpen ? 2 : 1);
     assert.ok(opens.every(r => r.args.chatId === "2" && r.args.childId === "3" && r.args.port === f.port));
     if (loseOpen) assert.notEqual(opens[0].args.requestId, opens[1].args.requestId);
-    assert.ok(f.requests.filter(r => ["status", "history"].includes(r.command)).every(r => r.args.chatId === "2"));
+    assert.ok(f.requests.filter(r => ["status", "model_settings", "history"].includes(r.command)).every(r => r.args.chatId === "2"));
     assert.equal(f.requests.filter(r => r.command === "rex_status").length, 1);
     assert.ok(!f.requests.some(r => ["rex_open", "admit", "create_task", "create_task_brief", "list_chats"].includes(r.command)));
     assert.deepEqual(await new DraftStore(hub, f.local.env.DECK_CLIENT_STATE_DIRECTORY).list(), []);
@@ -588,7 +589,7 @@ for (const loseOpen of [false, true]) test(`real PTY: required new-child problem
 });
 
 test("real PTY: failed new-child parent Rex preflight preserves editable unsent prompt without mutation uncertainty", { skip: !binary, timeout: 30_000 }, async () => {
-  const f = await fixture(); Object.assign(f.flags, { managed: true, managedOpen: true, phase1: true });
+  const f = await fixture(); Object.assign(f.flags, { managed: true, phase1: true });
   try {
     const child = spawn("python3", [resolve("scripts/tui-pty-test.py"), binary!, "agent", "--tui", "--port", String(f.port), "--task", "2", "--hub-id", hub, "--rex-allocation", hub], { env: { ...f.local.env, DECK_NODE: process.execPath, REX_BLOCK: `block:${hub}` } });
     const closed = once(child, "close"); let out = "", errors = ""; child.stdout.on("data", c => out += String(c)); child.stderr.on("data", c => errors += String(c));

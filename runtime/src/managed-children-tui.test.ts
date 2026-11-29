@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { clientEnv } from "./client.test.env.js";
+import { clientEnv, modelSettings } from "./client.test.env.js";
 import { TuiSession, validReply } from "./tui-session.js";
 import type { ActivitySnapshot, ManagedChildSnapshot } from "./generated/contracts.js";
 
@@ -12,7 +12,8 @@ for (const taskMode of [false, true]) {
     const machine = "a".repeat(32), hub = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
     const session = new TuiSession(async (command, args) => {
       calls.push({ command, args }); const chatId = String(args.chatId ?? "2");
-      if (command === "status") return { hubId: hub, hubGuard: 1, mainChatId: "1", chatId, model: { provider: "mock", modelId: "echo" }, tools: "offline", binding: { kind: "task", title: "Parent", machineId: machine, cwd: "/saved" } };
+      if (command === "status") return { hubId: hub, mainChatId: "1", chatId, model: { provider: "mock", modelId: "echo" }, tools: "offline", binding: { kind: "task", title: "Parent", machineId: machine, cwd: "/saved" } };
+      if (command === "model_settings") return modelSettings(hub, chatId);
       const activity: ActivitySnapshot = { chatId, busy: false, queued: 0, tools: [], omittedTools: 0, compactions: 0, compactionFailed: false, subagents: { chatId, items: [{ chatId: "9", title: "Captured helper" }], hasMore: false }, ...(children ? { children } : {}) };
       if (command === "history" || command === "activity") assert.equal(args.includeChildren, true);
       if (fail && (command === "activity" || command === "history")) throw new Error("read unavailable");
@@ -60,7 +61,7 @@ for (const taskMode of [false, true]) {
         children = { chatId: "4", items: [], hasMore: false };
         assert.equal((await poll()).children!.chatId, "4");
       }
-      assert.ok(calls.every(call => ["status", "history", "activity", "progress"].includes(call.command)));
+      assert.ok(calls.every(call => ["status", "model_settings", "history", "activity", "progress"].includes(call.command)));
     } finally { await local.close(); }
   });
 }
@@ -68,18 +69,19 @@ for (const taskMode of [false, true]) {
 test("captured subagent inspection never sends includeChildren in closed options and cannot inherit a parent's managed list", async () => {
   const local = await clientEnv(), hub = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", machine = "a".repeat(32);
   const calls: { command: string; args: Record<string, any> }[] = [];
-  const status = (child: boolean) => ({ hubId: hub, hubGuard: 1, mainChatId: "1", chatId: child ? "3" : "2", model: { provider: "mock", modelId: "echo" }, tools: "offline",
+  const status = (child: boolean) => ({ hubId: hub, mainChatId: "1", chatId: child ? "3" : "2", model: { provider: "mock", modelId: "echo" }, tools: "offline",
     binding: { machineId: machine, cwd: "/saved", kind: child ? "subagent" : "task", title: "Task", ...(child ? { parentChatId: "2", ownerTaskId: "1", agentName: "WM001", agentNameAlgorithm: "subagent-v1" } : {}) } });
   const activity = (chatId: string): ActivitySnapshot => ({ chatId, busy: false, queued: 0, tools: [], omittedTools: 0, compactions: 0, compactionFailed: false,
     ...(chatId === "2" ? { children: { chatId, items: [{ chatId: "4", title: "Managed" }], hasMore: false } } : {}) });
   const session = new TuiSession(async (command, args) => {
     calls.push({ command, args });
     if (command === "status") return status(false);
+    if (command === "model_settings") return modelSettings(hub, "2");
     if (command === "history") { assert.equal(args.includeChildren, true); return { items: [], activity: activity("2") }; }
     assert.equal(command, "subagent_view"); assert.equal(args.chatId, "2");
     const options = args.options as Record<string, unknown> | undefined;
     assert.equal(options?.includeChildren, undefined);
-    const result = args.operation === "status" ? status(true) : args.operation === "history" ? { items: [], activity: activity("3") } : args.operation === "activity" ? activity("3") : { version: 1, chatId: "3", provisional: true };
+    const result = args.operation === "status" ? status(true) : args.operation === "model_settings" ? modelSettings(hub, "3") : args.operation === "history" ? { items: [], activity: activity("3") } : args.operation === "activity" ? activity("3") : { version: 1, chatId: "3", provisional: true };
     return { hubId: hub, parentChatId: "2", childId: "3", operation: args.operation, ...(args.name ? { name: args.name } : {}), result };
   }, "2", hub, local.env.DECK_CLIENT_STATE_DIRECTORY);
   try {
@@ -91,6 +93,6 @@ test("captured subagent inspection never sends includeChildren in closed options
     assert.equal((await session.handle({ version: 1, id: "live", action: "poll" })).children, undefined);
     assert.equal((await session.handle({ version: 1, id: "parent", action: "parent" })).children!.chatId, "2");
     assert.ok(calls.some(call => call.command === "subagent_view" && call.args.operation === "activity"));
-    assert.ok(calls.every(call => ["status", "history", "subagent_view"].includes(call.command)));
+    assert.ok(calls.every(call => ["status", "model_settings", "history", "subagent_view"].includes(call.command)));
   } finally { await local.close(); }
 });
