@@ -46,7 +46,7 @@ test("Phase 1 shared semantic corpus and UTF-8 bounds", async () => {
 });
 
 test("host observation timeout retains one correlation and consumes late replies without cached health", { timeout: 10_000 }, async () => {
-  const files = new RoutedFiles(local, {} as PipeFiles, { hubId: "hub", hosts: [] });
+  const files = new RoutedFiles(local, {} as PipeFiles);
   const calls: string[] = []; let release!: (v: FileResult) => void;
   const pending = new Promise<FileResult>(r => release = r);
   // Test-only pipe substitute: production routes still come exclusively from inherited descriptors.

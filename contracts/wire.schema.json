@@ -30,9 +30,6 @@
       }, "required": ["outcome", "action", "preserveDrafts", "automaticMutationRetry"]
     },
     "MachineIdentity": { "type": "string", "pattern": "^[a-f0-9]{32}$(?![\\s\\S])" },
-    "TailNodeId": { "type": "string", "pattern": "^n[a-zA-Z0-9]{1,127}$(?![\\s\\S])" },
-    "TailUserId": { "description": "Canonical unsigned 64-bit decimal, checked semantically without conversion through a JS number.", "type": "string", "pattern": "^[0-9]{1,20}$(?![\\s\\S])" },
-    "TailPeer": { "type": "object", "additionalProperties": false, "properties": { "nodeId": { "$ref": "#/$defs/TailNodeId" }, "userId": { "$ref": "#/$defs/TailUserId" } }, "required": ["nodeId", "userId"] },
     "WorkerCapability": { "enum": ["files", "bash", "rex", "mcp", "launcher"] },
     "WorkerCapabilities": { "type": "array", "minItems": 1, "maxItems": 5, "items": { "$ref": "#/$defs/WorkerCapability" } },
     "WorkerRexClient": { "type": "object", "additionalProperties": false, "properties": { "executable": { "type": "string", "minLength": 1, "maxLength": 4096 }, "socket": { "type": "string", "minLength": 1, "maxLength": 100 } }, "required": ["executable", "socket"] },
@@ -58,33 +55,10 @@
     "LauncherOpened": { "type": "object", "additionalProperties": false, "properties": { "hubId": { "$ref": "#/$defs/RexUuid" }, "machineId": { "$ref": "#/$defs/MachineIdentity" }, "ack": { "$ref": "#/$defs/RexOpenAck" } }, "required": ["hubId", "machineId", "ack"] },
     "LauncherAdopted": { "type": "object", "additionalProperties": false, "properties": { "hubId": { "$ref": "#/$defs/RexUuid" }, "machineId": { "$ref": "#/$defs/MachineIdentity" }, "ack": { "$ref": "#/$defs/RexAdoptAck" } }, "required": ["hubId", "machineId", "ack"] },
     "LauncherInspection": { "type": "object", "additionalProperties": false, "properties": { "hubId": { "$ref": "#/$defs/RexUuid" }, "machineId": { "$ref": "#/$defs/MachineIdentity" }, "status": { "$ref": "#/$defs/RexStatusSnapshot" }, "inspection": { "$ref": "#/$defs/RexInspectionSnapshot" } }, "required": ["hubId", "machineId", "status", "inspection"] },
-    "RemoteHost": {
-      "description": "Local operator registration, not a peer claim. Worker implementation and capabilities must occur together; client-only registrations omit both.",
-      "type": "object", "additionalProperties": false,
-      "properties": { "machineId": { "$ref": "#/$defs/MachineIdentity" }, "peer": { "$ref": "#/$defs/TailPeer" }, "client": { "type": "boolean" }, "implementation": { "$ref": "#/$defs/Sha256" }, "capabilities": { "$ref": "#/$defs/WorkerCapabilities" }, "listen": { "type": "string", "minLength": 1, "maxLength": 128 }, "rexClient": { "$ref": "#/$defs/WorkerRexClient" } }, "required": ["machineId", "peer", "client"]
-    },
-    "RemoteRegistry": {
-      "description": "Explicit pinned authority for one hub. Semantic validation rejects duplicate machine/node IDs, missing roles and noncanonical capabilities. Not network enrollment.",
-      "type": "object", "additionalProperties": false,
-      "properties": { "version": { "const": 1 }, "hubId": { "$ref": "#/$defs/TransportId" }, "hosts": { "type": "array", "maxItems": 64, "items": { "$ref": "#/$defs/RemoteHost" } } }, "required": ["version", "hubId", "hosts"]
-    },
-    "RemoteCheckSnapshot": {
-      "description": "Read-only local registration check. Neither a transport connection nor native-effect or client readiness evidence.",
-      "type": "object", "additionalProperties": false,
-      "properties": { "version": { "const": 1 }, "hubId": { "$ref": "#/$defs/TransportId" }, "machineId": { "$ref": "#/$defs/MachineIdentity" }, "registered": { "const": true }, "client": { "type": "boolean" }, "worker": { "type": "boolean" }, "connection": { "const": "not_checked" } }, "required": ["version", "hubId", "machineId", "registered", "client", "worker", "connection"]
-    },
     "RemoteWorkerHello": {
-      "description": "A claim on an already peer-verified connection; never proof of identity. connectionId must match a fresh hub-issued challenge.",
+      "description": "A claim on a loopback connection from an enrolled worker's Rex tunnel; never proof of identity. connectionId must match a fresh hub-issued challenge.",
       "type": "object", "additionalProperties": false,
       "properties": { "version": { "const": 1 }, "hubId": { "$ref": "#/$defs/TransportId" }, "machineId": { "$ref": "#/$defs/MachineIdentity" }, "connectionId": { "$ref": "#/$defs/Sha256" }, "implementation": { "$ref": "#/$defs/Sha256" }, "capabilities": { "$ref": "#/$defs/WorkerCapabilities" }, "rexClient": { "$ref": "#/$defs/WorkerRexClient" } }, "required": ["version", "hubId", "machineId", "connectionId", "implementation", "capabilities"]
-    },
-    "RemoteWorkerConfig": {
-      "type": "object", "additionalProperties": false,
-      "properties": { "version": { "const": 1 }, "machineId": { "$ref": "#/$defs/MachineIdentity" }, "hubId": { "$ref": "#/$defs/TransportId" }, "hubPeer": { "$ref": "#/$defs/TailPeer" }, "hubAddress": { "type": "string", "minLength": 1, "maxLength": 128 }, "rexClient": { "$ref": "#/$defs/WorkerRexClient" }, "mcp": { "$ref": "#/$defs/NativePath" }, "launcher": { "type": "boolean" } }, "required": ["version", "machineId", "hubId", "hubPeer", "hubAddress"]
-    },
-    "RemoteRuntimeRoutes": {
-      "type": "object", "additionalProperties": false,
-      "properties": { "hubId": { "$ref": "#/$defs/TransportId" }, "hosts": { "type": "array", "maxItems": 8, "items": { "type": "object", "additionalProperties": false, "properties": { "machineId": { "$ref": "#/$defs/MachineIdentity" }, "mcp": { "type": "boolean" }, "launcher": { "type": "boolean" }, "readFd": { "type": "integer", "minimum": 3, "maximum": 2147483647 }, "writeFd": { "type": "integer", "minimum": 3, "maximum": 2147483647 }, "controlFd": { "type": "integer", "minimum": 3, "maximum": 2147483647 }, "clientReadFd": { "type": "integer", "minimum": 3, "maximum": 2147483647 }, "clientWriteFd": { "type": "integer", "minimum": 3, "maximum": 2147483647 }, "rexClient": { "$ref": "#/$defs/WorkerRexClient" } }, "required": ["machineId", "readFd", "writeFd", "controlFd"] } } }, "required": ["hubId", "hosts"]
     },
     "RexWorkerRegistration": {
       "description": "Automatic registration over a Rex-authenticated loopback tunnel. Identity is internal; no caller-supplied Tailscale attestation. Capabilities/client configuration are pinned exactly.",

@@ -42,7 +42,7 @@ export function parseRexRoutes(bytes: string, localMachine: string, reserved: nu
 export class RexRoutedFiles extends RoutedFiles {
   private readonly slots: { pipe: PipeFiles; registration: RexWorkerRegistration | undefined; activated: boolean }[] = [];
   constructor(machineId: string, local: PipeFiles, readonly routes: RexRuntimeRoutes) {
-    super(machineId, local, { hubId: routes.hubId ?? "not-yet-bound", hosts: [] });
+    super(machineId, local);
     try {
       for (const slot of routes.slots) {
         const pipe = new PipeFiles(slot.readFd, slot.writeFd, slot.controlFd);

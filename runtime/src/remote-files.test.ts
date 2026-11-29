@@ -8,7 +8,7 @@ const local = "a".repeat(32), remote = "b".repeat(32);
 test("routing never falls back from an unavailable saved host or enables remote Rex", async () => {
   let calls = 0, closed = false;
   const native = { call: async () => { calls++; return { ok: true, output: "local" }; }, close: async () => { closed = true; } } as unknown as PipeFiles;
-  const files = new RoutedFiles(local, native, { hubId: "hub", hosts: [] });
+  const files = new RoutedFiles(local, native);
   assert.equal((await files.call({ machineId: remote, cwd: "/remote" }, "1", "write", { path: "file", content: "never local" })).code, "offline");
   assert.equal((await files.call({ machineId: remote, cwd: "/remote" }, "2", "rex_allocate", { plan: "{}" })).code, "offline");
   assert.equal(calls, 0);
