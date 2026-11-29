@@ -2,6 +2,7 @@
 """Small real-PTY test driver, not production terminal infrastructure.
 Reads an action list on stdin, runs only the supplied test client/loopback port.
 """
+import array
 import base64
 import errno
 import fcntl
@@ -119,18 +120,32 @@ def pump(seconds, frame_after=None):
             if read_chunk is not None or (frame_after is not None and output.find(b"\x1b[?2026l", frame_after) >= 0):
                 return
 
+def unread_input():
+    # On macOS the master's FIONREAD counts input the client has not read yet.
+    # Linux reports the client's unread output there instead, so skip it.
+    if sys.platform != "darwin":
+        return 0
+    count = array.array("i", [0])
+    fcntl.ioctl(master, termios.FIONREAD, count, True)
+    return count[0]
+
 def send(data, seconds=6):
     # A terminal keeps reading output while it writes input. A blocking burst
     # lets the client fill the output buffer, stop reading input and deadlock
     # with this driver (macOS PTY buffers are small), so interleave and bound.
+    # Then let the client read what was sent, so a later checkpoint cannot
+    # overtake keys it has not seen. A suspended client may legitimately stop
+    # reading, so that wait gives up quietly at the deadline.
     end = time.monotonic() + seconds
     flags = fcntl.fcntl(master, fcntl.F_GETFL)
     fcntl.fcntl(master, fcntl.F_SETFL, flags | os.O_NONBLOCK)
     try:
-        while data:
+        while data or unread_input():
             if time.monotonic() >= end:
+                if not data:
+                    return
                 raise AssertionError("Client stopped reading input with %d bytes unsent: %r" % (len(data), output[-6000:]))
-            readers, writers, _ = select.select([master], [master], [], min(.02, max(0, end - time.monotonic())))
+            readers, writers, _ = select.select([master], [master] if data else [], [], min(.02, max(0, end - time.monotonic())))
             if readers and not read_available():
                 return
             if writers:
