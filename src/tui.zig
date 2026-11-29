@@ -3427,6 +3427,7 @@ test "bridge loss cancels an unsent queue without admitting or clearing the prom
     defer Native.close(pipe[0]);
     Native.close(pipe[1]); // EOF on the helper reply channel.
     var bridge: Bridge = .{ .a = a, .io = std.testing.io, .child = .{ .id = null, .thread_handle = {}, .stdin = null, .stdout = .{ .handle = pipe[0], .flags = .{ .nonblocking = false } }, .stderr = null, .request_resource_usage_statistics = false }, .pending = .{ .version = 1, .id = "poll", .action = .poll } };
+    defer bridge.input.deinit(a);
     var model = try testChatModel(a, &bridge);
     defer model.deinit();
     var ctx: fw.EventContext = .{ .io = std.testing.io, .alloc = a, .cmds = .empty };
@@ -4552,11 +4553,7 @@ const SelectionTestPipe = struct {
     fn respond(self: *@This(), model: *Model, ctx: *fw.EventContext, response: wire.TuiResponse) !void {
         const bytes = try std.json.Stringify.valueAlloc(std.testing.allocator, response, .{});
         defer std.testing.allocator.free(bytes);
-        const file: std.Io.File = .{ .handle = self.peer_write, .flags = .{ .nonblocking = false } };
-        var header: [4]u8 = undefined;
-        std.mem.writeInt(u32, &header, @intCast(bytes.len), .big);
-        try file.writeStreamingAll(std.testing.io, &header);
-        try file.writeStreamingAll(std.testing.io, bytes);
+        try @import("frame.zig").write(std.testing.io, self.peer_write, bytes, bytes.len, .{});
         stopping.store(false, .monotonic);
         try Model.event(model, ctx, .tick);
     }

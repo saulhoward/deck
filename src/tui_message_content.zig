@@ -254,14 +254,6 @@ const TestServer = struct {
             self.failure = err;
         };
     }
-    fn readExact(fd: std.posix.fd_t, bytes: []u8) !void {
-        var used: usize = 0;
-        while (used < bytes.len) {
-            const n = try std.posix.read(fd, bytes[used..]);
-            if (n == 0) return error.EndOfStream;
-            used += n;
-        }
-    }
     fn serve(self: *@This()) !void {
         const digest = Native.sha256Hex(self.text);
         var offset: usize = 0;
@@ -269,12 +261,7 @@ const TestServer = struct {
             var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
             defer arena.deinit();
             const a = arena.allocator();
-            var header: [4]u8 = undefined;
-            try readExact(self.fixture.peer_read, &header);
-            const len = std.mem.readInt(u32, &header, .big);
-            if (len > 1024) return error.InvalidFrame;
-            const raw = try a.alloc(u8, len);
-            try readExact(self.fixture.peer_read, raw);
+            const raw = try @import("frame.zig").read(std.testing.io, self.fixture.peer_read, a, 1024, .{});
             const request = (try std.json.parseFromSlice(std.json.Value, a, raw, .{})).value;
             try std.testing.expect(Bridge.validRequest(request));
             try std.testing.expectEqualStrings("messageContent", request.object.get("action").?.string);

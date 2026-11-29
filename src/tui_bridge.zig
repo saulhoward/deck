@@ -6,12 +6,13 @@ const paths = @import("runtime_paths.zig");
 const model_settings = @import("model_settings.zig");
 const wire = @import("generated/contracts.zig");
 const message_content = @import("message_content.zig");
+const frame = @import("frame.zig");
 const Bridge = @This();
 const cap = 1024 * 1024;
 a: std.mem.Allocator,
 io: std.Io,
 child: std.process.Child,
-input: std.ArrayList(u8) = .empty,
+input: frame.Reader = .{ .max = cap },
 output: std.ArrayList(u8) = .empty,
 sent: usize = 0,
 sequence: u64 = 0,
@@ -30,11 +31,11 @@ inspect_parent_id: ?[]const u8 = null,
 client_mode: wire.TuiClientMode = .hub,
 
 pub fn start(native: Native, a: std.mem.Allocator, args: []const []const u8) !Bridge {
-    return startEntry(native, a, "tui-bridge.js", args);
+    return startEntry(native, a, "tui-bridge.js", args, cap);
 }
 // Shared bounded child/pipe ownership; each renderer retains its own schema,
 // reply correlation and authority checks. Entry names are native constants.
-pub fn startEntry(native: Native, a: std.mem.Allocator, name: []const u8, args: []const []const u8) !Bridge {
+pub fn startEntry(native: Native, a: std.mem.Allocator, name: []const u8, args: []const []const u8, reply_cap: usize) !Bridge {
     const node = try paths.node(native, a);
     defer a.free(node);
     const entry = try paths.entry(native, a, null, name);
@@ -58,7 +59,7 @@ pub fn startEntry(native: Native, a: std.mem.Allocator, name: []const u8, args: 
         const extra: u32 = @bitCast(std.posix.O{ .NONBLOCK = true });
         _ = try Native.fcntl(file.handle, std.posix.F.SETFL, flags | extra);
     }
-    return .{ .a = a, .io = native.io, .child = child };
+    return .{ .a = a, .io = native.io, .child = child, .input = .{ .max = reply_cap } };
 }
 pub fn deinit(self: *Bridge) void {
     // EOF aborts the helper's HTTP observation/admission wait, never hub work.
@@ -154,9 +155,7 @@ fn requestConfigured(self: *Bridge, action: @FieldType(wire.TuiRequest, "action"
     // Allocation/correlation failures before pending is installed must not leave
     // a partial frame for the resumed event loop to transmit.
     errdefer self.output.clearRetainingCapacity();
-    var header: [4]u8 = undefined;
-    std.mem.writeInt(u32, &header, @intCast(bytes.len), .big);
-    try self.output.appendSlice(self.a, &header);
+    try self.output.appendSlice(self.a, &frame.header(bytes.len));
     try self.output.appendSlice(self.a, bytes);
     // Commands may be edited while waiting. Keep correlation targets owned,
     // not borrowed from the command buffer or an old display page.
@@ -371,7 +370,9 @@ pub fn poll(self: *Bridge) !?std.json.Parsed(wire.TuiResponse) {
         return err;
     };
 }
-fn receive(self: *Bridge) !?std.json.Parsed(wire.TuiResponse) {
+/// Writes what remains of the request, then reads whatever the child has sent.
+/// Returns the whole reply body, valid until `input.reset()`, or null for now.
+pub fn transfer(self: *Bridge) !?[]const u8 {
     if (self.sent < self.output.items.len) {
         const bytes = self.output.items[self.sent..];
         const n = std.c.write(self.child.stdin.?.handle, bytes.ptr, bytes.len);
@@ -381,21 +382,14 @@ fn receive(self: *Bridge) !?std.json.Parsed(wire.TuiResponse) {
             else => return error.BridgeWriteFailed,
         }
     }
-    var buffer: [65536]u8 = undefined;
-    const n = std.posix.read(self.child.stdout.?.handle, &buffer) catch |err| switch (err) {
-        error.WouldBlock => return null,
-        else => return err,
+    return self.input.read(self.io, self.a, self.child.stdout.?.handle) catch |err| return switch (err) {
+        error.EndOfStream => error.BridgeClosed,
+        else => err,
     };
-    if (n == 0) return error.BridgeClosed;
-    if (self.input.items.len + n > cap + 4) return error.InvalidFrame;
-    try self.input.appendSlice(self.a, buffer[0..n]);
-    if (self.input.items.len < 4) return null;
-    const length = std.mem.readInt(u32, self.input.items[0..4], .big);
-    if (length == 0 or length > cap) return error.InvalidFrame;
-    if (self.input.items.len < length + 4) return null;
-    if (self.input.items.len != length + 4) return error.InvalidFrame;
+}
+fn receive(self: *Bridge) !?std.json.Parsed(wire.TuiResponse) {
+    const body = (try self.transfer()) orelse return null;
     const pending = self.pending orelse return error.InvalidFrame;
-    const body = self.input.items[4..];
     if (!std.unicode.utf8ValidateSlice(body)) return error.InvalidFrame;
     const raw = try std.json.parseFromSlice(std.json.Value, self.a, body, .{});
     defer raw.deinit();
@@ -428,7 +422,7 @@ fn receive(self: *Bridge) !?std.json.Parsed(wire.TuiResponse) {
         if (self.inspect_parent_id) |old| self.a.free(old);
         self.inspect_parent_id = parent;
     }
-    self.input.clearRetainingCapacity();
+    self.input.reset();
     self.output.clearRetainingCapacity();
     self.pending = null;
     return parsed;
@@ -457,11 +451,7 @@ pub const TestPipe = struct {
         if (self.peer_write >= 0) Native.close(self.peer_write);
     }
     pub fn reply(self: *@This(), bytes: []const u8) !void {
-        const file: std.Io.File = .{ .handle = self.peer_write, .flags = .{ .nonblocking = false } };
-        var header: [4]u8 = undefined;
-        std.mem.writeInt(u32, &header, @intCast(bytes.len), .big);
-        try file.writeStreamingAll(std.testing.io, &header);
-        try file.writeStreamingAll(std.testing.io, bytes);
+        try frame.write(std.testing.io, self.peer_write, bytes, cap, .{});
     }
 };
 test "renderer pipe fences invalid/lost replies, owns strings, and never queues mutations" {
@@ -490,10 +480,8 @@ test "renderer pipe fences invalid/lost replies, owns strings, and never queues 
         var oversized = try TestPipe.init();
         defer oversized.deinit();
         try std.testing.expect(try oversized.bridge.request(.poll, null, false));
-        var header: [4]u8 = undefined;
-        std.mem.writeInt(u32, &header, cap + 1, .big);
         const file: std.Io.File = .{ .handle = oversized.peer_write, .flags = .{ .nonblocking = false } };
-        try file.writeStreamingAll(std.testing.io, &header);
+        try file.writeStreamingAll(std.testing.io, &frame.header(cap + 1));
         try std.testing.expectError(error.InvalidFrame, oversized.bridge.poll());
         try std.testing.expect(oversized.bridge.failed);
     }
