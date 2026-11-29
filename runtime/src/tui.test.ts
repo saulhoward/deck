@@ -216,7 +216,7 @@ test("TUI stop and draft discard are distinct explicit actions", async () => {
     await store.save({ kind: "instructions", chatId: "1", requestId: "11111111-1111-4111-8111-111111111111", machineId: "saved-worker", cwd: "/saved" });
     const snapshot = await f.action("poll"); assert.equal(snapshot.draft!.kind, "instructions"); assert.equal(snapshot.draft!.saved, true);
     const before = f.requests.length;
-    await assert.rejects(f.action("retry"), /--no-tui/); assert.equal(f.requests.length, before);
+    await assert.rejects(f.action("retry"), /cannot be retried/); assert.equal(f.requests.length, before);
     const stopped = await f.action("stop"); assert.match(stopped.notice, /not a drained/); assert.equal(stopped.draft!.requestId, snapshot.draft!.requestId);
     const discarded = await f.action("discard"); assert.equal(discarded.draft, null); assert.deepEqual(await store.list(), []);
     assert.equal(f.requests.length, before + 1); assert.equal(f.requests.at(-1).command, "stop");

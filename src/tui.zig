@@ -1434,7 +1434,7 @@ const Model = struct {
             return;
         }
         if ((action == .send or action == .agentsmd) and self.locked()) {
-            self.note("Saved/unconfirmed request locked: :retry or :discard; workspace instruction drafts use --no-tui");
+            self.note("Saved/unconfirmed request locked: :retry or :discard; workspace instruction drafts only :discard");
             return;
         }
         if (action == .send and std.mem.trim(u8, self.editor.text.items, " \t\r\n").len == 0) return;

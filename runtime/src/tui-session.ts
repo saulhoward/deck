@@ -182,7 +182,7 @@ export class TuiSession {
     this.supportsBrief = status.taskBrief === 1; this.supportsHosts = status.hostInventory === 1;
     this.supportsStartup = status.rexStartup === 1;
     this.supportsSettings = status.modelSettings === 1; this.settingsUncertain = !inspectParent && this.supportsSettings;
-    const notice = inspectParent ? "Read-only subagent inspection. :parent returns to the parent; :subagent NAME selects a sibling." : !writable ? `${inspectOnly}${saved.length ? " Saved requests remain untouched; review them in the Rex client." : ""}` : active ? `Saved ${active.kind} ${active.requestId}: ${active.kind === "instructions" && !active.source ? "use --no-tui to retry workspace instructions, or :discard" : ":retry or :discard"}.${saved.length > 1 ? " Other drafts: --no-tui /drafts." : ""}` : "";
+    const notice = inspectParent ? "Read-only subagent inspection. :parent returns to the parent; :subagent NAME selects a sibling." : !writable ? `${inspectOnly}${saved.length ? " Saved requests remain untouched; review them in the Rex client." : ""}` : active ? `Saved ${active.kind} ${active.requestId}: ${active.kind === "instructions" && !active.source ? "workspace instruction drafts cannot be retried; :discard" : ":retry or :discard"}.${saved.length > 1 ? " Other drafts load after this one resolves and the chat reopens." : ""}` : "";
     this.state = { ...(status.binding?.managedParentChatId === undefined ? {} : { managedParentChatId: status.binding.managedParentChatId }), ...(inspectParent ? { inspectParentChatId: inspectParent } : {}), ...(status.binding ? { cwd: displayText(status.binding.cwd, 4096), kind: status.binding.kind, ...(status.binding.agentRune === undefined ? {} : { agentRune: status.binding.agentRune }) } : {}), ...(status.binding?.agentName === undefined ? {} : { agentName: status.binding.agentName }), clientMode: this.mode, hubChatId: this.hubChatId!, hubId: this.hubId!, chatId: this.chatId!, title: this.chatId === this.hubChatId ? "Hub" : displayText(status.binding?.title || `Task ${this.chatId}`, 160), model: displayText(`${status.model?.provider ?? ""}/${status.model?.modelId ?? "unknown model"}`, 160), tools: status.tools, activityKnown: false, busy: false, queued: 0, entries: [], hasOlder: false, historical: false, preview: "", notice, draft: null, ...(status.binding?.brief ? { brief: { ...(status.binding.brief.problem === undefined ? {} : { problem: displayText(status.binding.brief.problem, 2048) }), ...(status.binding.brief.description === undefined ? {} : { description: displayText(status.binding.brief.description, 8192) }) } } : {}) };
     this.inventorySampleAt = Date.now();
     this.inventory(status);
@@ -328,7 +328,7 @@ export class TuiSession {
   private async deliver() {
     requireParticipation(this.mode, this.chatId, this.hubChatId);
     if (!this.active) throw new Error("No pending draft to retry");
-    if (this.active.kind === "instructions" && this.active.source !== "user") throw new Error("Use --no-tui to retry workspace instruction requests");
+    if (this.active.kind === "instructions" && this.active.source !== "user") throw new Error("Workspace instruction requests cannot be retried; :discard instead");
     if (this.active.kind === "task") {
       requireCreation(this.mode, this.chatId, this.hubChatId, this.active.managedParentChatId);
       if (this.active.managedParentChatId !== undefined) {
