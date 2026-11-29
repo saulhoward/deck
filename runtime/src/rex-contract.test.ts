@@ -310,8 +310,7 @@ test("installed Rex contract: isolated local server, argv, stable IDs, ambiguous
       };
       const first = await allocated(); sessionIds.push(first.sessionId);
       assert.equal(first.server, endpoint); assert.equal(first.hostId, info.host_id); assert.equal(first.instanceId, info.instance_id);
-      const cli = spawnSync(deckBinary!, ["rex", "open", "--task", task.chatId, "--port", String(port)], { env, encoding: "utf8", timeout: 5000 });
-      assert.equal(cli.status, 0, cli.stderr); assert.match(cli.stdout, /reused/);
+      assert.equal((await command("rex_open", { chatId: task.chatId, requestId: randomUUID(), port })).status, "reused");
       assert.deepEqual((await publicStatus()).binding, first);
       await quitClient(first.sessionId, first.blockId); await exit(first.sessionId, first.blockId);
       await command("rex_open", { chatId: task.chatId, requestId: randomUUID(), port });

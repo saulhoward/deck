@@ -26,20 +26,18 @@ const help =
     \\  deck worker peer|init|identity|run ... (deck worker --help for registration)
     \\  deck worker upgrade prepare|approve|apply ... (deck worker upgrade --help)
     \\  deck login openai [--directory PATH] [--port 52800]
-    \\  deck rex open|reopen|status|inspect --task CHAT_ID [--port 52800]
-    \\    [--rex /path/to/rex] [--server unix:///path/to/socket] [--host-id UUID] [--instance-id UUID]
     \\  deck serve --stdio --mock [--directory PATH] [--runtime PATH]
     \\  deck hub [--port 52800] [--directory STATE]
     \\    Print/reuse or launch the managed local hub Rex session, then exit.
-    \\  deck hub --here [--tui | --no-tui] [--port 52800] [--task CHAT_ID] [--message TEXT]
+    \\  deck hub --here [--tui] [--port 52800] [--task CHAT_ID]
     \\  deck agent [--here] [--hub REX_HOST | --local] [--directory STATE] [--port 52800]
     \\    Create & open form in local Rex; worker/cwd/terminal stay on this machine.
     \\  deck agent [connection options] --list | --resume NAME [--here [--force]] | --drafts
     \\  deck agent [connection options] --recover STARTUP_ID | --discard REQUEST_ID --confirm
     \\    Recovery and discard both require --confirm. Use deck agent --help for details.
     \\    Selection: --hub, DECK_HUB_REX_HOST, otherwise local; --local ignores env.
-    \\  deck agent --tui | --no-tui [--port 52800] [--task CHAT_ID] [--message TEXT]
-    \\    Advanced direct clients: TTYs use the TUI; --message uses the plain client.
+    \\  deck agent --tui [--port 52800] [--task CHAT_ID]
+    \\    Advanced direct TUI client; requires a terminal.
     \\    TUI: i insert, Esc normal, Enter send, Shift-Enter newline, :help, :q detach.
     \\    :sidebar-toggle overrides the responsive sidebar; Ctrl-S also sends.
     \\  deck remote-check --registry /private/registry.json --machine MACHINE_ID
@@ -64,15 +62,9 @@ const help =
     \\Probe initializes/lists tools only, but server startup itself may have effects.
     \\The mock provider does not perform inference.
     \\Nix installs the runtime and Node privately. Checkout builds need npm run build.
-    \\The plain hub client supports /tasks, /select CHAT_ID, /hub, /task TITLE,
-    \\/older, /activity, /stop, /status and /exit.
-    \\/instructions load imports saved-worker AGENTS.md only while idle, replacing
-    \\explicit instructions. /instructions [TASK_ID] reads source/import status.
-    \\Import admission is not application; no automatic project-file loading.
     \\Sampled answer previews are provisional; retained history is authoritative.
     \\Native bash shows sampled provisional output tails; final results are separate.
-    \\Drafts save before sending. /draft, /drafts, /recover REQUEST_ID,
-    \\/retry and /discard [REQUEST_ID] manage unresolved requests; no auto replay.
+    \\Drafts save before sending; :retry and :discard resolve them. No auto replay.
     \\Models can inspect existing chats with task_list/task_history/task_activity.
     \\task_create/task_message create ownerless tasks and acknowledge admission only.
     \\These are ownerless: stopping the caller does not stop target work.
@@ -88,16 +80,15 @@ const help =
     \\Restoring old state can repeat later external effects; reconcile before serving.
     \\Backups exclude credentials unless explicitly requested; treat all as sensitive.
     \\Rex first open defaults to rex on the hub's PATH and its local Unix server.
-    \\Target overrides are optional; later opens reuse the saved target. No autostart.
+    \\Later opens reuse the saved target. No autostart.
     \\Rex open/reopen is best-effort, ownerless-task-only, with no automatic retry.
     \\Duplicates after races/lost replies need manual cleanup. No GUI focus/attach.
-    \\Plain /rex open|reopen|status|inspect uses the selected task and defaults/saved target.
     \\Hub TUI :tasks and :select CHAT_ID inspect read-only; :hub returns to hub.
     \\Hub :task TITLE uses its saved workspace; :task-at JSON selects {machineId,cwd,title}.
     \\Both save creation before requesting Rex; no non-Rex task participation.
     \\TUI :rex shows selected-task status; i inspects, o explicitly opens/reopens.
     \\Rex task clients are allocation-verified and locked to one task.
-    \\Direct --task launches are read-only, including plain and one-shot paths.
+    \\Direct --task launches are read-only.
     \\Remote task clients reuse the verified worker link; no extra login or exposed HTTP.
     \\Approved remote launcher: deck agent --launch-from ABS_WORKER_DIRECTORY [--help].
     \\Launcher authority is separate from Rex task allocation and general hub authority.
@@ -475,18 +466,12 @@ fn login(native: Native, allocator: std.mem.Allocator, args: []const []const u8)
 fn launchClient(native: Native, allocator: std.mem.Allocator, args: []const []const u8) !std.process.Child.Term {
     const node_path = try runtime_paths.node(native, allocator);
     defer allocator.free(node_path);
-    const launcher = args.len > 2 and std.mem.eql(u8, args[1], "agent") and std.mem.eql(u8, args[2], "--launch-from");
-    const path = try runtime_paths.entry(native, allocator, null, if (launcher) "launcher-main.js" else "client.js");
+    const path = try runtime_paths.entry(native, allocator, null, "launcher-main.js");
     defer allocator.free(path);
     var argv: std.ArrayList([]const u8) = .empty;
     defer argv.deinit(allocator);
     try argv.appendSlice(allocator, &.{ node_path, path });
-    if (std.mem.eql(u8, args[1], "login")) try argv.append(allocator, "--login");
-    if (std.mem.eql(u8, args[1], "rex")) {
-        if (args.len < 3) return error.InvalidArguments;
-        try argv.appendSlice(allocator, &.{ "--rex-command", args[2] });
-        try argv.appendSlice(allocator, args[3..]);
-    } else try argv.appendSlice(allocator, args[2..]);
+    try argv.appendSlice(allocator, args[2..]);
     var client = try std.process.spawn(native.io, .{ .argv = argv.items });
     return client.wait(native.io);
 }
@@ -536,7 +521,7 @@ pub fn main(init: std.process.Init) void {
                 continue;
             }
             direct.append(init.arena.allocator(), arg) catch std.process.exit(1);
-            if (!std.mem.eql(u8, arg, "--tui") and !std.mem.eql(u8, arg, "--no-tui") and !std.mem.eql(u8, arg, "--login") and index + 1 < args.len) {
+            if (!std.mem.eql(u8, arg, "--tui") and index + 1 < args.len) {
                 index += 1;
                 direct.append(init.arena.allocator(), args[index]) catch std.process.exit(1);
             }
@@ -619,24 +604,18 @@ pub fn main(init: std.process.Init) void {
                 std.debug.print("deck hub cannot launch an allocation-scoped task client\n", .{});
                 std.process.exit(2);
             }
-            if (!std.mem.eql(u8, arg, "--tui") and !std.mem.eql(u8, arg, "--no-tui") and !std.mem.eql(u8, arg, "--login")) i += 1;
+            if (!std.mem.eql(u8, arg, "--tui")) i += 1;
         }
     }
     const launcher = args.len > 2 and std.mem.eql(u8, args[1], "agent") and std.mem.eql(u8, args[2], "--launch-from");
     if (!launcher and args.len > 1 and (std.mem.eql(u8, args[1], "agent") or std.mem.eql(u8, args[1], "hub"))) {
-        const interactive = tui.selected(args[2..], std.c.isatty(0) == 1 and std.c.isatty(1) == 1) catch {
-            std.debug.print("--tui cannot be combined with --no-tui or --message\n", .{});
-            std.process.exit(2);
+        tui.run(init, args[2..]) catch |err| {
+            std.debug.print("Deck TUI: {s}\n", .{@errorName(err)});
+            std.process.exit(1);
         };
-        if (interactive) {
-            tui.run(init, args[2..]) catch |err| {
-                std.debug.print("Deck TUI: {s}; use --no-tui for the plain client\n", .{@errorName(err)});
-                std.process.exit(1);
-            };
-            return;
-        }
+        return;
     }
-    if (args.len > 1 and (std.mem.eql(u8, args[1], "agent") or std.mem.eql(u8, args[1], "hub") or std.mem.eql(u8, args[1], "login") or std.mem.eql(u8, args[1], "rex"))) {
+    if (launcher) {
         const term = launchClient(native, allocator, args) catch {
             std.Io.File.stderr().writeStreamingAll(init.io, "deck: client runtime unavailable; rebuild or check the installation\n") catch {};
             std.process.exit(1);

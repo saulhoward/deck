@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from "node:fs/promises";
 import { createServer } from "node:net";
@@ -41,7 +42,7 @@ test("Rex fixture reports an occupied enrollment port instead of a readiness tim
   }
 });
 
-test("public Rex CLI/HTTP uses packaged native effects for new, reuse, replacement and explicit unknown retry", { skip: !binary, timeout: 25_000 }, async () => {
+test("public Rex HTTP uses packaged native effects for new, reuse, replacement and explicit unknown retry", { skip: !binary, timeout: 25_000 }, async () => {
   const root = await mkdtemp(join(tmpdir(), "deck-open-native-")), server = "unix:///tmp/deck%20rex-fake.sock";
   // Initialize the empty state before adding unrelated fake-CLI fixtures.
   assert.equal(spawnSync(binary!, ["init", "--directory", root]).status, 0);
@@ -57,13 +58,14 @@ test("public Rex CLI/HTTP uses packaged native effects for new, reuse, replaceme
   const hub = spawn(binary!, ["serve", "--mock", "--directory", root, "--workspace", root, "--port", String(port)], { env });
   const closed = once(hub, "close"); let errors = ""; hub.stderr.on("data", (chunk) => { errors += String(chunk); }); hub.stdout.resume();
   let hubId: string | undefined;
-  const command = async (command: string, args = {}): Promise<any> => {
-    let value: any;
+  const send = async (command: string, args = {}): Promise<any> => {
     try {
       const res = await fetch(`http://127.0.0.1:${port}/v1/command`, { method: "POST", body: JSON.stringify({ version: 1, id: "test", hubId, command, args }), signal: AbortSignal.timeout(4000) });
-      value = await res.json();
+      return await res.json();
     } catch (cause) { throw new Error(`Rex fixture ${command} request failed (exit=${hub.exitCode}, signal=${hub.signalCode}): ${errors.trim() || "no stderr"}`, { cause }); }
-    assert.equal(value.ok, true, JSON.stringify(value)); return value.result;
+  };
+  const command = async (command: string, args = {}): Promise<any> => {
+    const value = await send(command, args); assert.equal(value.ok, true, JSON.stringify(value)); return value.result;
   };
   try {
     await waitForHub(hub, () => errors);
@@ -71,38 +73,39 @@ test("public Rex CLI/HTTP uses packaged native effects for new, reuse, replaceme
     assert.equal(status.binding.machineId, config.machine_id); // Probing is not a port lease; never mutate another hub.
     hubId = status.hubId; assert.equal(status.rexOpen, 1);
     const chatId = (await command("create_task", { title: "Rex public", requestId: "task", ...status.binding })).chatId;
-    const cli = (action: string, extra: string[] = [], task = chatId, success = true) => {
-      const child = spawnSync(binary!, ["rex", action, "--task", task, "--port", String(port), ...extra], { env, encoding: "utf8", timeout: 8000 });
-      assert.equal(child.status, success ? 0 : 1, child.stderr); assert.doesNotMatch(child.stdout + child.stderr, /PRIVATE/); return child.stdout + child.stderr;
+    const rexCall = async (action: "open" | "reopen" | "status" | "inspect", target: Record<string, string> = {}, task = chatId, success = true) => {
+      const opening = action === "open" || action === "reopen";
+      const value = await send(opening ? "rex_open" : `rex_${action}`, { chatId: task, ...(opening ? { requestId: randomUUID(), port, ...(Object.keys(target).length ? { target } : {}) } : {}) });
+      const text = JSON.stringify(value); assert.equal(value.ok, success, text); assert.doesNotMatch(text, /PRIVATE/); return text;
     };
-    assert.match(cli("status"), /unallocated/);
-    assert.match(cli("open", [], chatId, false), /Local Rex unavailable/); // Missing PATH executable, no task admitted.
+    assert.match(await rexCall("status"), /unallocated/);
+    assert.match(await rexCall("open", {}, chatId, false), /Local Rex unavailable/); // Missing PATH executable, no task admitted.
     await symlink(rex, join(bin, "rex"));
     for (const mode of [...REX_REJECTED_API_MODES, "wrong_server", "inspect-identity", "resolve-remote", "resolve-tcp", "resolve-malformed"]) {
       await writeFile(join(root, "mode"), mode);
       // Wrong-host protection is an optional override, not guessed authority.
-      const overrides = mode === "wrong_server" ? ["--host-id", REX_UUID] : mode === "inspect-identity" ? ["--instance-id", REX_UUID] : [];
-      assert.match(cli("open", overrides, chatId, false), /Local Rex unavailable/);
-      assert.match(cli("status"), /unallocated/);
+      const overrides = mode === "wrong_server" ? { hostId: REX_UUID } : mode === "inspect-identity" ? { instanceId: REX_UUID } : {};
+      assert.match(await rexCall("open", overrides, chatId, false), /Local Rex unavailable/);
+      assert.match(await rexCall("status"), /unallocated/);
     }
     await assert.rejects(readFile(join(root, "created")), { code: "ENOENT" });
     assert.deepEqual(await readdir(join(root, "worker/operations")), []);
     await writeFile(join(root, "mode"), "api16");
-    assert.match(cli("open"), /admitted/);
+    assert.match(await rexCall("open"), /admitted/);
     const settled = () => until(() => command("rex_status", { chatId }), (value) => value.status !== "pending");
     let state = await settled(); assert.equal(state.status, "allocated"); assert.equal(state.binding.server, server); const first = state.taskId;
     await writeFile(join(root, "mode"), "api9"); // Intermediate revisions also retain API 8.
-    assert.match(cli("open"), /reused/); assert.equal((await readFile(join(root, "created"), "utf8")).trim().split("\n").length, 1);
-    assert.match(cli("inspect"), /running/);
+    assert.match(await rexCall("open"), /reused/); assert.equal((await readFile(join(root, "created"), "utf8")).trim().split("\n").length, 1);
+    assert.match(await rexCall("inspect"), /running/);
     for (const mode of ["inspect-exited", "inspect-missing-terminal", "inspect-missing-session"]) {
-      await writeFile(join(root, "mode"), mode); assert.match(cli("reopen"), /admitted/);
+      await writeFile(join(root, "mode"), mode); assert.match(await rexCall("reopen"), /admitted/);
       state = await settled(); assert.equal(state.status, "allocated"); assert.ok(state.previousBinding); assert.notEqual(state.taskId, first);
     }
     const calls = (await readFile(join(root, "calls"), "utf8")).trim().split("\n").map((line) => JSON.parse(line) as string[]);
     assert.deepEqual(calls.filter((args) => ["run", "new"].includes(args[5]!)).map((args) => args[5]), ["new", "run", "run", "new"]);
     // A native rejection AFTER issue is unknown, not permission to replay its ID.
     await writeFile(join(root, "mode"), "inspect-exited");
-    assert.match(cli("reopen"), /admitted/); await settled();
+    assert.match(await rexCall("reopen"), /admitted/); await settled();
     await writeFile(join(root, "mode"), "inspect-missing-session");
     // Separate task starts with a failed creation, then explicitly makes a new attempt.
     const other = (await command("create_task", { title: "Unknown", requestId: "other", ...status.binding })).chatId;
@@ -118,9 +121,9 @@ test("public Rex CLI/HTTP uses packaged native effects for new, reuse, replaceme
     const retry = await command("rex_open", { chatId: other, port, requestId: "00000000-0000-4000-8000-000000000002" }); assert.notEqual(retry.taskId, uncertain.taskId);
     const retried = await until(() => command("rex_status", { chatId: other }), (value) => value.status !== "pending");
     assert.equal(retried.status, "allocated"); assert.equal(retried.binding.server, target.server);
-    assert.match(cli("inspect", [], other), /running/);
+    assert.match(await rexCall("inspect", {}, other), /running/);
     const partial = (await command("create_task", { title: "Partial overrides", requestId: "partial", ...status.binding })).chatId;
-    assert.match(cli("open", ["--server", server], partial), /admitted/);
+    assert.match(await rexCall("open", { server }, partial), /admitted/);
     assert.equal((await until(() => command("rex_status", { chatId: partial }), (value) => value.status !== "pending")).status, "allocated");
     assert.deepEqual((await command("history", { chatId })).items, []); assert.deepEqual((await command("history", { chatId: other })).items, []);
     assert.equal((await command("list_chats")).items.length, 4);

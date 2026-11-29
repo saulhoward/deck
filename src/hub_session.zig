@@ -33,7 +33,7 @@ fn options(args: []const []const u8) !Options {
 pub fn managed(args: []const []const u8) bool {
     var i: usize = 0;
     while (i < args.len) : (i += 2) {
-        for ([_][]const u8{ "--here", "--tui", "--no-tui", "--message", "--task", "--hub-id", "--login", "--help" }) |flag| if (std.mem.eql(u8, args[i], flag)) return false;
+        for ([_][]const u8{ "--here", "--tui", "--task", "--hub-id", "--help" }) |flag| if (std.mem.eql(u8, args[i], flag)) return false;
     }
     return true;
 }
@@ -124,6 +124,6 @@ test "managed hub defaults never confuse option values with client modes" {
     try std.testing.expect(managed(&.{ "--port", "52800" }));
     try std.testing.expect(managed(&.{ "--directory", "--here" }));
     try std.testing.expect(!managed(&.{ "--port", "52800", "--here" }));
-    try std.testing.expect(!managed(&.{ "--message", "hello" }));
+    try std.testing.expect(!managed(&.{ "--task", "2" }));
     try std.testing.expect(!managed(&.{"--tui"}));
 }

@@ -2373,22 +2373,6 @@ const Model = struct {
     }
 };
 
-pub fn selected(args: []const []const u8, terminal: bool) !bool {
-    var force = false;
-    var plain = false;
-    var i: usize = 0;
-    while (i < args.len) : (i += 1) {
-        const arg = args[i];
-        if (std.mem.eql(u8, arg, "--tui")) force = true else if (std.mem.eql(u8, arg, "--no-tui")) plain = true else {
-            if (std.mem.eql(u8, arg, "--message")) plain = true;
-            // Value bytes are never reinterpreted as flags (notably --message).
-            if (std.mem.startsWith(u8, arg, "--")) i += 1;
-        }
-    }
-    if (force and plain) return error.ConflictingClientModes;
-    return force or (terminal and !plain);
-}
-
 fn messageViewError(err: anyerror) []const u8 {
     return switch (err) {
         error.NvimUnavailable => "nvim is unavailable on PATH; no viewer opened.",
@@ -2844,15 +2828,6 @@ test "command readiness keeps stale and fenced warnings separate from error noti
         try std.testing.expect(std.unicode.utf8ValidateSlice(try testSurfaceText(ctx.arena, surface)));
         try std.testing.expect(surface.cursor.?.col < width);
     }
-}
-
-test "TTY selection preserves plain mode and literal flag-looking message bytes" {
-    try std.testing.expect(try selected(&.{}, true));
-    try std.testing.expect(!try selected(&.{}, false));
-    try std.testing.expect(!try selected(&.{"--no-tui"}, true));
-    try std.testing.expect(!try selected(&.{ "--message", "--tui" }, true));
-    try std.testing.expect(try selected(&.{ "--hub-id", "--no-tui" }, true));
-    try std.testing.expectError(error.ConflictingClientModes, selected(&.{ "--tui", "--no-tui" }, true));
 }
 
 test "soft wrapping preserves exact bytes, Unicode clusters and cursor offsets" {

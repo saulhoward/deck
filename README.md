@@ -170,7 +170,7 @@ Startup refusals include `deck: native startup reason: CODE` to distinguish the 
 
 Names resolve to authoritative IDs among this worker's independent tasks. Resume reuses a running client or opens after definite exit; it creates no task and replays no initial input. Unconfirmed allocation/opening refuses instead of blindly creating another terminal. Recovery retrieves the original creation and its saved brief without opening a terminal or submitting input. If the original form remains open, choose **Retry** there; otherwise resume the task and send a message when ready. Input drafts left by older clients remain available for explicit `:retry` or `:discard`, but are never sent automatically. Discard only removes local recovery intent/drafts; it does not cancel/delete a task, stop a worker or kill a possible Rex session. Inspect ambiguous terminal creation before discarding its fence.
 
-`--directory STATE` selects local client/worker storage; without it, `DECK_CLIENT_STATE_DIRECTORY` can override the default client root. `--port` selects the coordinator's loopback port (default 52800), not a public listener. Advanced `--rex ABSOLUTE_PATH` / `--server unix:///absolute/socket` select the invoking machine's Rex. Direct `deck agent --tui`, `--no-tui`, `--message`, `--task` and the legacy `--launch-from` workflow retain their separate behavior.
+`--directory STATE` selects local client/worker storage; without it, `DECK_CLIENT_STATE_DIRECTORY` can override the default client root. `--port` selects the coordinator's loopback port (default 52800), not a public listener. Advanced `--rex ABSOLUTE_PATH` / `--server unix:///absolute/socket` select the invoking machine's Rex. Direct `deck agent --tui`, `--task` and the legacy `--launch-from` workflow retain their separate behavior.
 
 ## Build and try offline
 
@@ -204,7 +204,7 @@ Use another unused port pair if 52801 or 52802 is occupied. `--here` avoids requ
 
 ## Use the TUI
 
-Managed Rex sessions and direct interactive hub clients use the TUI by default. This section describes the chat TUI; the new-task form's Enter/Create controls are described above. The Vesper-inspired palette uses a near-black background, gray chrome, white input/answers, and small green/orange accents. The centered chat and expanding prompt are at most **80 terminal columns** wide, with at least **four columns of horizontal margin on each side** when space permits. Inline, outdented speaker symbols show a green `•` for you and only the agent rune for answers, with no message-number labels. The prompt **word-wraps** without changing submitted bytes, starts at two lines, grows up to half the pane, and scrolls internally after that. Long unbroken words wrap at grapheme boundaries. User messages have a muted dark-blue panel spanning the full chat pane, with one shaded padding line and one unshaded blank gap above and below. Horizontal rules frame the prompt; the lower rule and both status rows span the full terminal width beneath the sidebar. The prompt's byte counter appears only at 80% of its 16 KiB limit (13,108 bytes) or above. The first status row shows the **agent rune and task problem** on the left (title fallback for legacy tasks; `Δ hub` for the hub), and **`~/dir/location (git-branch)`** on the right. The lowest row retains the right-aligned model/thinking setting. The bottom-left is reserved for `:` command entry. The prompt has no mode banner; the app starts in Insert mode. Press Esc for Normal mode and colon commands (slash commands are not interpreted by the TUI).
+Managed Rex sessions and direct interactive hub clients use the TUI. This section describes the chat TUI; the new-task form's Enter/Create controls are described above. The Vesper-inspired palette uses a near-black background, gray chrome, white input/answers, and small green/orange accents. The centered chat and expanding prompt are at most **80 terminal columns** wide, with at least **four columns of horizontal margin on each side** when space permits. Inline, outdented speaker symbols show a green `•` for you and only the agent rune for answers, with no message-number labels. The prompt **word-wraps** without changing submitted bytes, starts at two lines, grows up to half the pane, and scrolls internally after that. Long unbroken words wrap at grapheme boundaries. User messages have a muted dark-blue panel spanning the full chat pane, with one shaded padding line and one unshaded blank gap above and below. Horizontal rules frame the prompt; the lower rule and both status rows span the full terminal width beneath the sidebar. The prompt's byte counter appears only at 80% of its 16 KiB limit (13,108 bytes) or above. The first status row shows the **agent rune and task problem** on the left (title fallback for legacy tasks; `Δ hub` for the hub), and **`~/dir/location (git-branch)`** on the right. The lowest row retains the right-aligned model/thinking setting. The bottom-left is reserved for `:` command entry. The prompt has no mode banner; the app starts in Insert mode. Press Esc for Normal mode and colon commands (slash commands are not interpreted by the TUI).
 
 A padded right sidebar centers the saved **rune and agent name in Vesper orange** (`#ffc799`) at the top, with a grey **agent / subagent** subtitle. **#CHILDREN** is anchored just below the identity at the top; **#SUBAGENTS** and the live, read-only **#TOOLS** inventory form a bottom-aligned block with **one blank row below it** above the footer, without a persistent `:tools` hint. Section headings, task descriptions, statuses and inactive inventory text remain neutral grey. Working child/subagent names and active tool text flicker between grey (`#a0a0a0`, **a**) and Vesper green (`#99ffe4`, **m**) using Carmack’s `mmamammmmammamamaaamammma` lightstyle at **10 FPS**. Only fresh activity is highlighted; stale/offline samples stop flickering. **Children** lists recent direct managed tasks, with their rune/name, sampled status and saved problem (or title) underneath; it does not include captured subagents, grandchildren or unrelated tasks. **Subagents** lists recent direct Pi-owned children of the selected chat, with a rune-free ID (for example **DS001**) and sampled **working**, **done**, **error**, **idle**, or **unknown** status. Each child’s task title appears on the line below its ID/status. Completed children remain visible; an empty sample says **None**, missing data says **Unavailable**, and old/disconnected samples are marked **STALE**. Both bounded lists refresh even while reading older chat history and indicate overflow; very short terminals omit sections to preserve the tool controls. Managed-child discovery samples at most the newest 100 canonical conversations and displays at most 16 matches: **Children omitted** or **N+ more** means the sample is incomplete, not an exact total. MCP profiles are grouped by execution location (**hub** or **worker local**) and marked enabled, not granted, or unavailable. Non-MCP model tools are listed separately by hub, worker, or environment provenance. Enabled means exposed to the selected model, **not** a server/worker health check. Missing or failed observations say unknown/unavailable, never “no MCP”. The hub is simply **Δ hub**, without a subtitle. It appears automatically at 112 columns, grows from 24 to 56 columns only after reserving the 80-column chat body and its two four-column margins, collapses in smaller panes, and can be overridden with `:sidebar-toggle`. The override lasts for this attachment and survives resize. The rune/problem status label remains visible when the sidebar is collapsed. Independent-agent names briefly resolve through runic glyphs on attachment; subagent IDs never use rune animation. During fresh busy samples, the sidebar name and status-bar problem alternate randomized runic reveals: 800–1000 ms pulses separated by 200–400 ms, so neither label stays still for more than 1.8 seconds. Each pulse settles characters in a newly shuffled order, preserving spaces and display widths; message labels never animate.
 
@@ -305,38 +305,7 @@ The client sends one request at a time. If you submit a message during an in-fli
 
 The hub terminal title is `Δ - hub`. Task terminal titles use `{rune} - {problem}`, using the selected task's saved problem (task-title fallback when the problem is missing or blank), not its workspace directory. An older task without rune metadata uses a neutral dot, never the hub symbol. Before the first task snapshot the label is `· - connecting`. Multiline problems are flattened to one line, controls are removed, and titles are bounded to 192 UTF-8 bytes. Supported terminals receive OSC 7501 status with `app=deck`. Status distinguishes working, a new reply, a failed run, and required client action. Missing or stale observations clear the indicator. A selected-chat indicator is not proof that the whole hub is idle.
 
-## Use the plain client
-
-```sh
-deck hub --no-tui
-deck hub --no-tui --task CHAT_ID
-```
-
-| Command | Purpose |
-| --- | --- |
-| `/help` | List commands |
-| `/tasks`, `/tasks more` | Hub only: list saved chats |
-| `/select CHAT_ID`, `/hub` | Hub only: inspect a task / return to hub |
-| `/task TITLE` | Hub chat only: create a task and request its Rex terminal |
-| `/task-at JSON` | Hub chat only: explicit `machineId`, absolute `cwd`, and `title`; save first, then request Rex |
-| `/new JSON` | Hub: bounded `{title,problem?,description?,machineId?,cwd?}`. Managed form: `{title,managedParentChatId,problem?,description?}`; task clients may name only themselves as parent |
-| `/child-open CHAT_ID` | Explicitly open a direct child's TUI in the parent's verified Rex session |
-| `/hosts`, `/brief` | Read registered hosts (hub client only) / the selected chat's saved brief |
-| `/status`, `/activity` | Inspect settings, bindings, or activity |
-| `/older` | Read an older history page |
-| `/instructions load` | Import the selected chat's `AGENTS.md` while idle |
-| `/instructions`, `/instructions TASK_ID` | Inspect instruction source or import result |
-| `/rex open`, `/rex status`, `/rex inspect` | Manage or inspect the selected task's Rex terminal |
-| `/draft`, `/drafts` | Inspect the active draft or list saved requests |
-| `/recover REQUEST_ID` | Select another saved request for this chat |
-| `/retry` | Retry the active request with its original ID and arguments |
-| `/discard`, `/discard REQUEST_ID` | Delete a local draft; do not cancel work |
-| `/stop` | Request stop for the selected chat |
-| `/exit`, `Ctrl-C` | Detach without stopping work |
-
-The same role restrictions apply in plain mode. A direct `--task` launch is a read-only hub inspector, not an alternative participation path. A plain client within a verified allocation-bound Rex launch remains task-locked. `/main` is an unadvertised compatibility alias for `/hub`, not a way out of a task client. Enter submits only in a writable chat. Selection does not start or stop an agent. An unresolved active draft blocks selection changes.
-
-For one-shot input to the hub chat, use `deck agent --message 'TEXT'`. This returns an admission receipt and detaches; it does not wait for an answer. `--message` always sends model input. It does not run slash commands. Redirected input to the direct hub/`--no-tui` client also uses plain mode; bare `deck agent` is now the managed task launcher.
+## Tasks, tools, and instructions
 
 ### Tasks and subagents
 
@@ -353,12 +322,6 @@ Models can inspect chats with `task_list`, `task_history`, and `task_activity`. 
 Managed children are **persistent, human-controlled agents**, separate from the captured foreground `subagent` tool above. Use **`:new-child <PROBLEM>`** and press Enter to create one; the problem is required and may contain up to **2048 UTF-8 bytes** on the command line. For example, `:new-child Review the authentication flow for race conditions`. The supplied problem is stored exactly, the description is explicitly empty, and the title is the child's centrally allocated **Wintermute-style name** (the same permanent `agentName`, not a client-generated placeholder). No JSON composer opens and **the prompt's text, cursor and undo history remain unchanged**, including through creation failure, retry and discard. A command over the byte limit refuses submission until corrected or cancelled; it never submits a truncated problem.
 
 The parent is always the current writable agent; in the hub chat it is the hub. A number after `:new-child` is problem text, not a parent ID. In an agent TUI, the child opens in **the parent's verified Rex session and saved working directory**, including when the parent is itself managed. The parent TUI stays in its own chat. Creation saves the problem as brief instructions **without submitting input or starting model generation**. Uncertain creation retains its exact saved request for explicit `:retry` or `:discard`, with no automatic resend and no new name on retry. The child request does not save your unrelated unsent prompt; that prompt remains memory-only and normal detach warnings still apply. Bare or whitespace-only `:new-child` shows usage without creating anything.
-
-Plain mode accepts, for example:
-
-```text
-/new {"title":"Review parser","managedParentChatId":"2","problem":"Review edge cases","description":"Report findings to the parent"}
-```
 
 - The child inherits its parent's saved **host/cwd, model/reasoning, enabled tools, model-tool selection and MCP grants as a creation-time snapshot**. Host/cwd overrides are not allowed. No new tool-policy system is introduced. It has its own immutable brief, no copied transcript or personal instructions, and independently editable model settings.
 - `:tasks` labels **managed child of ID** separately from captured children. `task_list` and `deck agent --list` expose the relationship too. Pages are bounded; follow the next cursor, even after an empty page.
@@ -447,13 +410,13 @@ Native acceptance is retained **before launch**. An identical invocation recover
 
 ### Project instructions
 
-`/instructions load` reads exactly `AGENTS.md` from the selected chat's saved workspace. It replaces stored explicit instructions; it does not append or merge. The text must be valid UTF-8, contain no NUL, and fit within 32 KiB. Empty text clears the explicit instructions.
+The hub's `import_instructions` command reads exactly `AGENTS.md` from a chat's saved workspace. The TUI has no command for it; `:agentsmd` loads personal instructions instead. The import replaces stored explicit instructions; it does not append or merge. The text must be valid UTF-8, contain no NUL, and fit within 32 KiB. Empty text clears the explicit instructions.
 
-Deck does not load this file automatically. The import starts no inference and requires no unfinished work. Admission is not application: inspect `/instructions` for the result. Later file edits need another explicit import. Independent tasks do not automatically copy imported instructions; foreground children inherit the parent's stored instructions.
+Deck does not load this file automatically. The import starts no inference and requires no unfinished work. Admission is not application: read `instruction_status` for the result. Later file edits need another explicit import. Independent tasks do not automatically copy imported instructions; foreground children inherit the parent's stored instructions.
 
 ## Connect a provider
 
-`deck serve` selects authentication at startup: **environment API key first, otherwise saved ChatGPT OAuth**. No `--api-key` flag is needed (the old flag remains a deprecated alias for the default selection). API keys may incur charges. The startup message and `/status` identify the selected method. Authentication does not switch after a request fails, and changes to credentials/configuration do not switch a running hub's method. Use separate state directories for mock and real-provider testing; change builds/authentication methods only after work is drained.
+`deck serve` selects authentication at startup: **environment API key first, otherwise saved ChatGPT OAuth**. No `--api-key` flag is needed (the old flag remains a deprecated alias for the default selection). API keys may incur charges. The startup message and the hub's `status` command identify the selected method. Authentication does not switch after a request fails, and changes to credentials/configuration do not switch a running hub's method. Use separate state directories for mock and real-provider testing; change builds/authentication methods only after work is drained.
 
 ### 1Password API keys
 
@@ -511,21 +474,15 @@ The picker and status indicators need a compatible hub and client. Follow the up
 
 ## Open a task in Rex
 
-Start Rex yourself. Create or find an independent task with the plain client, then run:
+Start Rex yourself. In the hub TUI, select an independent task with `:select CHAT_ID`, then use `:rex open`.
 
-```sh
-deck rex open --task CHAT_ID
-deck rex status --task CHAT_ID
-deck rex inspect --task CHAT_ID
-```
+First open finds `rex` on the assigned execution host's PATH and discovers its running local Unix server. It does not use the client's PATH or autostart Rex. Later opens reuse the saved target; they do not migrate it.
 
-First open finds `rex` on the assigned execution host's PATH and discovers its running local Unix server. It does not use the client's PATH or autostart Rex. Optional overrides are `--rex`, `--server`, `--host-id`, and `--instance-id`. Later opens reuse the saved target; they do not migrate it. Use `--port N` for another Deck hub.
-
-`open` and `reopen` have the same behavior. A running client is reused. An exited or missing client gets a new window. A missing session gets a new session. A failed inspection is not proof that an object is missing. These commands do not focus the Rex GUI.
+Open and reopen have the same behavior. A running client is reused. An exited or missing client gets a new window. A missing session gets a new session. A failed inspection is not proof that an object is missing. Opening does not focus the Rex GUI.
 
 **Rex creation is best-effort.** A lost reply or concurrent request can leave duplicate or orphaned terminals. Inspect the attempt and Rex before explicitly trying again. Cleanup is manual. No automatic retry submits model input or repeats a native operation.
 
-Rex allocation supports independent task chats, not main or owned children. Managed launches use the TUI. Before enabling input, the client verifies its hub, chat, initial history, and allocation-bound native terminal ID. A failed or lost startup reply disables the client; it does not trigger a retry or submit input. A direct `deck agent --no-tui --task CHAT_ID` launch inspects read-only. Plain task participation requires the same pinned hub/task/allocation and native `REX_BLOCK` startup verification as the TUI; plain mode is not a bypass.
+Rex allocation supports independent task chats, not main or owned children. Before enabling input, the client verifies its hub, chat, initial history, and allocation-bound native terminal ID. A failed or lost startup reply disables the client; it does not trigger a retry or submit input. A direct `deck agent --tui --task CHAT_ID` launch inspects read-only.
 
 From the TUI, use `:rex` for allocation status and `i` for a fresh presence sample. These are separate from agent activity. Use `o` or `:rex open` for an explicit open/reopen. Reads do not create terminals. The panel does not poll continuously; `s` and `i` refresh it.
 
@@ -534,8 +491,8 @@ From the TUI, use `:rex` for allocation status and `i` for a fresh presence samp
 Input, task creation, and instruction import save a private draft before sending. If saving fails, the client sends nothing. A lost reply can mean the request was already accepted.
 
 1. Reconnect to the same hub and original chat.
-2. Inspect the active draft. The TUI can retry input/task drafts. Use the plain client for instruction-import drafts or multiple saved requests.
-3. Use `/retry` or `:retry` only when you intend to retry the original request.
+2. Inspect the active draft. The TUI can retry input, task, and `:agentsmd` drafts. Workspace instruction-import drafts can only be discarded. Other saved requests for the chat load after the active one resolves and the chat reopens.
+3. Use `:retry` only when you intend to retry the original request.
 4. Use discard only to forget the local draft. It cannot undo admission or cancel effects.
 
 Retry preserves the original ID and arguments. It does not submit the clipped display preview. Deck never retries a mutation automatically. A new model tool call has a new identity and can repeat an effect; inspect uncertain effects first.
@@ -677,13 +634,13 @@ Rex over Tailscale provides terminal access; Deck adds **no second user login**.
    ```
    For an existing worker, first settle work and stop it. Preserve its machine ID, hub pins, and receipts; add this exact `rexClient` object to its private `worker.json` rather than reinitializing or copying the directory. The socket must be that directory's `client.sock`.
 3. Review the new `identity` output. Approve the exact client/socket pair and ordered capabilities alongside the existing machine/peer/binary pins in the hub registry. Keep `client:false`: that separate diagnostic role does not grant general remote hub access. Changes require a controlled hub restart, not hot reload. Start the worker normally with `run`.
-4. From the **hub chat**, create an explicitly bound task in the TUI (Esc first; plain mode uses `/task-at` instead):
+4. From the **hub chat**, create an explicitly bound task in the TUI (Esc first):
    ```text
    :task-at {"machineId":"WORKER_32_HEX_MACHINE_ID","cwd":"/remote/project with spaces","title":"Remote task"}
    ```
-   Replace the placeholder with the actual 32-hex machine ID. The TUI command line is limited to 256 UTF-8 bytes and does not accept pasted commands; use `--no-tui` for longer JSON targets. Title, host, cwd, and request ID are saved before creation is sent. Creation ACK clears that draft before the separate best-effort Rex open. If the worker/Rex is unavailable or opening is unconfirmed, the task stays saved; inspect and explicitly `:rex open` it from the hub. **Do not repeat task creation to recover a terminal.** `:task TITLE` still uses the hub's saved workspace, not the most recently opened terminal.
+   Replace the placeholder with the actual 32-hex machine ID. The TUI command line is limited to 256 UTF-8 bytes and does not accept pasted commands. For a longer target, paste the same JSON into the `:new` **TASK BRIEF** editor. Title, host, cwd, and request ID are saved before creation is sent. Creation ACK clears that draft before the separate best-effort Rex open. If the worker/Rex is unavailable or opening is unconfirmed, the task stays saved; inspect and explicitly `:rex open` it from the hub. **Do not repeat task creation to recover a terminal.** `:task TITLE` still uses the hub's saved workspace, not the most recently opened terminal.
 
-Default Rex discovery runs on the assigned worker. Use `deck rex open --task ID --rex /worker/path/to/rex --server unix:///worker/socket` on the hub for explicit overrides. Saved targets bypass discovery. No local fallback, migration, terminal adoption, input replay, or automatic allocation retry occurs.
+Default Rex discovery runs on the assigned worker. Saved targets bypass discovery. No local fallback, migration, terminal adoption, input replay, or automatic allocation retry occurs.
 
 The client must register its exact hub/task/allocation and native `REX_BLOCK` before participation. The hub independently checks the saved host, cwd, ownership, current allocation, approved client/socket, and block on every relay command and again at mutation admission. Remote task clients cannot list/switch unrelated tasks, log in, access the hub chat, or replace arbitrary terminals. Their narrow exceptions are creating their own direct managed child and opening that child's TUI in the parent's confirmed Rex session. Parent IDs, canonical ownership, relationship, machine/cwd, allocation and revocation are rechecked; generic `create_task` and `rex_open` remain denied. Use the hub for other opening/reopening. Their status omits global Pi inspection. Detaching does not stop work. Reconnect resumes reads only; lost mutation acknowledgements retain drafts for explicit original-identity recovery.
 
