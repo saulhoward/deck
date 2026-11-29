@@ -14,7 +14,7 @@ const {DeckRuntime}=await import(entry("deck.js")) as typeof import("./deck.js")
 const {PipeFiles}=await import(entry("host-files.js")) as typeof import("./host-files.js");
 const {loadCatalog,toolAlias}=await import(entry("mcp-tools.js")) as typeof import("./mcp-tools.js");
 const {serveIpc}=await import(entry("ipc.js")) as typeof import("./ipc.js");
-const [path,machineId,cwd,lock,_mode,_model,read,write,control,_binary,_routes,catalogPath]=process.argv.slice(2);
+const [path,machineId,cwd,lock,_mode,_model,read,write,control,_binary,catalogPath]=process.argv.slice(2);
 if(!path||!machineId||!cwd||!catalogPath||!fstatSync(Number(lock)).isFile())throw new Error("Missing private test launch");
 const host=new PipeFiles(Number(read),Number(write),Number(control)),catalog=await loadCatalog(catalogPath,machineId);
 const faux=fauxProvider(),models=createModels();models.setProvider(faux.provider);

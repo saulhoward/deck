@@ -8,13 +8,13 @@ import { ChatDoc } from "./chat-doc.js";
 import type { DeckRuntime } from "./deck.js";
 import type { HostFiles } from "./host-files.js";
 import { boundedJson, parseSchema, schemaHash, validCatalog, validRpcReply, valueMatches } from "./mcp-contracts.js";
-import type { McpCatalog, McpGrant, McpProfile, McpCallPlan, RemoteRuntimeRoutes } from "./generated/contracts.js";
+import type { McpCatalog, McpGrant, McpProfile, McpCallPlan } from "./generated/contracts.js";
 export const McpGrantsDoc = defineDoc<{ revision: number; profiles: McpGrant[] }>({ kind: "deck.mcp-grants", version: 1, scope: "conversation", history: "latest", fork: "initial", initial: () => ({ revision: 0, profiles: [] }), checkpointWhen: () => true });
 export const grantKey = (g: McpGrant) => `${g.machineId}/${g.profileId}/${g.revision}`;
 export const profileGrant = (p: McpProfile): McpGrant => ({ machineId: p.machineId, profileId: p.id, revision: p.revision });
 export const extensionName = (p: McpProfile) => `deck.mcp.${p.machineId}.${p.id}.${p.revision}`;
 export const toolAlias = (p: McpProfile, name: string) => `mcp_${createHash("sha256").update(JSON.stringify([p.machineId,p.id,p.revision,name])).digest("hex").slice(0,24)}_${name.replace(/[^a-zA-Z0-9_]/g,"_").slice(0,24)}`;
-export async function loadCatalog(path: string, localMachine: string, routes?: RemoteRuntimeRoutes): Promise<McpCatalog> {
+export async function loadCatalog(path: string, localMachine: string): Promise<McpCatalog> {
   if (!isAbsolute(path) || path.includes("\0")) throw new Error("Invalid MCP catalog path");
   const file = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
   try {
@@ -24,7 +24,7 @@ export async function loadCatalog(path: string, localMachine: string, routes?: R
     if (used > 256*1024) throw new Error("MCP catalog too large");
     const bytes=buffer.subarray(0,used); const text=bytes.toString("utf8"); if(!Buffer.from(text).equals(bytes)) throw new Error("Invalid MCP catalog encoding");
     const value: unknown = parseMcpJson(text); if (!validCatalog(value)) throw new Error("Invalid MCP catalog");
-    if (value.profiles.some(p => p.machineId !== localMachine && !routes?.hosts.some(h => h.machineId === p.machineId && h.mcp))) throw new Error("MCP catalog references an unapproved host/capability");
+    if (value.profiles.some(p => p.machineId !== localMachine)) throw new Error("MCP catalog references an unapproved host/capability");
     return value;
   } finally { await file.close(); }
 }

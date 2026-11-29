@@ -123,12 +123,11 @@ const Runner = struct {
     hub_id: []const u8 = "hub",
     mcp: ?[]const u8 = null,
     launcher: bool = false,
-    native: ?Native = null,
     fn rex(fixture: *const Fixture, journal: []const u8) Runner {
         return .{ .address = fixture.address, .journal = journal, .link = fixture.link, .client = fixture.client, .hub_id = fixture.link.rex.?.hubId.?, .launcher = true };
     }
     fn run(self: *Runner) void {
-        const native = self.native orelse Native.testing();
+        const native = Native.testing();
         (if (self.link != null)
             worker.sessionLoopback(native, .{ .hubId = self.hub_id, .machineId = machine, .rexClient = self.client, .launcher = self.launcher }, implementation, self.journal, self.address, &self.stop, null)
         else
@@ -478,63 +477,6 @@ test "remote cancellation remains live while result pipes are saturated" {
     for (0..20) |_| _ = try fixture.reply();
 }
 
-test "native hub registration supervisor inherits only worker pipe ends into its runtime child" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
-    var tmp = std.testing.tmpDir(.{});
-    defer tmp.cleanup();
-    const cwd = try tmp.dir.realPathFileAlloc(io, ".", a);
-    try tmp.dir.createDir(io, "ops", .default_dir);
-    const path = try std.fs.path.join(a, &.{ cwd, "registry.json" });
-    const hosts = [_]wire.RemoteHost{.{ .machineId = machine, .peer = peer, .client = false, .implementation = implementation, .capabilities = &worker.capabilities, .listen = "100.64.0.1:52901" }};
-    const registry = try std.json.Stringify.valueAlloc(a, wire.RemoteRegistry{ .version = 1, .hubId = "hub", .hosts = &hosts }, .{});
-    const file = try tmp.dir.createFile(io, "registry.json", .{ .permissions = .fromMode(0o600) });
-    try file.writeStreamingAll(io, registry);
-    file.close(io);
-    const Loopback = struct {
-        fn bind(native: Native, original: std.Io.net.IpAddress) !std.Io.net.Server {
-            try std.testing.expectEqual(@as(u16, 52901), original.getPort());
-            return (try std.Io.net.IpAddress.parse("127.0.0.1", 0)).listen(native.io, .{});
-        }
-    };
-    const Hub = @import("remote_hub.zig").Hub;
-    try std.testing.expectError(error.InvalidWorkerRegistration, Hub.initUsing(Native.testing(), path, "test-only", machine, Loopback.bind));
-    var hub = try Hub.initUsing(Native.testing(), path, "test-only", "cccccccccccccccccccccccccccccccc", Loopback.bind);
-    defer hub.deinit();
-    hub.links.items[0].verify = verified;
-    try hub.start();
-    var runner: Runner = .{ .address = hub.links.items[0].listener.socket.address, .journal = try std.fs.path.join(a, &.{ cwd, "ops" }) };
-    defer runner.end();
-    try runner.start();
-    const config = try hub.json();
-    defer tcp.a.free(config);
-    const script =
-        \\const fs=require('node:fs'),{Socket}=require('node:net'); const route=JSON.parse(process.argv[1]).hosts[0];
-        \\for(const fd of [route.readFd,route.writeFd,route.controlFd]) { if(!fs.fstatSync(fd).isFIFO()) process.exit(2); }
-        \\const input=new Socket({fd:route.readFd,readable:true,writable:false});
-        \\const output=new Socket({fd:route.writeFd,readable:false,writable:true});
-        \\const control=new Socket({fd:route.controlFd,readable:false,writable:true});
-        \\for(const stream of [input,output,control])stream.on('error',()=>process.exit(3));
-        \\let bytes=Buffer.alloc(0);input.on('data',chunk=>{bytes=Buffer.concat([bytes,chunk]);if(bytes.length>=4){const n=bytes.readUInt32BE(0);if(n>1024*1024)process.exit(4);if(bytes.length===n+4){process.stdout.write(bytes.subarray(4));input.destroy();output.destroy();control.destroy();}}});
-        \\const body=Buffer.from(JSON.stringify({version:1,id:'1',machineId:route.machineId,cwd:process.argv[2],operation:'write',args:{path:'inherited',content:'remote'}}));
-        \\const header=Buffer.alloc(4);header.writeUInt32BE(body.length);output.write(Buffer.concat([header,body]));
-    ;
-    var child = try std.process.spawn(io, .{ .argv = &.{ "node", "-e", script, config, cwd }, .stdin = .ignore, .stdout = .pipe, .stderr = .pipe, .inherit_files = hub.inherit.items });
-    defer {
-        if (child.id != null) child.kill(io);
-        Native.closeStreams(io, &child);
-    }
-    hub.closeChildEnds();
-    const output = try Native.readAll(io, child.stdout.?, a, 4096);
-    const term = try child.wait(io);
-    child.id = null;
-    try std.testing.expect(term == .exited and term.exited == 0);
-    const reply = try wire.parseNativeResponse(a, output);
-    try std.testing.expect(reply.value.result.?.ok);
-    try std.testing.expectEqualStrings("remote", try tmp.dir.readFileAlloc(io, "inherited", a, .limited(1024)));
-}
-
 test "network frame deadlines are absolute despite partial progress" {
     tcp.ignorePipe();
     const address = try std.Io.net.IpAddress.parse("127.0.0.1", 0);
@@ -720,77 +662,6 @@ test "verified third channel relays exact task calls; detach/reconnect never rep
     third.scope.?.chatId = "18";
     try relayReply(a, fixture.clients.?[1], third, "{\"private\":true}");
     try std.testing.expectError(error.EndOfStream, tcp.readUntil(io, forged_client.socket.handle, &dead, tcp.now(io) + 5000));
-}
-
-test "opt-in isolated Rex uses inherited client routes through actual verified worker sockets" {
-    const native = Native.testing();
-    if (native.environ.getPosix("DECK_TEST_REX") == null) return error.SkipZigTest;
-    const binary = native.environ.getPosix("DECK_TEST_BINARY") orelse return error.SkipZigTest;
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
-    const root = try relayTemp(a);
-    defer std.Io.Dir.cwd().deleteTree(io, root) catch {};
-    var dir = try std.Io.Dir.cwd().openDir(io, root, .{});
-    defer dir.close(io);
-    try dir.createDir(io, "worker", .fromMode(0o700));
-    try dir.createDir(io, "ops", .fromMode(0o700));
-    const entry = "runtime/dist/task-relay.test.fixture.js";
-    var bootstrap = try std.process.spawn(io, .{ .argv = &.{ "node", entry, "init", root }, .stdin = .ignore, .stdout = .pipe, .stderr = .inherit });
-    defer {
-        if (bootstrap.id != null) bootstrap.kill(io);
-        Native.closeStreams(io, &bootstrap);
-    }
-    const id_bytes = try Native.readAll(io, bootstrap.stdout.?, a, 512);
-    const term = try bootstrap.wait(io);
-    bootstrap.id = null;
-    try std.testing.expect(term == .exited and term.exited == 0);
-    const hub_id = std.mem.trim(u8, id_bytes, "\r\n");
-    try std.testing.expect(wire.validRexUuid(.{ .string = hub_id }));
-    const client: wire.WorkerRexClient = .{ .executable = binary, .socket = try std.fs.path.join(a, &.{ root, "worker", "client.sock" }) };
-    const hosts = [_]wire.RemoteHost{.{ .machineId = machine, .peer = peer, .client = false, .implementation = implementation, .capabilities = worker.configuredCapabilities(client, false, true), .rexClient = client, .listen = "100.64.0.1:52901" }};
-    const registry = try std.json.Stringify.valueAlloc(a, wire.RemoteRegistry{ .version = 1, .hubId = hub_id, .hosts = &hosts }, .{});
-    const file = try dir.createFile(io, "registry.json", .{ .permissions = .fromMode(0o600) });
-    try file.writeStreamingAll(io, registry);
-    file.close(io);
-    const Loopback = struct {
-        fn bind(n: Native, _: std.Io.net.IpAddress) !std.Io.net.Server {
-            return (try std.Io.net.IpAddress.parse("127.0.0.1", 0)).listen(n.io, .{});
-        }
-    };
-    var hub = try @import("remote_hub.zig").Hub.initUsing(native, try std.fs.path.join(a, &.{ root, "registry.json" }), "test-only", "cccccccccccccccccccccccccccccccc", Loopback.bind);
-    defer hub.deinit();
-    hub.links.items[0].verify = verified;
-    try hub.start();
-    var worker_env = try native.environ.createMap(a);
-    try worker_env.put("PATH", try std.fmt.allocPrint(a, "{s}/bin:{s}", .{ root, native.environ.getPosix("PATH") orelse "/usr/bin:/bin" }));
-    const worker_block = try worker_env.createPosixBlock(a, .{});
-    var runner: Runner = .{ .address = hub.links.items[0].listener.socket.address, .journal = try std.fs.path.join(a, &.{ root, "ops" }), .client = client, .hub_id = hub_id, .launcher = true, .native = .{ .io = io, .environ = .{ .block = worker_block } } };
-    defer runner.end();
-    try runner.start();
-    const config = try hub.json();
-    defer tcp.a.free(config);
-    var child = try std.process.spawn(io, .{ .argv = &.{ "node", entry, "run", root, config }, .stdin = .ignore, .stdout = .pipe, .stderr = .inherit, .inherit_files = hub.inherit.items });
-    defer {
-        if (child.id) |pid| {
-            std.posix.kill(pid, .TERM) catch {};
-            _ = child.wait(io) catch {};
-            child.id = null;
-        }
-        Native.closeStreams(io, &child);
-    }
-    hub.closeChildEnds();
-    try waitFile(dir, "disconnect");
-    runner.end();
-    try waitFile(dir, "can-reconnect");
-    runner.stop.store(false, .release);
-    try runner.start();
-    try dir.writeFile(io, .{ .sub_path = "reconnected", .data = "" });
-    const output = try Native.readAll(io, child.stdout.?, a, 4096);
-    const finished = try child.wait(io);
-    child.id = null;
-    try std.testing.expect(finished == .exited and finished.exited == 0);
-    try std.testing.expectEqualStrings("verified native relay/Rex acceptance passed\n", output);
 }
 
 test "the worker independently refuses a wrong peer on its third socket before publishing a local client endpoint" {

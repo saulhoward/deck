@@ -6,22 +6,7 @@ import type { Binding } from "./deck.js";
 import { validRexClient } from "./remote-contracts.js";
 import { nativeReadId } from "./native-read-id.js";
 import type { HostItem } from "./generated/contracts.js";
-import { validRemoteRuntimeRoutes, type WorkerRexClient, type RemoteRuntimeRoutes, type NativeArguments } from "./generated/contracts.js";
-export function parseRoutes(bytes: string, localMachine: string, reserved: number[]): RemoteRuntimeRoutes {
-  const value: unknown = JSON.parse(bytes);
-  if (!validRemoteRuntimeRoutes(value)) throw new Error("Invalid native worker routes");
-  const machines = new Set([localMachine]), fds = new Set(reserved);
-  for (const host of value.hosts) {
-    if (machines.has(host.machineId)) throw new Error("Duplicate native worker route");
-    if (host.launcher !== undefined && (host.launcher !== true || !host.rexClient)) throw new Error("Invalid launcher route");
-    machines.add(host.machineId);
-    if (!!host.rexClient !== (host.clientReadFd !== undefined && host.clientWriteFd !== undefined) || (!host.rexClient && (host.clientReadFd !== undefined || host.clientWriteFd !== undefined)) || (host.rexClient && !validRexClient(host.rexClient))) throw new Error("Invalid worker client route");
-    for (const fd of [host.readFd, host.writeFd, host.controlFd, ...(host.rexClient ? [host.clientReadFd!, host.clientWriteFd!] : [])]) {
-      if (fds.has(fd)) throw new Error("Duplicate native worker descriptor"); fds.add(fd);
-    }
-  }
-  return value;
-}
+import type { WorkerRexClient, RemoteRuntimeRoutes, NativeArguments } from "./generated/contracts.js";
 export class RoutedFiles implements HostFiles {
   private readonly remotes = new Map<string, PipeFiles>();
   private readonly clients = new Map<string, WorkerRexClient>();

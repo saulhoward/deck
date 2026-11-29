@@ -50,13 +50,8 @@ export async function taskClientResponse(runtime: DeckRuntime, machineId: string
   return responseFrame(response, request).subarray(4).toString("utf8");
 }
 type ClientTarget = { machineId: string; client: WorkerRexClient; launcher: boolean; previousClients?: readonly WorkerRexClient[] };
-export function serveWorkerClients(runtime: DeckRuntime, machineId: string, client: WorkerRexClient, readFd: number, writeFd: number, launcher = false) {
-  return serveClients(runtime, readFd, writeFd, { machineId, client, launcher });
-}
 export function serveAutomaticWorkerClients(runtime: DeckRuntime, readFd: number, writeFd: number, register: (registration: RexWorkerRegistration) => void, current?: () => RexWorkerRegistration | undefined) {
-  return serveClients(runtime, readFd, writeFd, undefined, register, true, current);
-}
-function serveClients(runtime: DeckRuntime, readFd: number, writeFd: number, target?: ClientTarget, register?: (registration: RexWorkerRegistration) => void, announceReady = false, current?: () => RexWorkerRegistration | undefined) {
+  let target: ClientTarget | undefined;
   const reader = new Socket({ fd: readFd, readable: true, writable: false });
   let writer: Socket;
   try { writer = new Socket({ fd: writeFd, readable: false, writable: true }); }
@@ -68,12 +63,12 @@ function serveClients(runtime: DeckRuntime, readFd: number, writeFd: number, tar
   // Automatic clients are installed only after DeckRuntime.open completes.
   // Native must not spend a registration's handshake deadline on startup or
   // permanently fence a slot while compatibility/recovery is still running.
-  if (announceReady) writer.write(encodeFrame({ kind: "ready", hubId: runtime.hubId } satisfies RexRuntimeReady), error => { if (error) close(); });
+  writer.write(encodeFrame({ kind: "ready", hubId: runtime.hubId } satisfies RexRuntimeReady), error => { if (error) close(); });
   void (async () => {
     try {
       for await (const raw of decoder) {
         if (!target) {
-          if (!register || !validRexRegistrationFrame(raw) || !validRexRegistration(raw.registration) || raw.registration.hubId !== undefined && raw.registration.hubId !== runtime.hubId) throw new Error("Invalid native registration");
+          if (!validRexRegistrationFrame(raw) || !validRexRegistration(raw.registration) || raw.registration.hubId !== undefined && raw.registration.hubId !== runtime.hubId) throw new Error("Invalid native registration");
           register({ ...raw.registration, hubId: runtime.hubId });
           target = { machineId: raw.registration.machineId, client: raw.registration.rexClient, launcher: true, previousClients: raw.registration.previousClients ?? [] };
           await new Promise<void>((resolve, reject) => writer.write(encodeFrame({ kind: "registered", hubId: runtime.hubId }), error => error ? reject(error) : resolve()));

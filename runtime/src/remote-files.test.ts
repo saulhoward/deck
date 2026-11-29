@@ -5,30 +5,10 @@ import { createHash } from "node:crypto";
 import { chmod, mkdtemp, readFile, readdir, rm, stat, symlink, unlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
-import { parseRoutes, RoutedFiles } from "./remote-files.js";
+import { RoutedFiles } from "./remote-files.js";
 import { PipeFiles } from "./host-files.js";
 import { FrameDecoder, encodeFrame } from "./protocol.js";
 const local = "a".repeat(32), remote = "b".repeat(32);
-const routes = { hubId: "hub", hosts: [{ machineId: remote, readFd: 11, writeFd: 12, controlFd: 13 }] };
-test("native route projection rejects identity/descriptor aliasing before constructing pipes", () => {
-  assert.deepEqual(parseRoutes(JSON.stringify(routes), local, [3, 4, 5, 6]), routes);
-  const interactive = { ...routes.hosts[0], rexClient: { executable: "/tools/deck", socket: "/private/worker/client.sock" }, clientReadFd: 14, clientWriteFd: 15 };
-  assert.deepEqual(parseRoutes(JSON.stringify({ ...routes, hosts: [interactive] }), local, [3, 4, 5, 6]).hosts[0], interactive);
-  for (const value of [
-    { ...routes, hosts: [routes.hosts[0], routes.hosts[0]] },
-    { ...routes, hosts: [{ ...routes.hosts[0], machineId: local }] },
-    { ...routes, hosts: [{ ...routes.hosts[0], readFd: 3 }] },
-    { ...routes, hosts: [{ ...routes.hosts[0], writeFd: 11 }] },
-    { ...routes, hosts: [{ ...routes.hosts[0], controlFd: 0 }] },
-    { ...routes, hosts: [{ ...interactive, clientReadFd: 11 }] },
-    { ...routes, hosts: [{ ...interactive, clientWriteFd: undefined }] },
-    { ...routes, hosts: [{ ...interactive, rexClient: undefined }] },
-    { ...routes, hosts: [{ ...interactive, rexClient: { ...interactive.rexClient, executable: "relative" } }] },
-    { ...routes, hosts: [{ ...interactive, rexClient: { ...interactive.rexClient, socket: "/bad\0socket" } }] },
-    { ...routes, verified: true },
-    { ...routes, hosts: [{ ...routes.hosts[0], extra: true }] },
-  ]) assert.throws(() => parseRoutes(JSON.stringify(value), local, [3, 4, 5, 6]));
-});
 test("routing never falls back from an unavailable saved host or enables remote Rex", async () => {
   let calls = 0, closed = false;
   const native = { call: async () => { calls++; return { ok: true, output: "local" }; }, close: async () => { closed = true; } } as unknown as PipeFiles;

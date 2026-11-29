@@ -19,7 +19,6 @@ const help =
     \\  deck backup --output NEW_DIRECTORY [--directory STATE] [--include-credentials]
     \\  deck restore --from BACKUP_DIRECTORY --directory NEW_STATE
     \\  deck serve [--force] [--mock] [--model ID] [--port 52800] [--directory PATH]
-    \\    [--workers /private/registry.json --tailscale /absolute/path/to/tailscale]
     \\    [--mcp /private/host-profiles.json] [--mcp-catalog /private/catalog.json]
     \\  deck mcp export --config /private/host-profiles.json
     \\  deck mcp probe --config /private/host-profiles.json --profile ID [--workspace ABS]
@@ -40,9 +39,6 @@ const help =
     \\    Advanced direct TUI client; requires a terminal.
     \\    TUI: i insert, Esc normal, Enter send, Shift-Enter newline, :help, :q detach.
     \\    :sidebar-toggle overrides the responsive sidebar; Ctrl-S also sends.
-    \\  deck remote-check --registry /private/registry.json --machine MACHINE_ID
-    \\    --tailscale /absolute/path/to/tailscale --peer TAILSCALE_IP:PORT
-    \\    Read-only peer/registration diagnostic; does not connect a worker or expose the hub.
     \\  deck --help | --version
     \\
     \\serve initializes fresh/default state under its writer lock; init is optional.
@@ -54,7 +50,6 @@ const help =
     \\Automatic workers use authenticated Rex API-14+ forwarding and pinned enrollment.
     \\Enrollment uses loopback port+1 (65534 for port 65535), with eight worker slots.
     \\No automatic Rex installation, worker replacement or remote-to-local fallback.
-    \\--workers enables pinned Tailscale links; Rex/task relay needs explicit worker opt-in.
     \\--workspace PATH sets the initial hub workspace (saved chats keep their binding).
     \\Native read/write/exact-edit/bash tools run as your user, without a sandbox.
     \\MCP uses explicitly approved stdio profiles; --mcp requires --mcp-catalog.
@@ -116,8 +111,6 @@ const Options = struct {
     output: ?[]const u8 = null,
     from: ?[]const u8 = null,
     include_credentials: bool = false,
-    workers: ?[]const u8 = null,
-    tailscale: ?[]const u8 = null,
 };
 
 fn parse(args: []const []const u8) !Options {
@@ -131,12 +124,6 @@ fn parse(args: []const []const u8) !Options {
             i += 1;
             if (i == args.len) return error.InvalidArguments;
             if (std.mem.eql(u8, arg, "--directory")) result.directory = args[i] else result.runtime = args[i];
-        } else if (std.mem.eql(u8, arg, "--workers") or std.mem.eql(u8, arg, "--tailscale")) {
-            i += 1;
-            if (i == args.len or !std.fs.path.isAbsolute(args[i])) return error.InvalidArguments;
-            const slot = if (std.mem.eql(u8, arg, "--workers")) &result.workers else &result.tailscale;
-            if (slot.* != null) return error.InvalidArguments;
-            slot.* = args[i];
         } else if (std.mem.eql(u8, arg, "--mcp") or std.mem.eql(u8, arg, "--mcp-catalog")) {
             i += 1;
             if (i == args.len or !@import("mcp_profiles.zig").absolute(args[i])) return error.InvalidArguments;
@@ -178,7 +165,6 @@ fn parse(args: []const []const u8) !Options {
     if ((result.mcp != null or result.mcp_catalog != null) and (!std.mem.eql(u8, result.command, "serve") or (result.mcp != null and result.mcp_catalog == null))) return error.InvalidArguments;
     if (result.credentials_resolved and (!std.mem.eql(u8, result.command, "serve") or result.mock)) return error.InvalidArguments;
     if (result.mock and (result.api_key or result.model.len != 0)) return error.InvalidArguments;
-    if ((result.workers == null) != (result.tailscale == null) or (result.workers != null and (!std.mem.eql(u8, result.command, "serve") or result.stdio or result.runtime != null))) return error.InvalidArguments;
     return result;
 }
 
@@ -263,21 +249,16 @@ fn run(native: Native, allocator: std.mem.Allocator, options: Options) !void {
     var mcp = if (options.mcp) |path_mcp| try @import("mcp_profiles.zig").Profiles.load(native, path_mcp) else null;
     defer if (mcp) |*p| p.deinit();
     if (mcp) |p| if (!std.mem.eql(u8, p.config.machineId, config.value.machine_id)) return error.McpHostMismatch;
-    var remote: ?@import("remote_hub.zig").Hub = if (options.workers) |registry| try @import("remote_hub.zig").Hub.init(native, registry, options.tailscale.?, config.value.machine_id) else null;
-    defer if (remote) |*manager| manager.deinit();
-    const routes = if (remote) |*manager| try manager.json() else null;
-    defer if (routes) |bytes| std.heap.page_allocator.free(bytes);
-    if (options.force) try forceStart(native, path, dir, held, config.value.machine_id, if (remote) |manager| manager.registry.value.hubId else null);
-    const automatic = if (!options.stdio and options.runtime == null and options.workers == null) try @import("rex_enrollment.zig").Hub.init(native, path, config.value.machine_id, options.port) else null;
+    if (options.force) try forceStart(native, path, dir, held, config.value.machine_id);
+    const automatic = if (!options.stdio and options.runtime == null) try @import("rex_enrollment.zig").Hub.init(native, path, config.value.machine_id, options.port) else null;
     defer if (automatic) |manager| manager.deinit();
     const automatic_routes = if (automatic) |manager| try manager.json() else null;
     defer if (automatic_routes) |bytes| std.heap.page_allocator.free(bytes);
     var inherited: std.ArrayList(std.Io.File) = .empty;
     defer inherited.deinit(allocator);
     try inherited.appendSlice(allocator, &.{ held, .{ .handle = requests[1], .flags = .{ .nonblocking = false } }, .{ .handle = results[0], .flags = .{ .nonblocking = false } }, .{ .handle = controls[1], .flags = .{ .nonblocking = false } } });
-    if (remote) |manager| try inherited.appendSlice(allocator, manager.inherit.items);
     if (automatic) |manager| try inherited.appendSlice(allocator, manager.inherit.items);
-    const child_argv = [_][]const u8{ node_path, runtime, database, config.value.machine_id, cwd, descriptor, if (options.mock) "--mock" else "--auto", options.model, result_fd, request_fd, control_fd, native_executable, routes orelse "", options.mcp_catalog orelse "", automatic_routes orelse "" };
+    const child_argv = [_][]const u8{ node_path, runtime, database, config.value.machine_id, cwd, descriptor, if (options.mock) "--mock" else "--auto", options.model, result_fd, request_fd, control_fd, native_executable, options.mcp_catalog orelse "", automatic_routes orelse "" };
     var child = try std.process.spawn(io, .{
         .argv = child_argv[0 .. child_argv.len - (if (automatic != null) @as(usize, 0) else if (options.mcp_catalog != null) @as(usize, 1) else @as(usize, 2))],
         .stdin = if (options.stdio) .inherit else .pipe,
@@ -294,13 +275,6 @@ fn run(native: Native, allocator: std.mem.Allocator, options: Options) !void {
     };
     worker_started = true;
     defer thread.join();
-    if (remote) |*manager| {
-        manager.closeChildEnds();
-        manager.start() catch |err| {
-            child.kill(io);
-            return err;
-        };
-    }
     if (automatic) |manager| {
         manager.closeChildEnds();
         manager.start() catch |err| {
@@ -343,18 +317,17 @@ fn run(native: Native, allocator: std.mem.Allocator, options: Options) !void {
 // The real writer lock spans BOTH durable steps and normal startup. Pi is
 // discarded first: a failure between publications leaves worker holds in place,
 // never old runnable work on a newly unlocked route. An explicit retry is safe.
-fn forceStart(native: Native, path: []const u8, dir: std.Io.Dir, held: std.Io.File, machine: []const u8, legacy_hub: ?[]const u8) !void {
+fn forceStart(native: Native, path: []const u8, dir: std.Io.Dir, held: std.Io.File, machine: []const u8) !void {
     var arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
     defer arena.deinit();
     const a = arena.allocator();
     const registry_file = @import("rex_registry.zig");
     const registry = try registry_file.load(native, a, path, machine);
-    if (legacy_hub) |id| if (registry.hubId) |saved| if (!std.mem.eql(u8, id, saved)) return error.HubIdentityChanged;
     const node = try runtime_paths.node(native, a);
     const helper = try runtime_paths.entry(native, a, null, "force-start-main.js");
     const descriptor = try std.fmt.allocPrint(a, "{d}", .{held.handle});
     var child = try std.process.spawn(native.io, .{
-        .argv = &.{ node, helper, path, descriptor, legacy_hub orelse registry.hubId orelse "" },
+        .argv = &.{ node, helper, path, descriptor, registry.hubId orelse "" },
         .stdin = .ignore,
         .stdout = .ignore,
         .inherit_files = &.{held},
@@ -589,13 +562,6 @@ pub fn main(init: std.process.Init) void {
         };
         return;
     }
-    if (args.len > 1 and std.mem.eql(u8, args[1], "remote-check")) {
-        @import("remote_check.zig").run(native, allocator, args[2..]) catch |err| {
-            std.debug.print("deck: remote peer unconfirmed ({s}); no connection enabled\n", .{@errorName(err)});
-            std.process.exit(1);
-        };
-        return;
-    }
     if (args.len > 1 and std.mem.eql(u8, args[1], "hub")) {
         var i: usize = 2;
         while (i < args.len) : (i += 1) {
@@ -644,11 +610,11 @@ pub fn main(init: std.process.Init) void {
             error.PathAlreadyExists => "deck: destination already exists; use a new backup/restore directory\n",
             error.ForceStartFailed => "deck: forced discard failed or unconfirmed; workers were not unlocked and the hub was not started\n",
             error.ForceReleaseUnconfirmed => "deck: work discard complete but worker-lock publication unconfirmed; keep the hub stopped and retry --force\n",
-            error.InvalidHandoff, error.InvalidWorkerRegistration, error.HubIdentityChanged => "deck: invalid or mismatched worker registry; check the original hub identity, pins and handoff records\n",
+            error.InvalidHandoff, error.InvalidWorkerRegistration => "deck: invalid or mismatched worker registry; check the original hub identity, pins and handoff records\n",
             error.BackupFailed => "deck: backup/restore did not complete; originals were not replaced\n",
             error.WouldBlock => "deck: this state directory already has a running writer\n",
             error.FileNotFound => "deck: missing state, backup or runtime; check paths, init and installation\n",
-            error.RuntimeFailed, error.RuntimeTimeout, error.RuntimeClosed, error.InvalidFrame, error.BrokenPipe => "deck: runtime unavailable; hub stopped; inspect pending work before restarting serve\n",
+            error.RuntimeFailed, error.RuntimeTimeout, error.InvalidFrame, error.BrokenPipe => "deck: runtime unavailable; hub stopped; inspect pending work before restarting serve\n",
             else => "deck: command failed; check arguments, config and runtime\n",
         };
         std.Io.File.stderr().writeStreamingAll(init.io, message) catch {};

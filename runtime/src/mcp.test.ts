@@ -121,7 +121,6 @@ test("public catalog files are bounded/private and cannot grant unregistered wor
   try {
     await writeFile(path,JSON.stringify(catalog),{mode:0o600});assert.deepEqual(await loadCatalog(path,local),catalog);
     await writeFile(path,JSON.stringify({...catalog,profiles:[{...profile,machineId:remote}]}));await assert.rejects(loadCatalog(path,local),/unapproved/);
-    assert.equal((await loadCatalog(path,local,{hubId:"hub",hosts:[{machineId:remote,mcp:true,readFd:3,writeFd:4,controlFd:5}]})).profiles.length,1);
     assert.ok((await readFile(path,"utf8")).length);
   }finally{await rm(root,{recursive:true,force:true});}
 });

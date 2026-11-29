@@ -26,7 +26,7 @@ test("automatic enrollment waits for runtime readiness without consuming the reg
     import { existsSync, appendFileSync } from "node:fs";
     import { serveAutomaticWorkerClients } from ${JSON.stringify(new URL("./remote-clients.js", import.meta.url).href)};
     import { encodeFrame, FrameDecoder } from ${JSON.stringify(new URL("./protocol.js", import.meta.url).href)};
-    const args = process.argv.slice(2), machineId = args[1], routes = JSON.parse(args[12]), clients = [];
+    const args = process.argv.slice(2), machineId = args[1], routes = JSON.parse(args[11]), clients = [];
     // Read-only identity discovery stays available while automatic routing is
     // gated. The parent verifies the responding hub before any registration.
     process.stdin.pipe(new FrameDecoder()).on("data", request => {
