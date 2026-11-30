@@ -2,7 +2,8 @@
 """Run N real `deck agent --tui` clients in PTYs and measure the CPU of every process they keep busy.
 usage: cpu.py OUT.json idle|busy N SECONDS WARMUP [sample]
 idle connects through the raw proxy, busy through the proxy that marks the agent busy.
-Env: DECK_BIN (the TUI binary under test), TUI_CPU_DIR, TUI_CPU_PORT, DECK_RUNTIME_ROOT (default: this repository),
+Env: DECK_BIN (the TUI binary under test), TUI_CPU_DIR, TUI_CPU_PORT, DECK_RUNTIME_ROOT (default: the directory above
+DECK_BIN's bin/ when it holds runtime/dist, else this repository),
 TUI_CPU_TASK (default: the main chat from setup). With `sample`, macOS `sample` profiles TUI 0 and the hub.
 """
 import ctypes, json, os, pty, select, signal, struct, fcntl, termios, subprocess, sys, time, tempfile
@@ -24,7 +25,9 @@ state = os.path.join(d, "clientstate")
 os.makedirs(os.path.join(state, "deck"), mode=0o700, exist_ok=True)
 os.chmod(state, 0o700); os.chmod(os.path.join(state, "deck"), 0o700)
 env = dict(os.environ, TERM="xterm-256color", XDG_STATE_HOME=state, DECK_CLIENT_STATE_DIRECTORY=os.path.join(state, "deck"))
-env.setdefault("DECK_RUNTIME_ROOT", repo)
+# A prefix that holds its own runtime/dist next to bin/ runs that helper, so a base build keeps its own helper.
+prefix = os.path.dirname(os.path.dirname(os.path.abspath(deck)))
+env.setdefault("DECK_RUNTIME_ROOT", prefix if os.path.isdir(os.path.join(prefix, "runtime", "dist")) else repo)
 SYNC = b"\x1b[?2026h"  # Vaxis opens every frame that changes a cell with this sequence.
 
 def table():
@@ -122,12 +125,13 @@ history = s1["byCommand"].get("history", 0) - s0["byCommand"].get("history", 0)
 # An animation changes cells on almost every tick, so the median gap between frames is the tick period.
 measured = [t for t in frame_times if t0 <= t <= t0 + elapsed]
 gaps = sorted(b - a for a, b in zip(measured, measured[1:]))
-res = {"binary": deck, "mode": mode, "n": n, "elapsed": elapsed, "uptime0": uptime0, "uptime1": uptime1, "cpu_pct": cpu, "work": work,
+res = {"binary": deck, "runtime_root": env["DECK_RUNTIME_ROOT"], "mode": mode, "n": n, "elapsed": elapsed, "uptime0": uptime0, "uptime1": uptime1, "cpu_pct": cpu, "work": work,
        "tty_bytes_per_s": (sum(obytes) - sum(ob0)) / elapsed / n, "frames_per_s": (sum(frames) - sum(fr0)) / elapsed / n,
        "frame_gap_ms_p50": gaps[len(gaps) // 2] * 1000 if gaps else None,
        "exited_early": len(dead) - dead0,
        "http": {"req_per_s": (s1["conns"] - s0["conns"]) / elapsed, "down_Bps": (s1["down"] - s0["down"]) / elapsed,
                 "by_command_per_s": {k: (v - s0["byCommand"].get(k, 0)) / elapsed for k, v in s1["byCommand"].items()},
+                "down_Bps_by_command": {k: (v - s0.get("downByCommand", {}).get(k, 0)) / elapsed for k, v in s1.get("downByCommand", {}).items()},
                 "poll_period_ms": elapsed * n / history * 1000 if history else None,
                 "rewritten": s1["rewritten"] - s0["rewritten"], "errors": s1["errors"] - s0["errors"]}}
 # Leave cleanly: quit each TUI while draining, then escalate to SIGTERM and SIGKILL.

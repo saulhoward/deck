@@ -12,10 +12,11 @@ The scripts start a scratch hub with its own state directory, port and a fake `r
 | `TUI_CPU_PORT` | `52981` | Port of the scratch hub. The raw proxy listens on the next port and the busy proxy on the one after. |
 | `TUI_CPU_HUB_BIN` | `zig-out/bin/deck` | The `deck` binary that serves the scratch hub |
 | `TUI_CPU_RUNTIME` | `runtime/dist/main.js` | The runtime that the hub starts |
-| `DECK_RUNTIME_ROOT` | this repository | The runtime root that each TUI client starts its helper from |
+| `DECK_RUNTIME_ROOT` | the binary's prefix, else this repository | The runtime root that each TUI client starts its helper from. A prefix that holds `runtime/dist` next to `bin/` is its own root, so a base build runs its own helper. |
 | `TUI_CPU_BINS` | `head=zig-out/bin/deck` | `name=path` pairs of TUI binaries that `matrix.sh` compares |
 | `TUI_CPU_MODES` | `idle busy` | Modes that `matrix.sh` runs |
 | `TUI_CPU_ROUNDS` | `5` | Rounds that `matrix.sh` runs |
+| `TUI_CPU_CLIENTS` | `1` | TUI clients that each run starts. A count above 1 adds `.nCOUNT` to the run's name, so `analyze.py` keeps it apart. |
 | `TUI_CPU_FIRST_ROUND` | `1` | Number of the first round. Set it past the last round to add runs to an earlier matrix, for example after `analyze.py` dropped runs for load. |
 | `TUI_CPU_SECONDS` | `60` | Measured seconds per run, after `TUI_CPU_WARMUP` seconds (default 8) |
 | `TUI_CPU_MAX_LOAD` | `4` | `matrix.sh` waits up to 2 minutes for a lower 1-minute load average before each run, and `analyze.py` drops runs above it |
@@ -26,12 +27,14 @@ The scripts start a scratch hub with its own state directory, port and a fake `r
 
 Run these commands from the repository root, inside `nix develop`.
 
-1. Build the runtime and a release binary, as the package does. Build the base commit the same way into `$TUI_CPU_DIR/base`, for example from a second worktree.
+1. Build the runtime and a release binary, as the package does. Build the base commit the same way into `$TUI_CPU_DIR/base`, for example from a second worktree. When the change touches the helper, give each prefix its own runtime root: copy `runtime/dist` and `package.json` into it and link `node_modules`.
 
 	```sh
 	export TUI_CPU_DIR=$(mktemp -d)
 	npm run build
 	zig build -Doptimize=ReleaseSafe --prefix "$TUI_CPU_DIR/new"
+	mkdir -p "$TUI_CPU_DIR/new/runtime" && cp -R runtime/dist "$TUI_CPU_DIR/new/runtime/" && cp package.json "$TUI_CPU_DIR/new/"
+	ln -s "$PWD/node_modules" "$TUI_CPU_DIR/new/node_modules"
 	```
 
 2. Start the scratch hub and both proxies in a second shell with the same `TUI_CPU_DIR`. The first start fills the hub with 7 tasks and about 90 history entries in the main chat, through `scripts/bench/hub-hol/setup.mjs`. Stop it with Ctrl-C when you finish.
@@ -65,6 +68,7 @@ Each run writes `$TUI_CPU_DIR/data/matrix/r<round>-<name>-<mode>.json`. `$TUI_CP
 | `tty B/s` | Terminal bytes per second |
 | `poll period ms` | Measured seconds divided by the client's `history` reads |
 | `req/s` | Requests per second through the proxy |
+| `http down B/s` | Reply bytes per second through the proxy, then requests and reply bytes per second for each command |
 
 Compare a CPU percentage only with runs interleaved on the same machine. `Minstr/s` is steadier across load and core placement.
 

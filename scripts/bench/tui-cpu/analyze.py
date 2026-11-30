@@ -28,3 +28,6 @@ for (name, mode), rs in sorted(runs.items(), key=lambda kv: (kv[0][1], kv[0][0])
     print(f"  cpu total4 {mr([sum(r['cpu_pct'][k] for k in ('tui', 'helper', 'hub', 'runtime')) for r in kept])}")
     print(f"  frames/s {mr([r['frames_per_s'] for r in kept])}  frame gap p50 ms {mr([r['frame_gap_ms_p50'] for r in kept], 1)}  tty B/s {mr([r['tty_bytes_per_s'] for r in kept], 0)}")
     print(f"  poll period ms {mr([r['http']['poll_period_ms'] for r in kept], 0)}  req/s {mr([r['http']['req_per_s'] for r in kept])}  history rewritten busy {sum(r['http']['rewritten'] for r in kept)}")
+    print(f"  http down B/s {mr([r['http']['down_Bps'] for r in kept], 0)}")
+    for c in sorted({c for r in kept for c in r['http']['by_command_per_s']}):
+        print(f"    {c:16s} req/s {mr([r['http']['by_command_per_s'].get(c, 0) for r in kept])}  B/s {mr([r['http'].get('down_Bps_by_command', {}).get(c, 0) for r in kept], 0)}")
