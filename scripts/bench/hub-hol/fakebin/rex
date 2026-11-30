@@ -1,0 +1,9 @@
+#!/bin/sh
+# Fake rex: sleep a controlled time, log the call, then fail (rex_unavailable).
+# start-hub.sh copies this file to $HOL_DIR/fakebin, so its parent is HOL_DIR.
+D=$(cd "$(dirname "$0")/.." && pwd)
+s=$(cat "$D/fake-sleep" 2>/dev/null || echo 0)
+echo "start $(date +%s) $s $*" >> "$D/data/fake-rex.log"
+sleep "$s"
+echo "end $(date +%s)" >> "$D/data/fake-rex.log"
+exit 1
