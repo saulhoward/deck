@@ -2,7 +2,7 @@
 
 Deck runs one Zig hub per state directory. The hub holds the writer lock and supervises one private TypeScript runtime, which embeds Pi (`pi-durable` and `pi-ai`). Pi owns conversations, input queues, generation, tool tasks, checkpoints and history. Zig owns transport, process supervision, native effects and the TUI. Clients reach the hub over loopback HTTP, and the hub reaches the runtime over private IPC. Rex owns terminals. Workers enrolled through Rex run file, shell and Rex effects on their own machine, and no worker holds a Pi runtime or transcript. [Architecture](reference/architecture.md#architecture-and-ownership) has the process diagram and the boundaries every change keeps.
 
-The reference files describe implemented behavior unless a section is marked **target design**. Read the [README](../README.md) for the user workflow, the [Roadmap](ROADMAP.md) for planned work, and [History](HISTORY.md) for earlier changes and validation.
+The reference files describe implemented behavior unless a section is marked **target design**. Read the [README](../README.md) for the user workflow, the [Roadmap](ROADMAP.md) for planned work, and [History](HISTORY.md) for earlier changes and validation. Coding agents start at [CLAUDE.md](../CLAUDE.md).
 
 ## Reference files
 

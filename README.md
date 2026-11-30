@@ -6,6 +6,7 @@ Deck is a prototype. Tools run with your OS user's permissions, and the workspac
 
 ## Documentation
 
+- [CLAUDE.md](CLAUDE.md): where coding agents start, with the layout, the commands and the one-owner rules.
 - [Operations](docs/OPERATIONS.md): state paths and migration, remote task startup, MCP setup, stop, upgrade, backup and worker upgrades.
 - [Developer guide](docs/DEVELOPER.md): architecture, contracts, storage, builds and tests.
 - [Roadmap](docs/ROADMAP.md): the stabilization waves and later work.
