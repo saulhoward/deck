@@ -28,14 +28,3 @@ test "message content shared UTF-8, identity, digest and nested response fixture
         }
     }
 }
-
-test "message content failure policy is always read only after send" {
-    for ([_]@import("generated/contracts.zig").FailureSource{ .local, .remote, .transport }) |source| {
-        for ([_][]const u8{ "too_large", "invalid_response", "future_error" }) |code| {
-            const policy = @import("command_policy.zig").failure("message_content", code, source);
-            try std.testing.expectEqual(@as(@TypeOf(policy.outcome), if (source == .local) .not_sent else .read_only), policy.outcome);
-            try std.testing.expectEqual(@as(@TypeOf(policy.action), if (source == .local) .fix_request else .retry_read), policy.action);
-            try std.testing.expect(policy.preserveDrafts and !policy.automaticMutationRetry);
-        }
-    }
-}

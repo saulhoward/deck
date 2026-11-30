@@ -54,6 +54,6 @@ export async function launcherCommand(target:LauncherTarget,request:LauncherRequ
   }catch{throw new Error("Launcher link lost/cancelled; outcome unconfirmed; no request replayed");}
   finally{abort.removeEventListener("abort",cancel);socket.destroy();decoder.destroy();}
   if(!validLaunchResponse(response,request,target.hubId,target.machineId))throw new Error("Invalid launcher acknowledgement; outcome unconfirmed");
-  if(!response.ok)throw new HubError(response.error.code,response.error.message,request.command);
+  if(!response.ok)throw new HubError(response.error.code,response.error.message);
   return response.result;
 }

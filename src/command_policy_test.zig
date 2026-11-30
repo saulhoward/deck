@@ -1,21 +1,7 @@
 const std = @import("std");
 const wire = @import("generated/contracts.zig");
-const policy = @import("command_policy.zig");
 const hub = @import("hub.zig");
 const V = std.json.Value;
-test "client command failure policies agree with TypeScript and never authorize automatic mutation retry" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
-    const fixtures = (try std.json.parseFromSlice(V, a, @embedFile("command_policy.test.json"), .{})).value;
-    for (fixtures.array.items) |fixture| {
-        const source = try std.json.parseFromValue(wire.FailureSource, a, fixture.object.get("source").?, .{});
-        const result = policy.failure(fixture.object.get("command").?.string, fixture.object.get("code").?.string, source.value);
-        try std.testing.expectEqualStrings(fixture.object.get("outcome").?.string, @tagName(result.outcome));
-        try std.testing.expectEqualStrings(fixture.object.get("action").?.string, @tagName(result.action));
-        try std.testing.expect(result.preserveDrafts and !result.automaticMutationRetry);
-    }
-}
 test "Zig client command args agree with TypeScript without execution or storage" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();

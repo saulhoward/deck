@@ -9,23 +9,22 @@ const load = async (name: string) => JSON.parse(await readFile(new URL(`../../sr
 const policies = await load("command_policy"), args = await load("command_args");
 const { bases } = await load("contracts");
 const known = (command: string): command is HubCommand => Object.hasOwn(commands, command);
-test("client failure policies agree with Zig, including unknown codes and commands", () => {
+test("client failure policies follow each command's failure class, including unknown codes", () => {
   for (const { command, code, source, outcome, action } of policies) {
     assert.deepEqual(failurePolicy(command, code, source), { outcome, action, preserveDrafts: true, automaticMutationRetry: false });
   }
-  for (const command of ["admit", "create_task", "import_instructions", "rex_open", "open_managed_child", "stop", "login_start", "login_reply", "login_cancel", "rex_startup", "future_command"]) {
+  for (const command of ["admit", "create_task", "import_instructions", "rex_open", "rex_adopt", "open_managed_child", "stop", "login_start", "login_reply", "login_cancel", "rex_startup"] satisfies HubCommand[]) {
     for (const code of ["invalid", "offline", "busy", "auth_required", "conflict", "too_large", "invalid_response", "runtime_failed", "settings_changed", "future_error"]) {
-      // An error reply never reads args. An unknown command never parses, so no
-      // reply reaches it; its HubError still carries the same policy.
-      assert.throws(() => {
-        if (!known(command)) throw new HubError(code, "uncertain", command);
-        responseResult({ version: 1, id: "t", ok: false, error: { code, message: "uncertain" } }, "t", command, {}, undefined);
-      }, (error: unknown) => {
-        assert.ok(error instanceof HubError); assert.equal(error.code, code);
-        assert.equal(error.policy.outcome, "unconfirmed"); assert.equal(error.policy.preserveDrafts, true); assert.equal(error.policy.automaticMutationRetry, false); return true;
-      });
+      const error = new HubError(code, "uncertain", command);
+      assert.equal(error.policy.outcome, "unconfirmed"); assert.equal(error.policy.preserveDrafts, true); assert.equal(error.policy.automaticMutationRetry, false);
     }
   }
+  // An error reply never reads args; it carries the command's policy.
+  assert.throws(() => responseResult({ version: 1, id: "t", ok: false, error: { code: "conflict", message: "uncertain" } }, "t", "rex_adopt", { chatId: "1", requestId: "00000000-0000-4000-8000-000000000001", port: 1, target: { executable: "/rex", server: "/rex.sock", hostId: "00000000-0000-4000-8000-000000000002", instanceId: "00000000-0000-4000-8000-000000000003" }, bootstrap: { id: "00000000-0000-4000-8000-000000000004", root: "/root", blockId: "b" } }, undefined),
+    (error: unknown) => error instanceof HubError && error.code === "conflict" && error.policy.action === "inspect_terminal");
+});
+test("launcher errors outside the command table keep inspect-outcome guidance", () => {
+  assert.deepEqual(new HubError("conflict", "uncertain").policy, { outcome: "unconfirmed", action: "inspect_outcome", preserveDrafts: true, automaticMutationRetry: false });
 });
 test("client command argument fixtures agree with Zig, including legacy UTF-16 budgets", () => {
   for (const fixture of args) {

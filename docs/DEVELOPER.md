@@ -58,7 +58,7 @@ The reference files describe implemented behavior unless a section is marked **t
 | `runtime/src/auth-bootstrap*.ts` | Pre-lock 1Password reference validation and process handoff |
 | `runtime/src/compatibility.ts`, `backup*.ts` | Implementation gate and offline backup/restore |
 | `runtime/src/force-start*.ts` | `deck serve --force` discard under the writer lock |
-| `src/command_policy.zig`, `runtime/src/command-policy.ts`, `client-access.ts` | Per-command failure guidance and the client interaction policy |
+| `runtime/src/command-policy.ts`, `client-access.ts` | Failure guidance by each command's failure class, and the client interaction policy |
 | `contracts/wire.schema.json` | Authored source for Deck wire shapes |
 | `scripts/generate-contracts.mjs` | Deterministic Zig/TypeScript contract generation |
 | `scripts/check-shared-helpers.mjs`, `scripts/any-allowlist.json`, `scripts/check-doc-links.mjs` | One-owner helper rules, the runtime's `any` limits, and Markdown link and anchor checks |

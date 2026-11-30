@@ -3,9 +3,12 @@ import { commands, validResponseEnvelope, validTransportId, type CommandArgs, ty
 import { failurePolicy } from "./command-policy.js";
 import { validResult } from "./command-semantics.js";
 
+// Launcher commands sit outside the hub table, so their errors name no command
+// and keep the conservative guidance.
+const inspectOutcome: FailurePolicy = { outcome: "unconfirmed", action: "inspect_outcome", preserveDrafts: true, automaticMutationRetry: false };
 export class HubError extends Error {
   readonly policy: FailurePolicy;
-  constructor(readonly code: string, message: string, command = "") { super(message); this.policy = failurePolicy(command, code, "remote"); }
+  constructor(readonly code: string, message: string, command?: HubCommand) { super(message); this.policy = command === undefined ? inspectOutcome : failurePolicy(command, code, "remote"); }
 }
 // What an invalid result leaves uncertain, by the command's failure class.
 const unconfirmed: { readonly [C in FailureClass]: string } = {
