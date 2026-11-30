@@ -17,62 +17,30 @@ const Markdown = @import("tui_markdown.zig");
 const Filter = @import("tui_filter.zig");
 const Completion = @import("tui_completion.zig");
 const Commands = @import("tui_commands.zig");
+const Text = @import("tui_text.zig");
+const Sidebar = @import("tui_sidebar.zig");
+const Dialogs = @import("tui_dialogs.zig");
+const Row = Text.Row;
+const rows = Text.rows;
+const line = Text.line;
+const lineLimit = Text.lineLimit;
+const glyph = Text.glyph;
+const displayWidth = Text.displayWidth;
+const animatedText = Text.animatedText;
+const tailColumns = Text.tailColumns;
+const Pager = Dialogs.Pager;
+const PickerItem = Dialogs.PickerItem;
 const Scrollback = @import("tui_scrollback.zig");
 const Action = @FieldType(wire.TuiRequest, "action");
 var stopping: std.atomic.Value(bool) = .init(false);
 fn signal(_: std.posix.SIG) callconv(.c) void {
     stopping.store(true, .monotonic);
 }
-// Key lines, then one generated line per command, then standing notes.
-const help =
-    \\DECK · local client / Vim-style editing
-    \\
-    \\Tab / Shift-Tab       complete / cycle :commands and known subagent names
-    \\Tab or Ctrl-W w       switch chat / prompt (Normal mode)
-    \\Ctrl-W k / j          focus chat / prompt
-    \\Chat j/k, gg/G        scroll / oldest loaded / latest
-    \\Ctrl-U/D, Ctrl-B/F    half / full page (Normal mode)
-    \\Ctrl-P / Ctrl-N       select message: older / newer; newest → prompt
-    \\Click message         select on release; dragging does not select
-    \\Selected v / l        full message in nvim / Leaf (read-only copy)
-    \\Selected Esc          return to Normal prompt, keep scroll position
-    \\Mouse wheel           scroll chat in any editing mode
-    \\Shift-drag            terminal selection; use terminal Copy/Paste
-    \\Scroll to chat top    fetch older history without moving your view
-    \\Scroll to chat bottom return to live messages automatically
-    \\
-    \\Prompt i a I A o O    enter Insert mode; Esc returns to Normal
-    \\h j k l, w b e W B E  grapheme / line / word motions
-    \\0 ^ $ gg G            line / buffer motions; numeric counts
-    \\d c y + motion        delete / change / yank; dd cc yy
-    \\x X D C Y r, p P      edits / replace / internal-register paste
-    \\v                     edit prompt in $EDITOR (Normal mode)
-    \\V, u, Ctrl-R          linewise visual selection, undo / redo
-    \\Space t / m / n       tasks / models / new task (Normal mode)
-    \\Enter                 send (waits for request slot); Esc cancels wait
-    \\Shift-Enter/Ctrl-J    newline in Insert mode
-    \\Shift-Tab             cycle supported thinking levels (idle chat)
-    \\Picker Ctrl-U         clear query; task Ctrl-F/R next/first page
-    \\Dialogs j/k, g/G      scroll; Ctrl-U/D, PgUp/PgDn; q or Esc closes
-    \\
-    \\
-++ Commands.help ++
-    \\
-    \\Task clients are Rex-bound and locked; use :rex open to participate.
-    \\Saved requests are locked; retry uses original bytes, not preview.
-    \\Starts in Insert mode; Esc then : enters a footer command.
-    \\Unsubmitted text stays local. $EDITOR uses a temporary private file.
-    \\:q protects unsent text; editor failure preserves it.
-    \\Switching refuses unsent text or unresolved requests; nothing is lost.
-    \\Markdown chat, bounded task pages, 16 KiB prompt, 32 undo steps.
-    \\No macros, dot-repeat, text objects or clipboard reads.
-;
 const base = Theme.base;
 const dim = Theme.dim;
 const accent = Theme.green;
 const bar = Theme.dim;
 const hub_bar = bar;
-pub const Row = struct { entry_id: ?i64 = null, text: []const u8 = "", style: vaxis.Style = base, offset: usize = 0, cells: ?Markdown.Line = null, speaker: ?[]const u8 = null, speaker_style: vaxis.Style = dim, user: bool = false, admitted: bool = false, active_prefix: usize = 0 };
 
 const TransportStatus = enum {
     quiet,
@@ -98,119 +66,6 @@ const TransportStatus = enum {
     }
 };
 
-// Defense in depth at the final terminal boundary. Even a compromised bridge
-// cannot install OSC links/clipboard, emit CSI, or hide labels with bidi controls.
-fn safeGrapheme(text: []const u8) []const u8 {
-    if (text.len > 256) return "�";
-    var it = (std.unicode.Utf8View.init(text) catch return "�").iterator();
-    while (it.nextCodepoint()) |cp| {
-        if (cp < 32 or (cp >= 127 and cp <= 159) or cp == 0x061c or cp == 0x200b or cp == 0x200e or cp == 0x200f or (cp >= 0x2028 and cp <= 0x202e) or (cp >= 0x2060 and cp <= 0x206f) or cp == 0xfeff) return "�";
-    }
-    if (vaxis.gwidth.gwidth(text, .unicode) == 0) return "�";
-    return text;
-}
-fn glyph(ctx: fw.DrawContext, text: []const u8) struct { text: []const u8, width: u8 } {
-    const safe = safeGrapheme(text);
-    const width = ctx.stringWidth(safe);
-    // Respect the library's negotiated width method, including legacy terminals.
-    // Pathological standalone/very-wide clusters get a display-only replacement.
-    if (width == 0 or width > 16) return .{ .text = "�", .width = 1 };
-    return .{ .text = safe, .width = @intCast(width) };
-}
-pub fn displayWidth(ctx: fw.DrawContext, text: []const u8) usize {
-    var it = vaxis.unicode.graphemeIterator(text);
-    var width: usize = 0;
-    while (it.next()) |g| width += glyph(ctx, g.bytes(text)).width;
-    return width;
-}
-// Animate only visible graphemes, preserving spaces and terminal cell widths.
-// A wide emoji/CJK grapheme cycles through two runes, then lands as one glyph.
-fn animatedText(ctx: fw.DrawContext, saved: []const u8, columns: u16, pulse: ?Theme.Pulse) ![]const u8 {
-    const Item = struct { text: []const u8, width: u8, rank: ?usize };
-    var items: [512]Item = undefined;
-    var len: usize = 0;
-    var cells: usize = 0;
-    var count: usize = 0;
-    var it = vaxis.unicode.graphemeIterator(saved);
-    while (it.next()) |g| {
-        const item = glyph(ctx, g.bytes(saved));
-        if (len == items.len or cells + item.width > columns) break;
-        const blank = std.mem.eql(u8, item.text, " ");
-        items[len] = .{ .text = item.text, .width = item.width, .rank = if (blank) null else count };
-        if (!blank) count += 1;
-        cells += item.width;
-        len += 1;
-    }
-    var ranks: [512]usize = undefined;
-    if (pulse) |p| Theme.revealRanks(ranks[0..count], p.seed);
-    var out: std.ArrayList(u8) = .empty;
-    for (items[0..len]) |item| {
-        if (pulse) |p| if (item.rank) |index| {
-            const settled = (@min(p.step, p.duration) * count) / @max(1, p.duration);
-            if (ranks[index] >= settled) {
-                for (0..item.width) |column| {
-                    var bytes: [4]u8 = undefined;
-                    const size = std.unicode.utf8Encode(Theme.rune(p.seed, p.step, index * 16 + column), &bytes) catch unreachable;
-                    const rune_text = bytes[0..size];
-                    try out.appendSlice(ctx.arena, if (ctx.stringWidth(rune_text) == 1) rune_text else "?");
-                }
-                continue;
-            }
-        };
-        try out.appendSlice(ctx.arena, item.text);
-    }
-    return out.items;
-}
-pub fn rows(ctx: fw.DrawContext, list: *std.ArrayList(Row), text: []const u8, width: u16, style: vaxis.Style) !void {
-    // Soft-wrap at whitespace without inserting/removing a single source byte.
-    // Keep byte offsets, including trailing spaces, for cursor/visual selection.
-    var start: usize = 0;
-    while (true) {
-        var it = vaxis.unicode.graphemeIterator(text[start..]);
-        var col: usize = 0;
-        var boundary: ?usize = null;
-        var end = text.len;
-        var next: ?usize = null;
-        while (it.next()) |g| {
-            const chunk = g.bytes(text[start..]);
-            const at = start + g.start;
-            if (std.mem.eql(u8, chunk, "\n")) {
-                end = at;
-                next = at + g.len;
-                break;
-            }
-            const columns = glyph(ctx, chunk).width;
-            if (col + columns > width and col > 0) {
-                end = boundary orelse at;
-                next = end;
-                break;
-            }
-            col += columns;
-            if (std.mem.eql(u8, chunk, " ") or std.mem.eql(u8, chunk, "\t")) boundary = at + g.len;
-        }
-        try list.append(ctx.arena, .{ .text = text[start..end], .style = style, .offset = start });
-        start = next orelse break;
-    }
-}
-pub fn line(ctx: fw.DrawContext, surface: fw.Surface, x: u16, y: u16, text: []const u8, style: vaxis.Style, selection_range: ?[2]usize, offset: usize) void {
-    lineLimit(ctx, surface, x, y, text, style, selection_range, offset, surface.size.width);
-}
-fn lineLimit(ctx: fw.DrawContext, surface: fw.Surface, x: u16, y: u16, text: []const u8, style: vaxis.Style, selection_range: ?[2]usize, offset: usize, right: u16) void {
-    var it = vaxis.unicode.graphemeIterator(text);
-    var col = x;
-    while (it.next()) |g| {
-        const displayed = glyph(ctx, g.bytes(text));
-        const chunk = displayed.text;
-        const width = displayed.width;
-        if (@as(usize, col) + width > @min(right, surface.size.width)) break;
-        var s = style;
-        if (selection_range) |range| if (offset + g.start >= range[0] and offset + g.start < range[1]) {
-            s.reverse = true;
-        };
-        surface.writeCell(col, y, .{ .char = .{ .grapheme = chunk, .width = width }, .style = s });
-        col += width;
-    }
-}
 fn isBash(part: wire.TuiPart) bool {
     return std.mem.eql(u8, part.toolName orelse "", "bash");
 }
@@ -328,238 +183,6 @@ fn shortDirectory(a: std.mem.Allocator, directory: []const u8, home: ?[]const u8
     if (home) |prefix| if (prefix.len > 0 and std.mem.startsWith(u8, directory, prefix) and (directory.len == prefix.len or directory[prefix.len] == '/')) return std.fmt.allocPrint(a, "~{s}", .{directory[prefix.len..]});
     return directory;
 }
-fn tailColumns(ctx: fw.DrawContext, text: []const u8, width: u16) ![]const u8 {
-    var remaining = displayWidth(ctx, text);
-    if (remaining <= width) return text;
-    var it = vaxis.unicode.graphemeIterator(text);
-    var start: usize = 0;
-    while (remaining + 1 > width) {
-        const g = it.next() orelse break;
-        start = g.start + g.len;
-        remaining -= glyph(ctx, g.bytes(text)).width;
-    }
-    return std.fmt.allocPrint(ctx.arena, "…{s}", .{text[start..]});
-}
-// Presentation order only. Wire pages/cursors retain canonical ascending IDs.
-fn taskRoot(page: wire.TuiTasks, index: usize) u64 {
-    var current = page.items[index];
-    for (0..25) |_| {
-        const parent = current.parentChatId orelse return std.fmt.parseInt(u64, current.chatId, 10) catch 0;
-        var found = false;
-        for (page.items) |row| if (std.mem.eql(u8, row.chatId, parent)) {
-            current = row;
-            found = true;
-            break;
-        };
-        if (!found) return std.fmt.parseInt(u64, parent, 10) catch 0;
-    }
-    return 0; // The ingress guard refuses cyclic/non-ancestral parent IDs.
-}
-fn taskOrder(page: wire.TuiTasks) [25]usize {
-    var order: [25]usize = undefined;
-    for (0..page.items.len) |i| {
-        order[i] = i;
-        var j = i;
-        while (j > 0 and taskRoot(page, order[j - 1]) > taskRoot(page, order[j])) : (j -= 1) std.mem.swap(usize, &order[j - 1], &order[j]);
-    }
-    return order;
-}
-test "task display groups children without changing the canonical page or IDs" {
-    const page: wire.TuiTasks = .{ .items = &.{
-        .{ .chatId = "1", .kind = .main, .title = "Hub", .machineId = "a", .cwd = "/" },
-        .{ .chatId = "3", .kind = .task, .title = "Task", .machineId = "b", .cwd = "/remote" },
-        .{ .chatId = "7", .kind = .subagent, .title = "Child", .machineId = "a", .cwd = "/", .parentChatId = "1" },
-        .{ .chatId = "9", .kind = .subagent, .title = "Other page parent", .machineId = "c", .cwd = "/", .parentChatId = "2" },
-    }, .next = "10" };
-    const order = taskOrder(page);
-    try std.testing.expectEqualSlices(usize, &.{ 0, 2, 3, 1 }, order[0..4]);
-    try std.testing.expectEqualStrings("3", page.items[1].chatId);
-    try std.testing.expectEqualStrings("10", page.next.?);
-}
-// Both lists share presentation only, never ownership or navigation authority.
-fn subagentRows(ctx: fw.DrawContext, list: *std.ArrayList(Row), sample: ?wire.SubagentSnapshot, width: u16, budget: usize) !void {
-    try agentRows(wire.SubagentSnapshot, ctx, list, sample, width, budget);
-}
-// Keep status visible even when a name/problem is too wide for the sidebar.
-fn agentRows(comptime Sample: type, ctx: fw.DrawContext, list: *std.ArrayList(Row), sample: ?Sample, width: u16, budget: usize) !void {
-    if (budget == 0) return;
-    const children = sample orelse {
-        try list.append(ctx.arena, .{ .text = "Unavailable", .style = dim });
-        return;
-    };
-    if (children.items.len == 0) {
-        try list.append(ctx.arena, .{ .text = if (children.hasMore) "Children omitted" else "None", .style = dim });
-        return;
-    }
-    const overflow = children.hasMore or children.items.len > budget / 2;
-    const count = @min(children.items.len, (budget - @intFromBool(overflow)) / 2);
-    for (children.items[0..count]) |child| {
-        const status = if (child.status) |value| @tagName(value.state) else "unknown";
-        const name = child.agentName orelse "unnamed";
-        const label = if (Sample == wire.ManagedChildSnapshot)
-            try std.fmt.allocPrint(ctx.arena, "{s} {s}", .{ child.agentRune orelse "·", name })
-        else
-            name;
-        const status_width = @min(width, displayWidth(ctx, status));
-        const shown = try animatedText(ctx, label, @intCast(width -| (status_width + 1)), null);
-        var text: std.ArrayList(u8) = .empty;
-        try text.appendSlice(ctx.arena, shown);
-        try text.appendNTimes(ctx.arena, ' ', width - status_width - displayWidth(ctx, shown));
-        try text.appendSlice(ctx.arena, status);
-        try list.append(ctx.arena, .{ .text = text.items, .style = dim, .active_prefix = if (child.status != null and child.status.?.state == .working) shown.len else 0 });
-        // One bounded task line per child, never a detached/truncated pair.
-        const task = child.title[0 .. std.mem.indexOfScalar(u8, child.title, '\n') orelse child.title.len];
-        try list.append(ctx.arena, .{ .text = try animatedText(ctx, task, width, null), .style = dim });
-    }
-    if (overflow) try list.append(ctx.arena, .{ .text = try std.fmt.allocPrint(ctx.arena, "{d}{s} more", .{ children.items.len - count, if (children.hasMore) "+" else "" }), .style = dim });
-}
-// Activity is a sample, not tool availability or proof of execution. Promote
-// active names so a busy server is visible even when the catalog overflows.
-fn contextRows(ctx: fw.DrawContext, list: *std.ArrayList(Row), inv: wire.ToolInventory, active: []const []const u8, width: u16, heading: vaxis.Style) !void {
-    for (active) |name| {
-        const label = blk: {
-            for (inv.mcp) |profile| for (profile.tools) |tool| {
-                if (profile.state == .enabled and std.mem.eql(u8, tool.alias, name)) break :blk try std.fmt.allocPrint(ctx.arena, "{s} · {s}/{s}", .{ @tagName(profile.location), profile.profileId, tool.name });
-            };
-            for (inv.builtins) |tool| if (std.mem.eql(u8, tool.name, name)) break :blk try std.fmt.allocPrint(ctx.arena, "{s} · {s}", .{ @tagName(tool.location), name });
-            continue;
-        };
-        const first = list.items.len;
-        try rows(ctx, list, try std.fmt.allocPrint(ctx.arena, "● {s}", .{label}), width, Theme.green);
-        for (list.items[first..]) |*row| row.active_prefix = row.text.len;
-    }
-    if (inv.agentsMdLoaded == true) try rows(ctx, list, "AGENTS.md loaded", width, dim);
-    if (inv.loadedSkills) |skills| {
-        try rows(ctx, list, "LOADED SKILLS", width, heading);
-        for (skills) |skill| try rows(ctx, list, try std.fmt.allocPrint(ctx.arena, "{s} · {s}", .{ @tagName(skill.scope), skill.name }), width, dim);
-    }
-}
-
-// Compact sidebar and expanded inventory share one projection. Compact rows
-// never claim clipped data is complete: the sidebar counts omitted rows.
-fn inventoryRows(ctx: fw.DrawContext, list: *std.ArrayList(Row), snapshot: ?wire.TuiSnapshot, width: u16, compact: bool, fresh: bool) !void {
-    const heading = if (compact) Theme.sidebar_heading else accent;
-    const warning = if (compact) dim else Theme.orange;
-    const normal = if (compact) dim else base;
-    const inventory = if (snapshot) |s| s.toolInventory else null;
-    const inv = inventory orelse {
-        try rows(ctx, list, "Inventory unavailable", width, warning);
-        try rows(ctx, list, "Unknown, not an empty tool list.", width, dim);
-        return;
-    };
-    try contextRows(ctx, list, inv, if (fresh and snapshot.?.activityKnown) snapshot.?.activeTools orelse &.{} else &.{}, width, heading);
-    if (!compact) {
-        try rows(ctx, list, "Execution location: hub = central Deck host; worker local = this chat's assigned machine, not necessarily this terminal.", width, dim);
-        if (inv.hubMachineId) |id| try rows(ctx, list, try std.fmt.allocPrint(ctx.arena, "Hub machine: {s}", .{id}), width, dim);
-        if (inv.workerMachineId) |id| try rows(ctx, list, try std.fmt.allocPrint(ctx.arena, "Assigned machine: {s}", .{id}), width, dim);
-        try list.append(ctx.arena, .{});
-    }
-    if (inv.mcp.len == 0) {
-        try rows(ctx, list, "MCP SERVERS", width, heading);
-        try rows(ctx, list, "No profiles for this chat", width, dim);
-        try list.append(ctx.arena, .{});
-    }
-    for ([_]@FieldType(wire.InventoryMcpProfile, "location"){ .hub, .worker }) |location| {
-        var count: usize = 0;
-        for (inv.mcp) |profile| if (profile.location == location) {
-            count += 1;
-        };
-        if (count == 0) continue;
-        try rows(ctx, list, if (location == .hub) "MCP · HUB" else "MCP · WORKER LOCAL", width, heading);
-        for ([_]@FieldType(wire.InventoryMcpProfile, "state"){ .enabled, .not_granted, .unavailable }) |state| {
-            for (inv.mcp) |profile| {
-                if (profile.location != location or profile.state != state) continue;
-                const style = switch (state) {
-                    .enabled => normal,
-                    .not_granted => dim,
-                    .unavailable => warning,
-                };
-                const label = switch (state) {
-                    .enabled => "enabled",
-                    .not_granted => "not granted",
-                    .unavailable => "unavailable",
-                };
-                const symbol = switch (state) {
-                    .enabled => "●",
-                    .not_granted => "○",
-                    .unavailable => "!",
-                };
-                const summary = if (state == .unavailable)
-                    try std.fmt.allocPrint(ctx.arena, "{s} {s} · {s}", .{ symbol, profile.profileId, label })
-                else
-                    try std.fmt.allocPrint(ctx.arena, "{s} {s} · {s} ({d})", .{ symbol, profile.profileId, label, profile.tools.len });
-                try rows(ctx, list, summary, width, style);
-                if (!compact) {
-                    try rows(ctx, list, try std.fmt.allocPrint(ctx.arena, "  Host {s} · workspace {s}", .{ profile.machineId, if (profile.workspace) |workspace| @tagName(workspace) else "unknown" }), width, dim);
-                    try rows(ctx, list, try std.fmt.allocPrint(ctx.arena, "  Revision {s}", .{profile.revision}), width, dim);
-                    for (profile.tools) |tool| {
-                        try rows(ctx, list, try std.fmt.allocPrint(ctx.arena, "  {s}", .{tool.name}), width, style);
-                        try rows(ctx, list, try std.fmt.allocPrint(ctx.arena, "    {s}", .{tool.alias}), width, dim);
-                    }
-                    try list.append(ctx.arena, .{});
-                }
-            }
-        }
-        if (compact) try list.append(ctx.arena, .{});
-    }
-    for ([_]@FieldType(wire.InventoryBuiltin, "location"){ .worker, .hub, .environment }) |location| {
-        var names: std.ArrayList(u8) = .empty;
-        for (inv.builtins) |tool| {
-            if (tool.location != location) continue;
-            if (names.items.len > 0) try names.appendSlice(ctx.arena, " · ");
-            try names.appendSlice(ctx.arena, tool.name);
-        }
-        if (names.items.len == 0) continue;
-        try rows(ctx, list, switch (location) {
-            .worker => "BUILT-IN · WORKER LOCAL",
-            .hub => "BUILT-IN · HUB",
-            .environment => "ENVIRONMENT TOOLS",
-        }, width, heading);
-        try rows(ctx, list, names.items, width, normal);
-        try list.append(ctx.arena, .{});
-    }
-    if (inv.builtins.len == 0) try rows(ctx, list, "No non-MCP model tools", width, dim);
-    try rows(ctx, list, if (compact) "Enabled ≠ health checked" else "Not granted = approved candidate, NOT exposed to this model. Unavailable = missing or incompatible grant/catalog/model surface. Enabled does not prove server or worker health.", width, dim);
-    try rows(ctx, list, if (compact) "Shell also exposes host commands." else "MCP is not the whole tool surface. File/shell and hub coordination tools above are separate. When bash or another execution tool is offered, host programs (e.g. git, compilers, tests) are accessible through it subject to that host's permissions and installed software; these are not separate MCP servers or an enumerated command allowlist.", width, dim);
-}
-
-// Managed children are anchored below identity, above the bottom-aligned
-// captured-subagent/tool block. Reserve identity, footer and bottom padding;
-// never let either bounded list overwrite another section in a short pane.
-fn sidebarRows(ctx: fw.DrawContext, list: *std.ArrayList(Row), snapshot: ?wire.TuiSnapshot, width: u16, height: u16, online: bool, fresh: bool) !void {
-    if (height < 12) return;
-    const available: usize = height - 10;
-    if (height >= 16) {
-        try list.append(ctx.arena, .{ .text = if (fresh) "#CHILDREN" else "#CHILDREN · STALE", .style = Theme.sidebar_heading });
-        const budget = @min(12, @max(1, (height -| 17) / 2));
-        try agentRows(wire.ManagedChildSnapshot, ctx, list, if (snapshot) |s| s.children else null, width, budget);
-        try list.append(ctx.arena, .{ .style = dim });
-    }
-    var bottom: std.ArrayList(Row) = .empty;
-    if (height >= 19) {
-        try bottom.append(ctx.arena, .{ .text = if (fresh) "#SUBAGENTS" else "#SUBAGENTS · STALE", .style = Theme.sidebar_heading });
-        const budget = @min(@min(12, (height - 14) / 2), available - list.items.len - 5);
-        try subagentRows(ctx, &bottom, if (snapshot) |s| s.subagents else null, width, budget);
-        try bottom.append(ctx.arena, .{ .style = dim });
-    }
-    try bottom.append(ctx.arena, .{ .text = if (online) "#TOOLS" else "#TOOLS · STALE", .style = Theme.sidebar_heading });
-    var inventory: std.ArrayList(Row) = .empty;
-    try inventoryRows(ctx, &inventory, snapshot, width, true, fresh);
-    const budget = available - list.items.len - bottom.items.len;
-    const overflow = inventory.items.len > budget;
-    const count = @min(inventory.items.len, budget - @intFromBool(overflow));
-    try bottom.appendSlice(ctx.arena, inventory.items[0..count]);
-    if (overflow) try bottom.append(ctx.arena, .{ .text = try std.fmt.allocPrint(ctx.arena, "{d} more rows", .{inventory.items.len - count}), .style = dim });
-    // Fill only the gap between the top and bottom blocks. Extra height must
-    // not push #CHILDREN down or move the tool inventory away from the footer.
-    if (height >= 16) try list.appendNTimes(ctx.arena, .{ .style = dim }, available - list.items.len - bottom.items.len);
-    try list.appendSlice(ctx.arena, bottom.items);
-    for (list.items) |*row| if (row.active_prefix > 0) {
-        row.style = dim; // Sidebar-only color overlay; full :tools stays static.
-        if (!fresh) row.active_prefix = 0;
-    };
-}
-
 // One view owns the keys and the screen at a time. Chat is the default; the
 // others are full-screen dialogs over it.
 const View = enum {
@@ -592,59 +215,6 @@ const View = enum {
             .chat, .tools, .help => false,
         };
     }
-};
-
-// Scroll state for the open read-only dialog. Draw sets the height and
-// clamps; keys and the wheel move within it.
-const Pager = struct {
-    scroll: usize = 0,
-    max: usize = 0,
-    height: usize = 10,
-
-    // Vim scrolling. Returns false for keys the pager does not own.
-    fn key(self: *Pager, k: vaxis.Key) bool {
-        const half = @max(1, self.height / 2);
-        if (k.matches('j', .{}) or k.matches(vaxis.Key.down, .{})) {
-            self.by(false, 1);
-        } else if (k.matches('k', .{}) or k.matches(vaxis.Key.up, .{})) {
-            self.by(true, 1);
-        } else if (k.matches('d', .{ .ctrl = true })) {
-            self.by(false, half);
-        } else if (k.matches('u', .{ .ctrl = true })) {
-            self.by(true, half);
-        } else if (k.matches(vaxis.Key.page_down, .{}) or k.matches('f', .{ .ctrl = true })) {
-            self.by(false, self.height);
-        } else if (k.matches(vaxis.Key.page_up, .{}) or k.matches('b', .{ .ctrl = true })) {
-            self.by(true, self.height);
-        } else if (k.matches('g', .{})) {
-            self.scroll = 0;
-        } else if (k.matches('G', .{})) {
-            self.scroll = self.max;
-        } else return false;
-        return true;
-    }
-    fn by(self: *Pager, up: bool, amount: usize) void {
-        self.scroll = if (up) self.scroll -| amount else @min(self.max, self.scroll + amount);
-    }
-    // Draw the window of `list` that fits `height` rows from row `y`.
-    fn draw(self: *Pager, ctx: fw.DrawContext, surface: fw.Surface, list: []const Row, x: u16, y: u16, height: u16, right: u16) void {
-        self.height = height;
-        self.max = list.len -| height;
-        self.scroll = @min(self.scroll, self.max);
-        for (list[self.scroll..@min(list.len, self.scroll + height)], 0..) |row, index| lineLimit(ctx, surface, x, @intCast(y + index), row.text, row.style, null, 0, right);
-    }
-};
-
-// One row of a picker: a selectable first line and dim detail lines.
-const PickerItem = struct { text: []const u8, details: []const []const u8 = &.{} };
-const Picker = struct {
-    heading: []const u8,
-    // Null when the reply carried no list: only the frame is drawn.
-    items: ?[]const PickerItem,
-    lines: u16 = 1, // Rows per item; every item in one picker has the same shape.
-    empty: []const u8 = "No matches. Ctrl-U clears search.",
-    hint: ?[]const u8 = null,
-    keys: []const u8,
 };
 
 // One Ctrl-N gesture past the newest loaded message: fresh forward reads
@@ -1269,7 +839,7 @@ const Model = struct {
         const s = self.state() orelse return result;
         var buffer: [8192]u8 = undefined;
         switch (self.view) {
-            .tasks => if (s.tasks) |page| for (taskOrder(page)[0..page.items.len]) |index| {
+            .tasks => if (s.tasks) |page| for (Dialogs.taskOrder(page)[0..page.items.len]) |index| {
                 const item = page.items[index];
                 const label = std.fmt.bufPrint(&buffer, "{s} {s} {s} {s} {s}", .{ item.agentName orelse "", item.title, item.chatId, item.machineId, item.cwd }) catch continue;
                 result.add(self.filter, label, index);
@@ -2104,28 +1674,6 @@ const Model = struct {
             else => {},
         }
     }
-    // Heading, search line, the window of matches that holds the selection,
-    // then the hint, the notice and the key line.
-    fn drawPicker(self: *Model, ctx: fw.DrawContext, surface: fw.Surface, picker: Picker) !void {
-        const h = surface.size.height;
-        line(ctx, surface, 1, 1, picker.heading, accent, null, 0);
-        line(ctx, surface, 1, 2, try std.fmt.allocPrint(ctx.arena, "Search: {s}", .{self.filter.query()}), base, null, 0);
-        if (picker.items) |items| {
-            if (items.len == 0) line(ctx, surface, 1, 3, picker.empty, dim, null, 0);
-            const count = (h - 6) / picker.lines;
-            const start = (self.picker_index + 1) -| count;
-            for (items[start..@min(items.len, start + count)], start..) |item, index| {
-                const y: u16 = @intCast(3 + picker.lines * (index - start));
-                var style = base;
-                style.reverse = index == self.picker_index;
-                line(ctx, surface, 1, y, try std.fmt.allocPrint(ctx.arena, "{s} {s}", .{ if (index == self.picker_index) ">" else " ", item.text }), style, null, 0);
-                for (item.details, 1..) |detail, offset| line(ctx, surface, 1, @intCast(y + offset), detail, dim, null, 0);
-            }
-        }
-        if (picker.hint) |hint| line(ctx, surface, 1, h - 3, hint, dim, null, 0);
-        line(ctx, surface, 1, h - 2, self.notice[0..self.notice_len], dim, null, 0);
-        line(ctx, surface, 1, h - 1, picker.keys, accent, null, 0);
-    }
     fn draw(ptr: *anyopaque, ctx: fw.DrawContext) std.mem.Allocator.Error!fw.Surface {
         const self: *Model = @ptrCast(@alignCast(ptr));
         self.message_hit_height = 0;
@@ -2169,14 +1717,14 @@ const Model = struct {
                         });
                     }
                 }
-                try self.drawPicker(ctx, surface, .{
+                try Dialogs.drawPicker(ctx, surface, .{
                     .heading = "TASKS · filter this page · samples are not task lifecycle",
                     .items = if (page != null) items.items else null,
                     .lines = 3,
                     .empty = "No matches on this page. Ctrl-U clears search.",
                     .hint = if (page) |tasks| (if (tasks.next != null) "More pages: Ctrl-F · first page: Ctrl-R" else "Last page · first page: Ctrl-R") else null,
                     .keys = "Type to filter · arrows/Ctrl-N/P · Enter inspect · Esc close",
-                });
+                }, self.filter.query(), self.picker_index, self.notice[0..self.notice_len]);
                 return surface;
             },
             .hosts => {
@@ -2189,12 +1737,12 @@ const Model = struct {
                         try items.append(ctx.arena, .{ .text = try std.fmt.allocPrint(ctx.arena, "{s} · {s} · {s} · Rex {s}", .{ host.machineId, @tagName(host.kind), @tagName(host.connection), if (host.rex) "approved" else "not approved" }) });
                     }
                 }
-                try self.drawPicker(ctx, surface, .{
+                try Dialogs.drawPicker(ctx, surface, .{
                     .heading = "HOSTS · sampled connection is not readiness",
                     .items = if (hosts != null) items.items else null,
                     .hint = "Sample only; offline tasks stay bound. No fallback or enrollment.",
                     .keys = "Type to filter · arrows/Ctrl-N/P · Enter choose · Ctrl-R refresh · Esc",
-                });
+                }, self.filter.query(), self.picker_index, self.notice[0..self.notice_len]);
                 return surface;
             },
             .models => {
@@ -2209,18 +1757,18 @@ const Model = struct {
                         try items.append(ctx.arena, .{ .text = try std.fmt.allocPrint(ctx.arena, "{s}/{s} · {s}{s}{s}", .{ model.provider, model.modelId, model.name, if (current) " [selected]" else "", if (default_model) " [hub default]" else "" }) });
                     }
                 }
-                try self.drawPicker(ctx, surface, .{
+                try Dialogs.drawPicker(ctx, surface, .{
                     .heading = "MODELS · hub catalog (account access not guaranteed)",
                     .items = if (settings_value != null) items.items else null,
                     .keys = if (self.readOnly()) "Read-only settings · Esc close · :rex open to participate" else "Type to filter · arrows/Ctrl-N/P · Enter select · Esc · idle chats only",
-                });
+                }, self.filter.query(), self.picker_index, self.notice[0..self.notice_len]);
                 return surface;
             },
             .tools => {
                 line(ctx, surface, 2, 1, try std.fmt.allocPrint(ctx.arena, "TOOLS · chat {s} · {s}", .{ if (s) |snap| snap.chatId else "?", if (self.online) "read only" else "STALE observation" }), Theme.orange, null, 0);
                 line(ctx, surface, 2, 2, "Enabled = model-visible, not a health check.", dim, null, 0);
                 var detail: std.ArrayList(Row) = .empty;
-                try inventoryRows(ctx, &detail, s, w - 4, false, self.freshActivity());
+                try Sidebar.inventoryRows(ctx, &detail, s, w - 4, false, self.freshActivity());
                 self.pager.draw(ctx, surface, detail.items, 2, 4, h - 6, w - 2);
                 line(ctx, surface, 1, h - 1, try std.fmt.allocPrint(ctx.arena, "j/k · PgUp/PgDn · g/G · Esc close   {d}/{d}", .{ self.pager.scroll + 1, self.pager.max + 1 }), accent, null, 0);
                 return surface;
@@ -2258,7 +1806,7 @@ const Model = struct {
             },
             .help => {
                 var help_rows: std.ArrayList(Row) = .empty;
-                try rows(ctx, &help_rows, help, w - 4, base);
+                try rows(ctx, &help_rows, Dialogs.help, w - 4, base);
                 self.pager.draw(ctx, surface, help_rows.items, 2, 2, h - 4, w);
                 line(ctx, surface, 1, h - 1, "HELP · j/k · PgUp/PgDn · g/G · Esc close", accent, null, 0);
                 return surface;
@@ -2385,7 +1933,7 @@ const Model = struct {
             lineLimit(ctx, surface, identity_x, 2, identity, Theme.orange, null, 0, w - 1);
             lineLimit(ctx, surface, role_x, 4, role, dim, null, 0, w - 1);
             var sidebar: std.ArrayList(Row) = .empty;
-            try sidebarRows(ctx, &sidebar, s, available, h, self.online, self.freshActivity());
+            try Sidebar.sidebarRows(ctx, &sidebar, s, available, h, self.online, self.freshActivity());
             const sidebar_y = h - 4 - sidebar.items.len;
             for (sidebar.items, 0..) |row, index| {
                 const y: u16 = @intCast(sidebar_y + index);
@@ -2892,30 +2440,6 @@ test "command readiness keeps stale and fenced warnings separate from error noti
     }
 }
 
-test "soft wrapping preserves exact bytes, Unicode clusters and cursor offsets" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    fw.DrawContext.init(.unicode);
-    const ctx: fw.DrawContext = .{ .arena = arena.allocator(), .min = .{}, .max = .{ .width = 80, .height = 24 }, .cell_size = .{ .width = 8, .height = 16 } };
-    var result: std.ArrayList(Row) = .empty;
-    try rows(ctx, &result, "alpha beta gamma", 12, base);
-    try std.testing.expectEqual(@as(usize, 2), result.items.len);
-    try std.testing.expectEqualStrings("alpha beta ", result.items[0].text);
-    try std.testing.expectEqualStrings("gamma", result.items[1].text);
-    try std.testing.expectEqual(@as(usize, 11), result.items[1].offset);
-    result.clearRetainingCapacity();
-    try rows(ctx, &result, "界界 é\n\nend\n", 5, base);
-    try std.testing.expectEqualStrings("界界 ", result.items[0].text);
-    try std.testing.expectEqualStrings("é", result.items[1].text);
-    try std.testing.expectEqual(@as(usize, 7), result.items[1].offset);
-    try std.testing.expectEqualStrings("", result.items[result.items.len - 1].text);
-    result.clearRetainingCapacity();
-    try rows(ctx, &result, "12345678", 3, base);
-    try std.testing.expectEqualStrings("123", result.items[0].text);
-    try std.testing.expectEqualStrings("456", result.items[1].text);
-    try std.testing.expectEqualStrings("78", result.items[2].text);
-}
-
 test "tools cap eight visual rows; bash keeps the tail without an extra truncation line" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
@@ -3054,13 +2578,6 @@ test "user panels pad full chat width, task footer uses brief, and filters canno
     try std.testing.expect(bridge.pending == null);
     const filtered = try Model.draw(&model, draw_ctx);
     try std.testing.expectEqual(@as(u16, 140), filtered.size.width);
-}
-
-test "untrusted terminal and bidi controls never reach cells" {
-    try std.testing.expectEqualStrings("�", safeGrapheme("\x1b]52;c;SECRET\x07"));
-    try std.testing.expectEqualStrings("�", safeGrapheme("\xc2\x9b31m"));
-    try std.testing.expectEqualStrings("�", safeGrapheme("\u{202e}spoof"));
-    try std.testing.expectEqualStrings("👩🏽‍💻", safeGrapheme("👩🏽‍💻"));
 }
 
 fn testSurfaceText(a: std.mem.Allocator, surface: fw.Surface) ![]const u8 {
@@ -3320,43 +2837,6 @@ test "older pages render only the conversation; ephemeral bash tails stay bounde
     }
 }
 
-test "runic reveals preserve Unicode widths, clipping and monotonic randomized settlement" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    fw.DrawContext.init(.unicode);
-    const ctx: fw.DrawContext = .{ .arena = arena.allocator(), .min = .{}, .max = .{ .width = 140, .height = 40 }, .cell_size = .{ .width = 8, .height = 16 } };
-    const unicode = "A 界👩🏽‍💻é task";
-    for (0..21) |width| {
-        const plain = try animatedText(ctx, unicode, @intCast(width), null);
-        for (0..19) |step| {
-            const animated = try animatedText(ctx, unicode, @intCast(width), .{ .step = step, .duration = 18, .seed = 42 });
-            try std.testing.expect(std.unicode.utf8ValidateSlice(animated));
-            try std.testing.expectEqual(displayWidth(ctx, plain), displayWidth(ctx, animated));
-            if (step == 18) try std.testing.expectEqualStrings(plain, animated);
-        }
-    }
-    try std.testing.expectEqualStrings(unicode, try animatedText(ctx, unicode, 140, null));
-    const ascii = "abcdefghijklmnopqrstuvwxyz";
-    var landed: [ascii.len]bool = @splat(false);
-    for (0..19) |step| {
-        const animated = try animatedText(ctx, ascii, 140, .{ .step = step, .duration = 18, .seed = 42 });
-        var it = vaxis.unicode.graphemeIterator(animated);
-        var count: usize = 0;
-        for (ascii, 0..) |_, index| {
-            const is_original = std.mem.eql(u8, it.next().?.bytes(animated), ascii[index..][0..1]);
-            if (landed[index]) try std.testing.expect(is_original);
-            landed[index] = is_original;
-            if (is_original) count += 1;
-        }
-        try std.testing.expect(it.next() == null);
-        try std.testing.expectEqual(step * ascii.len / 18, count);
-        if (step == 9) {
-            try std.testing.expect(!std.mem.allEqual(bool, landed[0..13], true));
-            try std.testing.expect(!std.mem.allEqual(bool, landed[13..], false));
-        }
-    }
-}
-
 test "busy sidebar and problem animate independently; waiting stays silent and real warnings remain" {
     const a = std.testing.allocator;
     var bridge: Bridge = .{ .a = a, .io = std.testing.io, .child = undefined };
@@ -3520,53 +3000,6 @@ test "bridge loss cancels an unsent queue without admitting or clearing the prom
     try model.flushQueuedSend();
     try std.testing.expectEqual(0, bridge.sequence);
     try std.testing.expectEqual(0, bridge.output.items.len);
-}
-
-test "subagent sidebar rows preserve statuses, unknowns, and explicit overflow within their budget" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
-    fw.DrawContext.init(.unicode);
-    const ctx: fw.DrawContext = .{ .arena = a, .min = .{}, .max = .{ .width = 140, .height = 40 }, .cell_size = .{ .width = 8, .height = 16 } };
-    const sample: wire.SubagentSnapshot = .{ .chatId = "1", .hasMore = false, .items = &.{
-        .{ .chatId = "6", .title = "Review", .agentName = "WM001", .agentRune = "ᚠ", .status = .{ .state = .working } },
-        .{ .chatId = "5", .title = "Tests", .agentName = "glasscut", .status = .{ .state = .done, .taskId = "10" } },
-        .{ .chatId = "4", .title = "Audit", .agentName = "staticdrift", .status = .{ .state = .@"error", .taskId = "11" } },
-        .{ .chatId = "3", .title = "Stopped", .status = .{ .state = .idle } },
-        .{ .chatId = "2", .title = "Unknown 界 👩🏽‍💻 helper" },
-    } };
-    var list: std.ArrayList(Row) = .empty;
-    try subagentRows(ctx, &list, sample, 26, 10);
-    try std.testing.expectEqual(10, list.items.len);
-    for ([_][]const u8{ "working", "done", "error", "idle", "unknown" }, 0..) |status, i| {
-        const row = list.items[i * 2];
-        try std.testing.expectEqualStrings(try animatedText(ctx, sample.items[i].title, 26, null), list.items[i * 2 + 1].text);
-        try std.testing.expect(std.mem.endsWith(u8, row.text, status));
-        try std.testing.expectEqual(26, displayWidth(ctx, row.text));
-        try std.testing.expectEqualDeep(dim, row.style);
-        try std.testing.expectEqual(@as(usize, if (i == 0) 5 else 0), row.active_prefix);
-        try std.testing.expectEqual(0, list.items[i * 2 + 1].active_prefix);
-    }
-    try std.testing.expect(std.mem.startsWith(u8, list.items[0].text, "WM001"));
-    try std.testing.expectEqualDeep(dim, list.items[1].style);
-    try std.testing.expectEqualDeep(dim, list.items[2].style);
-    list.clearRetainingCapacity();
-    try subagentRows(ctx, &list, sample, 12, 3);
-    try std.testing.expectEqual(3, list.items.len);
-    try std.testing.expect(std.mem.endsWith(u8, list.items[0].text, "working"));
-    try std.testing.expectEqualDeep(dim, list.items[0].style);
-    try std.testing.expectEqualStrings("4 more", list.items[2].text);
-    list.clearRetainingCapacity();
-    var more = sample;
-    more.hasMore = true;
-    try subagentRows(ctx, &list, more, 26, 1);
-    try std.testing.expectEqualStrings("5+ more", list.items[0].text);
-    list.clearRetainingCapacity();
-    try subagentRows(ctx, &list, .{ .chatId = "1", .items = &.{}, .hasMore = false }, 26, 2);
-    try std.testing.expectEqualStrings("None", list.items[0].text);
-    list.clearRetainingCapacity();
-    try subagentRows(ctx, &list, null, 26, 2);
-    try std.testing.expectEqualStrings("Unavailable", list.items[0].text);
 }
 
 test "subagent sidebar coexists with inventory, marks stale samples, and stays bounded on resize" {

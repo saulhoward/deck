@@ -6,7 +6,7 @@ const fw = vaxis.vxfw;
 const Editor = @import("tui_editor.zig");
 const Bridge = @import("agent_form_bridge.zig");
 const Theme = @import("tui_theme.zig");
-const render = @import("tui.zig");
+const render = @import("tui_text.zig");
 const wire = @import("generated/contracts.zig");
 var stopping: std.atomic.Value(bool) = .init(false);
 fn signal(_: std.posix.SIG) callconv(.c) void {
