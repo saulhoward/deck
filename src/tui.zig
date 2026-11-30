@@ -657,6 +657,17 @@ const Newer = struct {
     phase: enum { wanted, inflight, held },
 };
 
+// vxfw Surface multiplies u16 dimensions, so a frame holds at most 65,535
+// cells. Width keeps its 512-column cap and height takes the rest, so tall
+// terminals draw every row. Frames under 20 columns show only a resize hint,
+// which bounds the rows a chat frame can have.
+const max_cells = std.math.maxInt(u16);
+const min_chat_width = 20;
+fn frameSize(width: u16, height: u16) struct { w: u16, h: u16 } {
+    const w: u16 = @min(512, width);
+    return .{ .w = w, .h = @min(height, max_cells / @max(1, w)) };
+}
+
 const Model = struct {
     a: std.mem.Allocator,
     bridge: *Bridge,
@@ -683,7 +694,7 @@ const Model = struct {
     // traversal. Keep it across samples until older/latest/navigation syncs it.
     forward_view: bool = false,
     // Owned IDs from the last exact chat viewport, never borrowed draw rows.
-    message_hits: [120]?i64 = @splat(null),
+    message_hits: [max_cells / min_chat_width]?i64 = @splat(null),
     message_hit_width: u16 = 0,
     message_hit_height: u16 = 0,
     message_frame_width: u16 = 0,
@@ -800,7 +811,8 @@ const Model = struct {
         if (self.terminal_status) |status| {
             const window = status.vx.window();
             // vxfw can batch a resize followed by a click before the next draw.
-            if (@min(512, window.width) != self.message_frame_width or @min(120, window.height) != self.message_frame_height) return null;
+            const frame = frameSize(window.width, window.height);
+            if (frame.w != self.message_frame_width or frame.h != self.message_frame_height) return null;
         }
         if (mouse.button != .left or mouse.mods.shift or mouse.mods.ctrl or mouse.mods.alt or mouse.col < 0 or mouse.row < 0 or mouse.col >= self.message_hit_width or mouse.row >= self.message_hit_height) return null;
         return self.message_hits[@intCast(mouse.row)];
@@ -2120,16 +2132,16 @@ const Model = struct {
         self.newest_visible_message = null;
         self.sidebar_flickering = false;
         self.shown_transport = self.transportStatus(std.Io.Timestamp.now(self.bridge.io, .awake));
-        const w = @min(512, ctx.max.width orelse 80);
-        // vxfw Surface multiplies u16 dimensions; stay below 65,536 cells.
-        const h = @min(120, ctx.max.height orelse 24);
+        const frame = frameSize(ctx.max.width orelse 80, ctx.max.height orelse 24);
+        const w = frame.w;
+        const h = frame.h;
         if (w != self.message_frame_width or h != self.message_frame_height or !self.chatInteractive()) self.message_click = null;
         self.message_frame_width = w;
         self.message_frame_height = h;
         var surface = try fw.Surface.init(ctx.arena, self.widget(), .{ .width = w, .height = h });
         @memset(surface.buffer, .{ .style = base });
         if (w == 0 or h == 0) return surface;
-        if (w < 20 or h < 9) {
+        if (w < min_chat_width or h < 9) {
             line(ctx, surface, 0, 0, "Resize to 20 x 9", accent, null, 0);
             return surface;
         }
@@ -2689,10 +2701,10 @@ test "paste is atomic literal data and layout uses bounded grapheme-safe surface
     try model.issue(.older); // Refusal must not restart the waiting indicator's delay.
     try std.testing.expectEqualDeep(started, model.pending_since);
     const waiting_surface = try Model.draw(&model, large);
-    try std.testing.expectEqual(500 * 120, waiting_surface.buffer.len);
+    try std.testing.expectEqual(500 * 131, waiting_surface.buffer.len);
     var footer: std.ArrayList(u8) = .empty;
     defer footer.deinit(a);
-    for (waiting_surface.buffer[500 * 119 ..]) |cell| try footer.appendSlice(a, cell.char.grapheme);
+    for (waiting_surface.buffer[500 * 130 ..]) |cell| try footer.appendSlice(a, cell.char.grapheme);
     try std.testing.expect(std.mem.indexOf(u8, footer.items, "client waiting") == null);
     try std.testing.expect(std.mem.indexOf(u8, footer.items, "STALE") != null);
     bridge.pending = null;
@@ -4679,6 +4691,39 @@ test "every read-only dialog scrolls with the same keys and opens at its top" {
         try std.testing.expect(std.mem.indexOf(u8, text, case.first) == null);
         try model.press(&ctx, .{ .codepoint = 'G' });
     }
+}
+
+test "terminals taller than 120 rows draw the footer on the last row and hit-test every chat row" {
+    const a = std.testing.allocator;
+    var bridge: Bridge = .{ .a = a, .io = std.testing.io, .child = undefined };
+    defer bridge.output.deinit(a);
+    var model = try testChatModel(a, &bridge);
+    defer model.deinit();
+    var arena = std.heap.ArenaAllocator.init(a);
+    defer arena.deinit();
+    const entries = try arena.allocator().alloc(wire.TuiEntry, 150);
+    for (entries, 0..) |*entry, index| {
+        const parts = try arena.allocator().alloc(wire.TuiPart, 1);
+        parts[0] = .{ .kind = .text, .text = try std.fmt.allocPrint(arena.allocator(), "message {d}", .{index}) };
+        entry.* = .{ .id = @intCast(index + 1), .role = .assistant, .parts = parts };
+    }
+    model.snapshot.?.value.case0.snapshot.entries = entries;
+    var ctx: fw.EventContext = .{ .io = std.testing.io, .alloc = a, .cmds = .empty };
+    defer ctx.cmds.deinit(a);
+    const draw_ctx = selectionTestDraw(arena.allocator(), 100, 200);
+    const surface = try Model.draw(&model, draw_ctx);
+    try std.testing.expectEqual(100 * 200, surface.buffer.len);
+    try std.testing.expect(std.mem.indexOf(u8, try testSurfaceRowText(draw_ctx.arena, surface, 199, 0), "mock") != null);
+    var y: usize = 150;
+    while (model.message_hits[y] == null) : (y += 1) {}
+    const id = model.message_hits[y].?;
+    var click = selectionTestMouse(10, @intCast(y));
+    try Model.event(&model, &ctx, .{ .mouse = click });
+    click.type = .release;
+    try Model.event(&model, &ctx, .{ .mouse = click });
+    try std.testing.expectEqual(@as(?i64, id), model.selected_message);
+    // The cell budget, not a row cap, bounds a wide and tall frame.
+    try std.testing.expectEqual(512 * 127, (try Model.draw(&model, selectionTestDraw(draw_ctx.arena, 600, 200))).buffer.len);
 }
 
 test "a late picker reply never covers the view the user moved to" {
