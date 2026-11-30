@@ -30,7 +30,7 @@ for (const fixture of fixtures.filter((item) => selected.has(item.name))) test(`
   try {
     for (let i = 0; i < 300 && !errors.includes("hub listening"); i++) await new Promise((resolve) => setTimeout(resolve, 10));
     assert.match(errors, /hub listening/);
-    const result = await fetch(`http://127.0.0.1:${port}/v1/command`, { method: "POST", body: JSON.stringify({ version: 1, id: "read", command: fixture.command, args: fixture.args }), signal: AbortSignal.timeout(3000) }).then((reply) => reply.json(), () => null);
+    const result = await fetch(`http://127.0.0.1:${port}/v1/command`, { method: "POST", body: JSON.stringify({ version: 1, id: "read", command: fixture.command, args: fixture.args ?? {} }), signal: AbortSignal.timeout(3000) }).then((reply) => reply.json(), () => null);
     if (fixture.valid) assert.deepEqual(result, { version: 1, id: "read", ok: true, result: fixture.result });
     else {
       assert.equal(result, null);

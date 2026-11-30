@@ -722,7 +722,7 @@ test "renderer subagent samples validate nested semantics and selected-chat scop
         const field: []const u8 = if (std.mem.startsWith(u8, name, "children ")) "children" else "subagents";
         if (!std.mem.startsWith(u8, name, "subagents ") and !std.mem.startsWith(u8, name, "children ")) continue;
         const args = fixture.object.get("args").?;
-        if (!@import("views.zig").validArgs("activity", args)) continue;
+        if (!@import("command_semantics.zig").validNamedArgs("activity", args)) continue;
         const activity = fixture.object.get("result").?;
         const chat = activity.object.get("chatId").?;
         if (args == .object) if (args.object.get("chatId")) |requested| {

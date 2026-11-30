@@ -1,4 +1,5 @@
 const std = @import("std");
+const semantics = @import("command_semantics.zig");
 const contracts = @import("generated/contracts.zig");
 const V = std.json.Value;
 fn field(value: V, key: []const u8) V {
@@ -18,33 +19,9 @@ pub fn validInspectionQuery(value: V) bool {
     const bootstrap = field(value, "bootstrap");
     return bootstrap == .null or (is(field(bootstrap, "kind"), "here") and @import("native.zig").absolute(field(bootstrap, "root").string) and equal(field(bootstrap, "blockId"), field(field(value, "scope"), "blockId")));
 }
-pub fn validArgs(command: []const u8, args: V) bool {
-    if (std.mem.eql(u8, command, "open_managed_child")) {
-        return contracts.validOpenManagedChildArgs(args) and @import("managed_child.zig").precedes(field(args, "chatId"), field(args, "childId"));
-    }
-    if (std.mem.eql(u8, command, "rex_adopt")) {
-        if (!contracts.validRexAdoptArgs(args) or !contracts.validPiId(field(args, "chatId"))) return false;
-        const target = field(args, "target");
-        return @import("native.zig").absolute(field(target, "executable").string) and @import("rex_endpoint.zig").valid(field(target, "server").string) and @import("native.zig").absolute(field(field(args, "bootstrap"), "root").string);
-    }
-    if (std.mem.eql(u8, command, "rex_open")) {
-        if (!contracts.validRexOpenArgs(args) or !contracts.validPiId(field(args, "chatId"))) return false;
-        if (args.object.get("target")) |target| {
-            if (target.object.get("executable")) |exe| {
-                if (exe.string.len > 4096 or exe.string[0] != '/' or std.mem.indexOfScalar(u8, exe.string, 0) != null) return false;
-            }
-            if (target.object.get("server")) |server| {
-                if (!@import("rex_endpoint.zig").valid(server.string)) return false;
-            }
-        }
-        return true;
-    }
-    if (std.mem.eql(u8, command, "rex_status") or std.mem.eql(u8, command, "rex_inspect")) return contracts.validRexReadArgs(args) and contracts.validPiId(field(args, "chatId"));
-    return true;
-}
 pub fn validReply(command: []const u8, args: V, hub_id: V, result: V) bool {
     if (!std.mem.eql(u8, command, "open_managed_child") and !std.mem.eql(u8, command, "rex_open") and !std.mem.eql(u8, command, "rex_adopt") and !std.mem.eql(u8, command, "rex_status") and !std.mem.eql(u8, command, "rex_inspect")) return true;
-    if (!contracts.validRexUuid(hub_id) or !validArgs(command, args)) return false;
+    if (!contracts.validRexUuid(hub_id) or !semantics.validNamedArgs(command, args)) return false;
     if (std.mem.eql(u8, command, "open_managed_child")) {
         if (!contracts.validOpenManagedChildAck(result)) return false;
         const ack = field(result, "ack");

@@ -1,4 +1,5 @@
 const std = @import("std");
+const semantics = @import("command_semantics.zig");
 const wire = @import("generated/contracts.zig");
 
 fn same(actual: std.json.Value, expected: ?std.json.Value) bool {
@@ -12,23 +13,6 @@ fn unitsWithin(value: std.json.Value, maximum: usize) bool {
         units += if (point > 0xffff) @as(usize, 2) else 1;
         if (units > maximum) return false;
     }
-    return true;
-}
-fn liveArgs(args: std.json.Value) bool {
-    if (args == .null) return true; // Legacy omitted/null envelope args default.
-    if (!wire.validLiveViewArgs(args)) return false;
-    return if (args.object.get("chatId")) |id| wire.validPiId(id) else true;
-}
-fn instructionArgs(args: std.json.Value) bool {
-    if (args == .null) return true;
-    if (!wire.validInstructionStatusArgs(args)) return false;
-    if (args.object.get("chatId")) |id| if (!wire.validPiId(id)) return false;
-    if (args.object.get("taskId")) |id| if (!wire.validPiId(id)) return false;
-    return true;
-}
-pub fn validArgs(command: []const u8, args: std.json.Value) bool {
-    if (std.mem.eql(u8, command, "activity") or std.mem.eql(u8, command, "progress")) return liveArgs(args);
-    if (std.mem.eql(u8, command, "instruction_status")) return instructionArgs(args);
     return true;
 }
 pub fn validAgentStatus(value: std.json.Value) bool {
@@ -145,12 +129,12 @@ test "live view semantics and UTF-16 limits agree with TypeScript" {
 }
 pub fn validReply(command: []const u8, args: std.json.Value, result: std.json.Value) bool {
     if (std.mem.eql(u8, command, "activity") or std.mem.eql(u8, command, "progress")) {
-        if (!liveArgs(args)) return false;
+        if (!semantics.validNamedArgs(command, args)) return false;
         const chat = if (args == .object) args.object.get("chatId") else null;
         return if (std.mem.eql(u8, command, "activity")) activity(result, chat) else progress(result, chat);
     }
     if (std.mem.eql(u8, command, "instruction_status")) {
-        if (!instructionArgs(args)) return false;
+        if (!semantics.validNamedArgs(command, args)) return false;
         return instructions(result, if (args == .object) args.object.get("chatId") else null, if (args == .object) args.object.get("taskId") else null);
     }
     return true;

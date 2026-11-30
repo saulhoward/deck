@@ -1,4 +1,5 @@
 const std = @import("std");
+const semantics = @import("command_semantics.zig");
 const wire = @import("generated/contracts.zig");
 fn is(command: []const u8, value: []const u8) bool {
     return std.mem.eql(u8, command, value);
@@ -12,11 +13,6 @@ fn same(a: std.json.Value, b: std.json.Value) bool {
 fn rank(value: std.json.Value) usize {
     for ([_][]const u8{ "off", "minimal", "low", "medium", "high", "xhigh", "max" }, 0..) |level, i| if (is(value.string, level)) return i;
     unreachable;
-}
-pub fn validArgs(command: []const u8, args: std.json.Value) bool {
-    if (is(command, "model_settings")) return wire.validModelSettingsArgs(args) and wire.validPiId(args.object.get("chatId").?);
-    if (is(command, "set_model_settings")) return wire.validSetModelSettingsArgs(args) and wire.validPiId(args.object.get("chatId").?);
-    return true;
 }
 pub fn validSnapshot(value: std.json.Value) bool {
     if (!wire.validModelSettingsSnapshot(value) or !wire.validPiId(value.object.get("chatId").?)) return false;
@@ -36,7 +32,7 @@ pub fn validSnapshot(value: std.json.Value) bool {
 pub fn validReply(command: []const u8, args: std.json.Value, hub: ?std.json.Value, result: std.json.Value) bool {
     if (!is(command, "model_settings") and !is(command, "set_model_settings")) return true;
     const expected_hub = hub orelse return false;
-    if (!wire.validTransportId(expected_hub) or !validArgs(command, args)) return false;
+    if (!wire.validTransportId(expected_hub) or !semantics.validNamedArgs(command, args)) return false;
     if (is(command, "model_settings")) {
         if (!validSnapshot(result)) return false;
     } else {

@@ -21,7 +21,7 @@ test "subagent view shared request and nested response semantic fixtures" {
             target.* = .{ .string = repeated };
         }
         const request = fixture.object.get("request").?;
-        const actual = if (fixture.object.get("reply")) |reply| hub.validReply(request, reply) else hub.validClientRequest(request);
+        const actual = if (fixture.object.get("reply")) |reply| hub.validReply(request, reply) else @import("command_semantics.zig").validRequest(request);
         if (actual != fixture.object.get("valid").?.bool) {
             std.debug.print("subagent view fixture failed: {s}\n", .{fixture.object.get("name").?.string});
             return error.InvalidSubagentViewContract;

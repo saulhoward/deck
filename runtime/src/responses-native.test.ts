@@ -90,6 +90,13 @@ for (const mode of ["wrong-id", "missing-result", "truthy-ok", "mixed-payloads",
       assert.deepEqual((await readFile(committed, "utf8")).trim().split("\n").map((line) => JSON.parse(line)), [request]);
       return;
     }
+    if (mode === "startup-no-hub") {
+      // The table requires a hub ID for rex_startup, so the hub refuses it before the runtime sees it.
+      assert.equal(result?.status, 200);
+      assert.deepEqual(JSON.parse(result!.body), { version: 1, id: "original-transport-id", ok: false, error: { code: "invalid", message: "Invalid command arguments or hub identity" } });
+      await assert.rejects(readFile(committed, "utf8"), { code: "ENOENT" });
+      return;
+    }
     assert.equal(result, null, "Invalid private response was forwarded to the HTTP client");
     const status = await Promise.race([closed, new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error("Invalid response did not fence transport")), 3000); })]);
     assert.notEqual(status[0], 0); assert.match(errors, /runtime unavailable/); assert.doesNotMatch(errors, /PRIVATE_RESPONSE/);

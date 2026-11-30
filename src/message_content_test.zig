@@ -21,7 +21,7 @@ test "message content shared UTF-8, identity, digest and nested response fixture
             target.* = .{ .string = repeated };
         }
         const request = fixture.object.get("request").?;
-        const actual = if (fixture.object.get("reply")) |reply| hub.validReply(request, reply) else hub.validClientRequest(request);
+        const actual = if (fixture.object.get("reply")) |reply| hub.validReply(request, reply) else @import("command_semantics.zig").validRequest(request);
         if (actual != fixture.object.get("valid").?.bool) {
             std.debug.print("message content fixture failed: {s}\n", .{fixture.object.get("name").?.string});
             return error.InvalidMessageContentContract;

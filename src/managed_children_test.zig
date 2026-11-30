@@ -16,7 +16,7 @@ test "managed child shared request, ACK correlation, metadata and form contracts
         const kind = fixture.object.get("kind").?.string;
         const expected = fixture.object.get("valid").?.bool;
         const actual = if (std.mem.eql(u8, kind, "request"))
-            hub.validClientRequest(fixture.object.get("request").?)
+            @import("command_semantics.zig").validRequest(fixture.object.get("request").?)
         else if (std.mem.eql(u8, kind, "reply"))
             hub.validReply(fixture.object.get("request").?, fixture.object.get("reply").?)
         else if (std.mem.eql(u8, kind, "form"))

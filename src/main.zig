@@ -634,7 +634,7 @@ test {
     _ = @import("phase1_test.zig");
     _ = @import("mcp_test.zig");
     _ = @import("native_contracts_test.zig");
-    _ = @import("command_policy_test.zig");
+    _ = @import("command_semantics_test.zig");
     _ = @import("model_settings.zig");
     _ = tui;
     _ = @import("tui_editor.zig");

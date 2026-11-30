@@ -269,6 +269,32 @@ test("the command table generates the command and subagent-read enums and typed 
   const request = (command, args, extra = {}) => ({ version: 1, id: "r", command, args, ...extra });
   for (const value of [request("read", {}), request("read", { chatId: "1" }, { hubId: "h" }), request("spawn", { parentChatId: "1" }, { hubId: "h" })]) assert.equal(generated.validHubRequest(value), true, JSON.stringify(value));
   for (const value of [request("spawn", { parentChatId: "1" }), request("read", { parentChatId: "1" }), request("future", {}), { version: 1, id: "r", command: "read" }, request("read", {}, { extra: 1 })]) assert.equal(generated.validHubRequest(value), false, JSON.stringify(value));
+  const directory = mkdtempSync(join(tmpdir(), "deck-command-table-"));
+  try {
+    writeFileSync(join(directory, "contracts.zig"), compiled.zig);
+    writeFileSync(join(directory, "probe.zig"), `const std = @import("std"); const c = @import("contracts.zig");
+      fn parse(arena: std.mem.Allocator, text: []const u8) !c.ParsedRequest {
+        return c.parseHubRequest(arena, try std.json.parseFromSliceLeaky(std.json.Value, arena, text, .{}));
+      }
+      test "typed hub requests and table rows" {
+        var arena = std.heap.ArenaAllocator.init(std.testing.allocator); defer arena.deinit(); const a = arena.allocator();
+        const spawn = try parse(a, "{\\"version\\":1,\\"id\\":\\"r\\",\\"hubId\\":\\"h\\",\\"command\\":\\"spawn\\",\\"args\\":{\\"parentChatId\\":\\"7\\"}}");
+        try std.testing.expectEqualStrings("7", spawn.request.spawn.parentChatId);
+        try std.testing.expectEqualStrings("h", spawn.hubId.?);
+        const read = try parse(a, "{\\"version\\":1,\\"id\\":\\"r\\",\\"command\\":\\"read\\",\\"args\\":{}}");
+        try std.testing.expect(read.request == .read and read.request.read.chatId == null and read.hubId == null);
+        for ([_][]const u8{
+          "{\\"version\\":1,\\"id\\":\\"r\\",\\"command\\":\\"spawn\\",\\"args\\":{\\"parentChatId\\":\\"7\\"}}",
+          "{\\"version\\":1,\\"id\\":\\"r\\",\\"command\\":\\"read\\",\\"args\\":{\\"parentChatId\\":\\"7\\"}}",
+          "{\\"version\\":1,\\"id\\":\\"r\\",\\"command\\":\\"future\\",\\"args\\":{}}",
+          "{\\"version\\":1,\\"id\\":\\"r\\",\\"command\\":\\"read\\"}",
+        }) |text| try std.testing.expectError(error.InvalidContract, parse(a, text));
+        try std.testing.expect(c.command_info.get(.spawn).hub == .required and c.command_info.get(.spawn).scope.? == .parentChatId and c.command_info.get(.reset).scope == null);
+        try std.testing.expect(c.CommandArgs(.reset) == c.Empty and c.CommandResult(.spawn) == c.Ack);
+        try std.testing.expect(c.validCommandResult(.reset, try std.json.parseFromSliceLeaky(std.json.Value, a, "{\\"ok\\":true}", .{})));
+      }`);
+    execFileSync("zig", ["test", "probe.zig"], { cwd: directory, stdio: "pipe", timeout: 60_000 });
+  } finally { rmSync(directory, { recursive: true, force: true }); }
   const mutations = [
     (s) => { s.$defs.HubCommand = { enum: ["read"] }; },
     (s) => { s.$defs.SubagentViewOperation = { enum: ["read"] }; },

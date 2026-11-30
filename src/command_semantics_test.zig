@@ -1,6 +1,7 @@
 const std = @import("std");
 const wire = @import("generated/contracts.zig");
 const hub = @import("hub.zig");
+const semantics = @import("command_semantics.zig");
 const V = std.json.Value;
 test "Zig client command args agree with TypeScript without execution or storage" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
@@ -21,7 +22,7 @@ test "Zig client command args agree with TypeScript without execution or storage
         }
         const command = fixture.object.get("command").?.string;
         const expected = fixture.object.get("valid").?.bool;
-        if (hub.validCommandArgs(command, args) != expected) {
+        if (semantics.validNamedArgs(command, args) != expected) {
             std.debug.print("command args mismatch: {s}\n", .{command});
             return error.CommandContractMismatch;
         }
@@ -34,15 +35,15 @@ test "Zig client command args agree with TypeScript without execution or storage
     try std.testing.expect(!hub.validReply(request, wrong));
     const future_error = (try std.json.parseFromSlice(V, a, "{\"version\":1,\"id\":\"t\",\"ok\":false,\"error\":{\"code\":\"future_error\",\"message\":\"uncertain\"}}", .{})).value;
     try std.testing.expect(hub.validReply(request, future_error));
-    try std.testing.expect(hub.validClientRequest(request));
+    try std.testing.expect(semantics.validRequest(request));
     var scoped = request;
     try scoped.object.put(a, "hubId", .{ .string = "00000000-0000-4000-8000-000000000001" });
-    try std.testing.expect(hub.validClientRequest(scoped));
+    try std.testing.expect(semantics.validRequest(scoped));
     var astral: [404]u8 = undefined;
     for (0..101) |i| @memcpy(astral[i * 4 ..][0..4], "🌍");
     for ([_]V{ .null, .{ .object = .empty }, .{ .string = "" }, .{ .string = "hub" }, .{ .string = &astral } }) |invalid_hub| {
         try scoped.object.put(a, "hubId", invalid_hub);
-        try std.testing.expect(!hub.validClientRequest(scoped));
+        try std.testing.expect(!semantics.validRequest(scoped));
         // Wrong/malformed expected identity is not accepted on successful ACKs.
         const ack = (try std.json.parseFromSlice(V, a, "{\"version\":1,\"id\":\"t\",\"ok\":true,\"result\":{\"requested\":true}}", .{})).value;
         try std.testing.expect(!hub.validReply(scoped, ack));

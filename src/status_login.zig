@@ -1,4 +1,5 @@
 const std = @import("std");
+const semantics = @import("command_semantics.zig");
 const wire = @import("generated/contracts.zig");
 const V = std.json.Value;
 fn field(v: V, name: []const u8) V {
@@ -24,18 +25,6 @@ fn units(v: V, cap: usize) bool {
 fn argsObject(raw: V) V {
     return if (raw == .null) .{ .object = .empty } else raw;
 }
-pub fn validArgs(command: []const u8, value: V) bool {
-    const args = argsObject(value);
-    if (std.mem.eql(u8, command, "status")) {
-        if (!wire.validStatusArgs(args)) return false;
-        return if (args.object.get("chatId")) |id| wire.validPiId(id) else true;
-    }
-    if (std.mem.eql(u8, command, "login_start")) return wire.validLoginStartArgs(args) and units(field(args, "requestId"), 200000);
-    if (std.mem.eql(u8, command, "login_status")) return wire.validLoginStatusArgs(args);
-    if (std.mem.eql(u8, command, "login_cancel")) return wire.validLoginCancelArgs(args) and units(field(args, "loginId"), 200000);
-    if (std.mem.eql(u8, command, "login_reply")) return wire.validLoginReplyArgs(args) and units(field(args, "loginId"), 200000) and units(field(args, "promptId"), 200000) and units(field(args, "answer"), 200000);
-    return true;
-}
 fn loginSnapshot(v: V) bool {
     if (!wire.validLoginSnapshot(v)) return false;
     if (v.object.get("id")) |id| {
@@ -54,7 +43,7 @@ fn loginSnapshot(v: V) bool {
 }
 pub fn validReply(command: []const u8, raw: V, expected_hub: ?V, value: V) bool {
     const args = argsObject(raw);
-    if (!validArgs(command, args)) return false;
+    if (!semantics.validNamedArgs(command, args)) return false;
     if (std.mem.eql(u8, command, "status")) {
         if (!wire.validStatusSnapshot(value) or !wire.validPiId(field(value, "mainChatId")) or !wire.validPiId(field(value, "chatId")) or !units(field(value, "hubId"), 200)) return false;
         if (!same(field(value, "chatId"), args.object.get("chatId") orelse field(value, "mainChatId"))) return false;
@@ -99,7 +88,7 @@ test "login arguments preserve UTF-16 bounds separately from schema code points"
         const encoded = try std.json.Stringify.valueAlloc(allocator, .{ .requestId = text }, .{});
         const parsed = try std.json.parseFromSlice(V, allocator, encoded, .{});
         try std.testing.expect(wire.validLoginStartArgs(parsed.value));
-        try std.testing.expectEqual(count == 100000, validArgs("login_start", parsed.value));
+        try std.testing.expectEqual(count == 100000, semantics.validArgs(.login_start, parsed.value));
     }
 }
 
