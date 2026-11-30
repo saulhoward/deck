@@ -4,7 +4,7 @@
 
 ### Schema and semantics
 
-`contracts/wire.schema.json` is the single source for Deck-owned shapes. The generator supports a bounded subset of JSON Schema Draft 2020-12: local nonrecursive references, objects, bounded arrays and integers, strings, constants, enums, nullable pairs, and discriminated object unions. Unsupported keywords or shapes fail generation. Identifier-only string enums become Zig enums; bounded literal string enums (including `AgentRune`) become validated `[]const u8` values, with the same closed-membership guards in both languages.
+`contracts/wire.schema.json` is the single source for Deck-owned shapes. The generator supports a bounded subset of JSON Schema Draft 2020-12: local nonrecursive references, objects, bounded arrays and integers, strings, constants, enums, nullable pairs, and object unions whose variants exclude each other by a required constant or by a required property the other variant forbids. Unsupported keywords or shapes fail generation. Identifier-only string enums become Zig enums; bounded literal string enums (including `AgentRune`) become validated `[]const u8` values, with the same closed-membership guards in both languages.
 
 Generated types are not sufficient validation. Validate at client send, the hub's HTTP ingress, command dispatch, serialized egress, and client ingress. Add semantic checks for:
 

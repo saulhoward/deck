@@ -102,11 +102,13 @@ export function compileSchema(schema) {
       for (const child of node.oneOf) visit(child);
       const branches = node.oneOf.map(resolve);
       insist(branches.every((branch) => branch.type === "object"), "oneOf variants must be objects");
-      const discriminant = Object.keys(branches[0].properties).find((key) => {
-        if (!branches.every((branch) => branch.required.includes(key) && Object.hasOwn(resolve(branch.properties[key]), "const"))) return false;
-        return new Set(branches.map((branch) => quote(resolve(branch.properties[key]).const))).size === branches.length;
-      });
-      insist(discriminant !== undefined, "oneOf requires a common required property with distinct scalar constants");
+      // Validators accept the first variant that matches, so no value may match two.
+      // Two variants exclude each other by a required constant they give
+      // different values, or by a property one requires and the other forbids.
+      const constant = (branch, key) => branch.required.includes(key) && Object.hasOwn(resolve(branch.properties[key]), "const") ? quote(resolve(branch.properties[key]).const) : undefined;
+      const forbids = (branch, key) => !branch.additionalProperties && !Object.hasOwn(branch.properties, key);
+      const exclusive = (a, b) => a.required.some((key) => (constant(a, key) !== undefined && constant(b, key) !== undefined && constant(a, key) !== constant(b, key)) || forbids(b, key)) || b.required.some((key) => forbids(a, key));
+      insist(branches.every((a, i) => branches.slice(i + 1).every((b) => exclusive(a, b))), "oneOf variants must exclude each other by a required constant or a required property the other forbids");
     } else if (node.enum !== undefined) {
       insist(shapeKeys.length === 1 && Array.isArray(node.enum) && node.enum.length > 0 && new Set(node.enum).size === node.enum.length && node.enum.every((value) => typeof value === "string" && value.length > 0 && value.length <= 128 && value.isWellFormed() && !/[\x00-\x1f\x7f-\x9f]/.test(value)), "only distinct bounded string enums supported");
     } else if (Object.hasOwn(node, "const")) {

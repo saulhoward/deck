@@ -45,6 +45,7 @@ export function validRequest(value: unknown): value is TuiRequest {
 export function validReply(value: unknown, id: string, hubId?: string, chatId?: string, action?: TuiRequest["action"], target?: string, after?: string, mode?: TuiClientMode, hubChatId?: string, inspectParentChatId?: string, entryId?: string, offset?: number): value is TuiResponse {
   if (!validTuiResponse(value) || value.id !== id || Buffer.byteLength(JSON.stringify(value)) >= 1024 * 1024) return false;
   if (!value.ok) return true;
+  if (!("snapshot" in value)) return false; // Only the bridge can tell whether `unchanged` is true.
   const s = value.snapshot;
   if (action === "newer") {
     if (!validPiId(after) || s.newerAfter !== after || typeof s.newerFound !== "boolean") return false;

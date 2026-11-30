@@ -29,6 +29,9 @@ chat_id: ?[]const u8 = null,
 hub_chat_id: ?[]const u8 = null,
 inspect_parent_id: ?[]const u8 = null,
 client_mode: wire.TuiClientMode = .hub,
+// The previous reply held a snapshot for a poll, so an `unchanged` poll reply
+// stands for that snapshot. Any other reply ends it.
+last_poll: bool = false,
 
 pub fn start(native: Native, a: std.mem.Allocator, args: []const []const u8) !Bridge {
     return startEntry(native, a, "tui-bridge.js", args, cap);
@@ -240,7 +243,7 @@ pub fn validReplyAction(value: std.json.Value, request_value: wire.TuiRequest, h
 fn validReplyContext(value: std.json.Value, expected: []const u8, hub_id: ?[]const u8, chat_id: ?[]const u8, request_value: ?wire.TuiRequest) bool {
     if (!wire.validTuiResponse(value) or !std.mem.eql(u8, value.object.get("id").?.string, expected)) return false;
     if (!value.object.get("ok").?.bool) return true;
-    const s = value.object.get("snapshot").?;
+    const s = value.object.get("snapshot") orelse return request_value != null and request_value.?.action == .poll;
     if (request_value != null and request_value.?.action == .messageContent) {
         const page = s.object.get("messageContent") orelse return false;
         var args: std.json.Value = .{ .object = .empty };
@@ -353,7 +356,7 @@ fn validReplyContext(value: std.json.Value, expected: []const u8, hub_id: ?[]con
 // cannot enter/leave it, and every child/sibling retains its original parent.
 fn validNavigation(value: std.json.Value, action: @FieldType(wire.TuiRequest, "action"), chat: ?[]const u8, parent: ?[]const u8) bool {
     if (!value.object.get("ok").?.bool) return true;
-    const snapshot = value.object.get("snapshot").?;
+    const snapshot = value.object.get("snapshot") orelse return true;
     const next = snapshot.object.get("inspectParentChatId");
     if (action == .subagent) {
         const expected = parent orelse chat orelse return false;
@@ -399,6 +402,7 @@ fn receive(self: *Bridge) !?std.json.Parsed(wire.TuiResponse) {
     // last valid snapshot. Shape/semantic guards ran on the original bytes above.
     const parsed = try std.json.parseFromSlice(wire.TuiResponse, self.a, body, .{ .allocate = .alloc_always });
     errdefer parsed.deinit();
+    if (parsed.value == .case2 and !self.last_poll) return error.InvalidFrame;
     if (parsed.value == .case0) {
         const s = parsed.value.case0.snapshot;
         if (s.clientMode != self.client_mode) return error.InvalidFrame;
@@ -422,6 +426,7 @@ fn receive(self: *Bridge) !?std.json.Parsed(wire.TuiResponse) {
         if (self.inspect_parent_id) |old| self.a.free(old);
         self.inspect_parent_id = parent;
     }
+    self.last_poll = pending.action == .poll and parsed.value != .case1;
     self.input.reset();
     self.output.clearRetainingCapacity();
     self.pending = null;
@@ -499,6 +504,33 @@ test "renderer pipe fences invalid/lost replies, owns strings, and never queues 
     try fixture.reply("{\"version\":1,\"id\":\"2\",\"ok\":false,\"error\":\"duplicate\"}");
     try std.testing.expectError(error.InvalidFrame, fixture.bridge.poll());
     try std.testing.expect(fixture.bridge.failed);
+}
+
+test "an unchanged reply stands only for a poll right after a poll snapshot" {
+    const snapshot = "{\"version\":1,\"id\":\"{d}\",\"ok\":true,\"snapshot\":{\"clientMode\":\"hub\",\"hubChatId\":\"1\",\"hubId\":\"hub\",\"chatId\":\"1\",\"title\":\"Hub\",\"model\":\"mock\",\"tools\":\"offline\",\"toolInventoryStatus\":\"unavailable\",\"activityKnown\":false,\"busy\":false,\"queued\":0,\"entries\":[],\"hasOlder\":false,\"historical\":false,\"preview\":\"\",\"notice\":\"\",\"draft\":null}}";
+    const unchanged = "{\"version\":1,\"id\":\"{d}\",\"ok\":true,\"unchanged\":true}";
+    const failure = "{\"version\":1,\"id\":\"{d}\",\"ok\":false,\"error\":\"read failed\"}";
+    const Step = struct { action: @FieldType(wire.TuiRequest, "action"), reply: []const u8 };
+    for ([_]struct { steps: []const Step, valid: bool }{
+        .{ .steps = &.{ .{ .action = .poll, .reply = snapshot }, .{ .action = .poll, .reply = unchanged }, .{ .action = .poll, .reply = unchanged } }, .valid = true },
+        .{ .steps = &.{.{ .action = .poll, .reply = unchanged }}, .valid = false },
+        .{ .steps = &.{ .{ .action = .poll, .reply = snapshot }, .{ .action = .stop, .reply = snapshot }, .{ .action = .poll, .reply = unchanged } }, .valid = false },
+        .{ .steps = &.{ .{ .action = .poll, .reply = snapshot }, .{ .action = .poll, .reply = failure }, .{ .action = .poll, .reply = unchanged } }, .valid = false },
+        .{ .steps = &.{ .{ .action = .poll, .reply = snapshot }, .{ .action = .stop, .reply = unchanged } }, .valid = false },
+    }) |case| {
+        var fixture = try TestPipe.init();
+        defer fixture.deinit();
+        for (case.steps, 1..) |step, id| {
+            try std.testing.expect(try fixture.bridge.request(step.action, null, null));
+            var buf: [512]u8 = undefined;
+            const at = std.mem.indexOf(u8, step.reply, "{d}").?;
+            try fixture.reply(try std.fmt.bufPrint(&buf, "{s}{d}{s}", .{ step.reply[0..at], id, step.reply[at + 3 ..] }));
+            if (id < case.steps.len or case.valid) {
+                const reply = (try fixture.bridge.poll()).?;
+                reply.deinit();
+            } else try std.testing.expectError(error.InvalidFrame, fixture.bridge.poll());
+        }
+    }
 }
 
 test "task page cursors and nested Rex observations validate before display" {

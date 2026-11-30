@@ -10,7 +10,7 @@ import test, { type TestContext } from "node:test";
 import { bootstrapPath, StartupFiles } from "./agent-storage.js";
 import { clientEnv, modelSettings } from "./client.test.env.js";
 import { DraftStore } from "./drafts.js";
-import type { RexBootstrapRecord, TuiRequest, TuiResponse } from "./generated/contracts.js";
+import type { RexBootstrapRecord, TuiRequest, TuiResponse, TuiSnapshot } from "./generated/contracts.js";
 import { encodeFrame, FrameDecoder } from "./protocol.js";
 
 type Options = { savedInput?: boolean; attempted?: boolean; startup?: "refused" | "lost_ack" | "wrong_allocation"; form?: "missing" | "invalid" };
@@ -69,12 +69,13 @@ async function fixture(t: TestContext, options: Options = {}) {
     const closed = once(child, "close"); children.push({ child, closed });
     let errors = ""; child.stderr.on("data", chunk => { errors += String(chunk); });
     const decoder = child.stdout.pipe(new FrameDecoder()), replies = decoder[Symbol.asyncIterator]();
-    let id = 0;
+    let id = 0, held: TuiSnapshot | undefined;
     const send = (action: TuiRequest["action"], args: Partial<TuiRequest> = {}) => child.stdin.write(encodeFrame({ version: 1, id: String(++id), action, ...args }));
     return {
       send, closed,
       registered: () => Promise.race([received.promise, closed.then(() => { throw new Error(`Bridge exited before rex_startup: ${errors}`); })]),
-      next: async () => { const result = await replies.next(); assert.equal(result.done, false, `Bridge closed without a renderer reply: ${errors}`); const reply = result.value as TuiResponse; assert.equal(reply.ok, true, JSON.stringify(reply)); return reply.snapshot!; },
+      // Like the renderer, an unchanged poll reply keeps the snapshot already held.
+      next: async () => { const result = await replies.next(); assert.equal(result.done, false, `Bridge closed without a renderer reply: ${errors}`); const reply = result.value as TuiResponse; assert.equal(reply.ok, true, JSON.stringify(reply)); if (reply.ok && "snapshot" in reply) held = reply.snapshot; return held!; },
       noReply: async () => { await closed; assert.equal((await replies.next()).done, true, errors); },
       stop: async () => { child.stdin.end(); assert.equal((await closed)[0], 0, errors); },
     };

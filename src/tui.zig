@@ -1533,7 +1533,10 @@ const Model = struct {
                     // Leave a usable idle interval after each observation; a
                     // slow read must not trigger an immediate new poll.
                     self.ticks = 0;
-                    ctx.redraw = true;
+                    // An unchanged poll is a fresh observation of the snapshot
+                    // this model holds: nothing to replace, so nothing to redraw.
+                    const unchanged = response.value == .case2;
+                    if (!unchanged) ctx.redraw = true;
                     const claim = self.view_claim; // Owned by this reply's request.
                     self.view_claim = null;
                     if (response.value == .case1) {
@@ -1567,7 +1570,7 @@ const Model = struct {
                         if (action == .configure) self.settings_uncertain = true;
                         response.deinit();
                     } else success: {
-                        var s = response.value.case0.snapshot;
+                        var s = if (unchanged) self.state().? else response.value.case0.snapshot;
                         const command_creation = self.commandCreationDraft();
                         if (action == .newer) {
                             if (!self.acceptNewer(s)) {
@@ -1584,7 +1587,7 @@ const Model = struct {
                         // Samples/ACKs still belong to the helper's old page after
                         // a nonmutating forward read. Copy only our retained viewport
                         // into their owned arena, keeping all fresh status fields.
-                        if ((self.forward_view or self.newerActive()) and action != .newer and action != .older and action != .latest and !navigation) {
+                        if (!unchanged and (self.forward_view or self.newerActive()) and action != .newer and action != .older and action != .latest and !navigation) {
                             const prior = self.state().?;
                             const bytes = try std.json.Stringify.valueAlloc(self.a, prior.entries, .{});
                             defer self.a.free(bytes);
@@ -1678,13 +1681,16 @@ const Model = struct {
                         self.context_draft = if (s.draft) |d| d.kind == .instructions else false;
                         if ((action == .older and !automatic_older) or action == .latest) self.scroll = 0;
                         if (action != .poll or self.state() == null or !std.mem.eql(u8, self.state().?.notice, s.notice)) self.note(s.notice);
-                        if (self.snapshot) |old| old.deinit();
-                        self.snapshot = response;
-                        self.snapshot.?.value.case0.snapshot = s;
+                        if (unchanged) response.deinit() else {
+                            if (self.snapshot) |old| old.deinit();
+                            self.snapshot = response;
+                            self.snapshot.?.value.case0.snapshot = s;
+                        }
                         self.reconcileSelection();
                         self.observeCompletionNames();
                         self.online = true;
                         self.animations.advance(self.frame, self.freshBusy());
+                        if (unchanged and (was_fresh != self.freshActivity() or was_animated != self.animating())) ctx.redraw = true;
                         try self.flushQueuedSend(); // Explicit sends take priority over background polling.
                     }
                 }
@@ -4340,6 +4346,27 @@ test "terminals taller than 120 rows draw the footer on the last row and hit-tes
     try std.testing.expectEqual(@as(?i64, id), model.selected_message);
     // The cell budget, not a row cap, bounds a wide and tall frame.
     try std.testing.expectEqual(512 * 127, (try Model.draw(&model, selectionTestDraw(draw_ctx.arena, 600, 200))).buffer.len);
+}
+
+test "an unchanged poll is a fresh observation that keeps the held snapshot and frame" {
+    const a = std.testing.allocator;
+    var pipe = try SelectionTestPipe.init();
+    defer pipe.deinit();
+    var model = try testChatModel(a, &pipe.bridge);
+    defer model.deinit();
+    var ctx: fw.EventContext = .{ .io = std.testing.io, .alloc = a, .cmds = .empty };
+    defer ctx.cmds.deinit(a);
+    try model.issue(.poll);
+    try pipe.reply(&model, &ctx, model.state().?);
+    const held = model.snapshot.?.arena;
+    model.activity_seen -|= 50; // Still fresh, so the frame stays as drawn.
+    try model.issue(.poll);
+    ctx.redraw = false;
+    try pipe.respond(&model, &ctx, .{ .case2 = .{ .version = 1, .id = pipe.bridge.pending.?.id, .ok = true, .unchanged = true } });
+    try std.testing.expect(pipe.bridge.pending == null and model.online);
+    try std.testing.expectEqual(held, model.snapshot.?.arena);
+    try std.testing.expectEqual(model.frame, model.activity_seen);
+    try std.testing.expect(!ctx.redraw);
 }
 
 test "a late picker reply never covers the view the user moved to" {

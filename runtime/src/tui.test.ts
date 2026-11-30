@@ -10,6 +10,7 @@ import test from "node:test";
 import { clientEnv, modelSettings } from "./client.test.env.js";
 import { DraftStore } from "./drafts.js";
 import { hubCommand } from "./hub-client.js";
+import { encodeFrame, FrameDecoder } from "./protocol.js";
 import { displayText, thinkingUsage, TuiSession, validRequest, validReply } from "./tui-session.js";
 import type { ActivitySnapshot, HistoryEntry, ModelSettingsChange, ModelSettingsSnapshot, TuiRequest } from "./generated/contracts.js";
 import { fakeCall, afterPage } from "./hub-request.test.support.js";
@@ -253,6 +254,26 @@ test("TUI settings loss observes before new input, never replays changes or alte
     assert.deepEqual(await readFile(path), bytes);
     assert.equal(f.requests.filter((r) => r.command === "set_model_settings").length, 1);
   } finally { await f.close(); }
+});
+
+test("the helper answers a poll whose snapshot did not change with a small unchanged reply, and only after a poll", async () => {
+  const f = await fixture();
+  const child = spawn(process.execPath, [fileURLToPath(new URL("./tui-bridge.js", import.meta.url)), "--port", String(f.port)], { env: f.local.env });
+  const closed = once(child, "close"), replies = child.stdout.pipe(new FrameDecoder())[Symbol.asyncIterator]();
+  let id = 0;
+  const ask = async (action: TuiRequest["action"], args: Partial<TuiRequest> = {}) => { child.stdin.write(encodeFrame({ version: 1, id: String(++id), action, ...args })); return (await replies.next()).value; };
+  const unchanged = () => ({ version: 1, id: String(id), ok: true, unchanged: true });
+  try {
+    assert.equal((await ask("poll")).snapshot.entries.at(-1).id, 120);
+    assert.deepEqual(await ask("poll"), unchanged());
+    assert.deepEqual(await ask("poll", { hold: true }), unchanged());
+    f.newest(121);
+    assert.equal((await ask("poll")).snapshot.entries.at(-1).id, 121);
+    assert.deepEqual(await ask("poll"), unchanged());
+    // The renderer may not keep a reply to another action, so the next poll resends its snapshot.
+    assert.match((await ask("stop")).snapshot.notice, /Stop requested/);
+    assert.equal((await ask("poll")).snapshot.entries.at(-1).id, 121);
+  } finally { child.stdin.end(); await closed; await f.close(); }
 });
 
 test("TUI closed requests and display projection reject controls without changing source bytes", () => {

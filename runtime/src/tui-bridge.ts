@@ -1,8 +1,9 @@
 import { once } from "node:events";
+import { isDeepStrictEqual } from "node:util";
 import { FrameDecoder, encodeFrame } from "./protocol.js";
 import { taskSend, taskScope } from "./task-client.js";
 import { displayText, TuiSession, TuiRequestNotSent, localSession, validRequest, validReply } from "./tui-session.js";
-import { validRexUuid, validMachineIdentity, validPiId, type TuiResponse } from "./generated/contracts.js";
+import { validRexUuid, validMachineIdentity, validPiId, type TuiResponse, type TuiSnapshot } from "./generated/contracts.js";
 import { attachedSend } from "./attached-client.js";
 import { call } from "./hub-client.js";
 import { validArgs } from "./command-semantics.js";
@@ -49,6 +50,9 @@ const session = attachMachine && workerSocket
   : scope ? new TuiSession((name, args, expected) => call(taskSend(workerSocket!, scope), name, args, expected, abort.signal), chatId, hubId, clientState, port) : localSession(port, chatId, hubId, abort.signal, clientState);
 const mode = allocationId || attachMachine ? "task" : "hub";
 let hubChatId: string | undefined, inspectParentChatId: string | undefined;
+// The snapshot of the previous reply when that reply answered a poll. The
+// renderer holds it, so an equal poll snapshot is sent as `unchanged`.
+let lastPoll: TuiSnapshot | undefined;
 try {
   // Before any renderer snapshot or input: exact allocation-bound historical
   // registration. Failure closes this helper; there is no startup retry loop.
@@ -78,6 +82,11 @@ try {
     try { response = { version: 1, id: request.id, ok: true, snapshot: await session.handle(request) }; }
     catch (error) { response = { version: 1, id: request.id, ok: false, ...(error instanceof TuiRequestNotSent ? { notSent: true as const } : {}), error: displayText(error instanceof Error ? error.message : "Client request failed; outcome unconfirmed", 1024) || "Client request failed" }; }
     if (abort.signal.aborted) break;
+    if (request.action === "poll" && response.ok && isDeepStrictEqual(response.snapshot, lastPoll)) {
+      if (!process.stdout.write(encodeFrame({ version: 1, id: request.id, ok: true, unchanged: true }))) await once(process.stdout, "drain", { signal: abort.signal });
+      continue;
+    }
+    lastPoll = request.action === "poll" && response.ok ? response.snapshot : undefined;
     const frame = encodeFrame(response);
     if (!validReply(JSON.parse(frame.subarray(4).toString("utf8")), request.id, hubId, chatId, request.action, request.chatId, request.after, mode, hubChatId, inspectParentChatId, request.entryId, request.offset)) break;
     if (response.ok) { hubId = response.snapshot!.hubId; chatId = response.snapshot!.chatId; hubChatId = response.snapshot!.hubChatId; inspectParentChatId = response.snapshot!.inspectParentChatId; }

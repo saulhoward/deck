@@ -66,15 +66,20 @@ test("unsupported schemas fail generation instead of dropping constraints", () =
   }
 });
 
-test("object oneOf requires a provably disjoint required scalar discriminator", () => {
+test("object oneOf variants must exclude each other by a required constant or a forbidden required property", () => {
   const output = compileSchema(schema);
   assert.match(output.ts, /export type ResponseEnvelope = SuccessResponse \| ErrorResponse/);
   assert.match(output.zig, /pub const ResponseEnvelope = union\(enum\)/);
   assert.match(output.zig, /pub fn jsonParseFromValue/);
+  // Both TuiResponse successes have `ok: true`. Each requires a property the other forbids.
+  assert.match(output.ts, /\| \{ version: 1; id: TransportId; ok: true; unchanged: true \}/);
+  // With open objects, only the `ok` constant keeps the envelope's variants apart.
+  const open = (s) => { s.$defs.SuccessResponse.additionalProperties = true; s.$defs.ErrorResponse.additionalProperties = true; };
   for (const mutation of [
-    (s) => { s.$defs.ErrorResponse.properties.ok.const = true; },
-    (s) => { s.$defs.ErrorResponse.required = s.$defs.ErrorResponse.required.filter((key) => key !== "ok"); },
-    (s) => { s.$defs.ErrorResponse.properties.ok = { type: "boolean" }; },
+    (s) => { open(s); s.$defs.ErrorResponse.properties.ok.const = true; },
+    (s) => { s.$defs.ErrorResponse.properties.ok.const = true; s.$defs.ErrorResponse.additionalProperties = true; s.$defs.SuccessResponse.properties.error = {}; },
+    (s) => { open(s); s.$defs.ErrorResponse.required = s.$defs.ErrorResponse.required.filter((key) => key !== "ok"); },
+    (s) => { open(s); s.$defs.ErrorResponse.properties.ok = { type: "boolean" }; },
     (s) => { s.$defs.ResponseEnvelope.oneOf.push({ type: "null" }); },
     (s) => { s.$defs.ResponseEnvelope.oneOf.length = 1; },
     (s) => { s.$defs.ResponseEnvelope.oneOf = Array(9).fill({ $ref: "#/$defs/SuccessResponse" }); },

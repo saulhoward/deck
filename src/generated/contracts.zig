@@ -8849,6 +8849,12 @@ pub const TuiResponse = union(enum) {
             try writer.endObject();
         }
     },
+    case2: struct {
+        version: i64,
+        id: TransportId,
+        ok: bool,
+        unchanged: bool,
+    },
     pub fn jsonParse(allocator: std.mem.Allocator, source: anytype, options: std.json.ParseOptions) !@This() {
         return jsonParseFromValue(allocator, try std.json.innerParse(std.json.Value, allocator, source, options), options);
     }
@@ -8857,17 +8863,19 @@ pub const TuiResponse = union(enum) {
         decode.ignore_unknown_fields = true;
         if (v_9334501b(value)) return .{ .case0 = try std.json.innerParseFromValue(@FieldType(@This(), "case0"), allocator, value, decode) };
         if (v_1f8ea4c8(value)) return .{ .case1 = try std.json.innerParseFromValue(@FieldType(@This(), "case1"), allocator, value, decode) };
+        if (v_4db074b7(value)) return .{ .case2 = try std.json.innerParseFromValue(@FieldType(@This(), "case2"), allocator, value, decode) };
         return error.UnexpectedToken;
     }
     pub fn jsonStringify(self: @This(), writer: anytype) !void {
         switch (self) {
             .case0 => |value| try writer.write(value),
             .case1 => |value| try writer.write(value),
+            .case2 => |value| try writer.write(value),
         }
     }
 };
 pub fn validTuiResponse(x: std.json.Value) bool {
-    return v_9334501b(x) or v_1f8ea4c8(x);
+    return v_9334501b(x) or v_1f8ea4c8(x) or v_4db074b7(x);
 }
 pub fn parseTuiResponse(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(TuiResponse) {
     const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
@@ -9587,6 +9595,25 @@ fn v_4d90f25e(x: std.json.Value) bool {
     if (x != .array or x.array.items.len < 0 or x.array.items.len > 4096) return false;
     for (x.array.items) |value| {
         if (!v_5122a984(value)) return false;
+    }
+    return true;
+}
+fn v_4db074b7(x: std.json.Value) bool {
+    if (x != .object) return false;
+    if (x.object.get("version")) |value| {
+        if (!v_bad1f32a(value)) return false;
+    } else return false;
+    if (x.object.get("id")) |value| {
+        if (!validTransportId(value)) return false;
+    } else return false;
+    if (x.object.get("ok")) |value| {
+        if (!v_f61614a5(value)) return false;
+    } else return false;
+    if (x.object.get("unchanged")) |value| {
+        if (!v_f61614a5(value)) return false;
+    } else return false;
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "version") or std.mem.eql(u8, key, "id") or std.mem.eql(u8, key, "ok") or std.mem.eql(u8, key, "unchanged"))) return false;
     }
     return true;
 }
