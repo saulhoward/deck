@@ -92,7 +92,9 @@ export function compileSchema(schema) {
     if (node.$ref !== undefined) {
       insist(shapeKeys.length === 1, "reference siblings unsupported"); visit(definitions[target(node.$ref)]);
     } else if (node.anyOf !== undefined) {
-      insist(shapeKeys.length === 1 && Array.isArray(node.anyOf) && ((node.anyOf.length === 2 && node.anyOf[1]?.type === "null") || (node.anyOf.length >= 2 && node.anyOf.length <= 8 && node.anyOf.every(child => child.type === "string"))), "only nullable or bounded string anyOf supported");
+      // A string union may name string enums or constants by reference.
+      const textual = (child) => { const value = child.$ref ? definitions[target(child.$ref)] : child; return value.type === "string" || (value.enum !== undefined && value.enum.every((item) => typeof item === "string")) || typeof value.const === "string"; };
+      insist(shapeKeys.length === 1 && Array.isArray(node.anyOf) && ((node.anyOf.length === 2 && node.anyOf[1]?.type === "null") || (node.anyOf.length >= 2 && node.anyOf.length <= 8 && node.anyOf.every(textual))), "only nullable or bounded string anyOf supported");
       for (const child of node.anyOf) visit(child);
       insist(!nullable(node.anyOf[0]), "nested nullable unsupported");
     } else if (node.oneOf !== undefined) {

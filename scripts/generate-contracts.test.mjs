@@ -320,3 +320,32 @@ test("the command table generates the command and subagent-read enums and typed 
     assert.throws(() => compileSchema(copy), /^Error: Contract schema:/, mutation.toString());
   }
 });
+
+test("a string union may name a string enum or constant by reference, identically in TS and Zig", async () => {
+  const probe = { $schema: schema.$schema, $id: "https://deck.invalid/string-union", $ref: "#/$defs/Observed", $defs: {
+    State: { enum: ["pending", "allocated"] },
+    Observed: { anyOf: [{ $ref: "#/$defs/State" }, { const: "unknown" }] },
+  } };
+  const output = compileSchema(probe);
+  assert.match(output.ts, /export type Observed = State \| "unknown";/);
+  const javascript = ts.transpileModule(output.ts, { compilerOptions: { module: ts.ModuleKind.ESNext } }).outputText;
+  const guards = await import(`data:text/javascript;base64,${Buffer.from(javascript).toString("base64")}`);
+  const good = ["pending", "allocated", "unknown"], bad = ["", "Unknown", "aborted", 1, null];
+  for (const value of good) assert.equal(guards.validObserved(value), true, String(value));
+  for (const value of bad) assert.equal(guards.validObserved(value), false, String(value));
+  for (const mutation of [(s) => { s.$defs.State = { enum: ["a"] }; s.$defs.Observed.anyOf[1] = { const: 1 }; }, (s) => { s.$defs.Observed.anyOf[0] = { type: "integer", minimum: 0, maximum: 1 }; }]) {
+    const copy = structuredClone(probe); mutation(copy); assert.throws(() => compileSchema(copy), /^Error: Contract schema:/);
+  }
+  const directory = mkdtempSync(join(tmpdir(), "deck-string-union-"));
+  try {
+    writeFileSync(join(directory, "contracts.zig"), output.zig);
+    const literals = (values) => values.map((value) => JSON.stringify(JSON.stringify(value))).join(", ");
+    writeFileSync(join(directory, "probe.zig"), `const std = @import("std"); const c = @import("contracts.zig");
+      test "string union" {
+        const a = std.testing.allocator;
+        for ([_][]const u8{${literals(good)}}) |encoded| { const parsed = try c.parseObserved(a, encoded); defer parsed.deinit(); }
+        for ([_][]const u8{${literals(bad)}}) |encoded| try std.testing.expectError(error.InvalidContract, c.parseObserved(a, encoded));
+      }`);
+    execFileSync("zig", ["test", "probe.zig"], { cwd: directory, stdio: "pipe", timeout: 60_000 });
+  } finally { rmSync(directory, { recursive: true, force: true }); }
+});

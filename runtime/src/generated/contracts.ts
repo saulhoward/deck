@@ -197,8 +197,8 @@ export type ToolInventory = { chatId: PiId; hubMachineId?: InventoryMachineId; w
 export const validToolInventory = (x: unknown): x is ToolInventory => object(x) && (Object.hasOwn(x, "chatId") && validPiId(x.chatId)) && (!Object.hasOwn(x, "hubMachineId") || validInventoryMachineId(x.hubMachineId)) && (!Object.hasOwn(x, "workerMachineId") || validInventoryMachineId(x.workerMachineId)) && (!Object.hasOwn(x, "loadedSkills") || v_3a36a6e0(x.loadedSkills)) && (!Object.hasOwn(x, "agentsMdLoaded") || v_f61614a5(x.agentsMdLoaded)) && (Object.hasOwn(x, "builtins") && v_e8ac38db(x.builtins)) && (Object.hasOwn(x, "mcp") && v_6bcc0a7d(x.mcp)) && Object.keys(x).every((key) => ["chatId","hubMachineId","workerMachineId","loadedSkills","agentsMdLoaded","builtins","mcp"].includes(key));
 export type ToolInventoryStatus = "ready" | "unavailable";
 export const validToolInventoryStatus = (x: unknown): x is ToolInventoryStatus => x === "ready" || x === "unavailable";
-export type StatusSnapshot = { toolInventory?: ToolInventory; toolInventoryStatus: ToolInventoryStatus; authentication?: "mock" | "api_key" | "chatgpt_oauth"; machineId?: ChatListLabel; implementation?: Sha256; hubId: TransportId; managedChildren?: 1; hostInventory?: number; rexAdopt?: number; rexOpen?: number; mainChatId: PiId; chatId: PiId; binding?: StatusBinding; activity?: StatusInspection; provider?: ChatListLabel; model?: StatusModel; tools: string; rexHereAdopt?: 1 };
-export const validStatusSnapshot = (x: unknown): x is StatusSnapshot => object(x) && (!Object.hasOwn(x, "toolInventory") || validToolInventory(x.toolInventory)) && (Object.hasOwn(x, "toolInventoryStatus") && validToolInventoryStatus(x.toolInventoryStatus)) && (!Object.hasOwn(x, "authentication") || v_455ef9d0(x.authentication)) && (!Object.hasOwn(x, "machineId") || validChatListLabel(x.machineId)) && (!Object.hasOwn(x, "implementation") || validSha256(x.implementation)) && (Object.hasOwn(x, "hubId") && validTransportId(x.hubId)) && (!Object.hasOwn(x, "managedChildren") || v_bad1f32a(x.managedChildren)) && (!Object.hasOwn(x, "hostInventory") || v_8e3a996d(x.hostInventory)) && (!Object.hasOwn(x, "rexAdopt") || v_8e3a996d(x.rexAdopt)) && (!Object.hasOwn(x, "rexOpen") || v_8e3a996d(x.rexOpen)) && (Object.hasOwn(x, "mainChatId") && validPiId(x.mainChatId)) && (Object.hasOwn(x, "chatId") && validPiId(x.chatId)) && (!Object.hasOwn(x, "binding") || validStatusBinding(x.binding)) && (!Object.hasOwn(x, "activity") || validStatusInspection(x.activity)) && (!Object.hasOwn(x, "provider") || validChatListLabel(x.provider)) && (!Object.hasOwn(x, "model") || validStatusModel(x.model)) && (Object.hasOwn(x, "tools") && v_2e5657ce(x.tools)) && (!Object.hasOwn(x, "rexHereAdopt") || v_bad1f32a(x.rexHereAdopt)) && Object.keys(x).every((key) => ["toolInventory","toolInventoryStatus","authentication","machineId","implementation","hubId","managedChildren","hostInventory","rexAdopt","rexOpen","mainChatId","chatId","binding","activity","provider","model","tools","rexHereAdopt"].includes(key));
+export type StatusSnapshot = { toolInventory?: ToolInventory; toolInventoryStatus: ToolInventoryStatus; authentication?: "mock" | "api_key" | "chatgpt_oauth"; machineId?: ChatListLabel; implementation?: Sha256; hubId: TransportId; managedChildren?: 1; hostInventory?: number; rexAdopt?: number; rexOpen?: number; mainChatId: PiId; chatId: PiId; binding?: StatusBinding; activity?: StatusInspection; provider?: ChatListLabel; model?: StatusModel; tools: "native-files + bash" | "offline"; rexHereAdopt?: 1 };
+export const validStatusSnapshot = (x: unknown): x is StatusSnapshot => object(x) && (!Object.hasOwn(x, "toolInventory") || validToolInventory(x.toolInventory)) && (Object.hasOwn(x, "toolInventoryStatus") && validToolInventoryStatus(x.toolInventoryStatus)) && (!Object.hasOwn(x, "authentication") || v_455ef9d0(x.authentication)) && (!Object.hasOwn(x, "machineId") || validChatListLabel(x.machineId)) && (!Object.hasOwn(x, "implementation") || validSha256(x.implementation)) && (Object.hasOwn(x, "hubId") && validTransportId(x.hubId)) && (!Object.hasOwn(x, "managedChildren") || v_bad1f32a(x.managedChildren)) && (!Object.hasOwn(x, "hostInventory") || v_8e3a996d(x.hostInventory)) && (!Object.hasOwn(x, "rexAdopt") || v_8e3a996d(x.rexAdopt)) && (!Object.hasOwn(x, "rexOpen") || v_8e3a996d(x.rexOpen)) && (Object.hasOwn(x, "mainChatId") && validPiId(x.mainChatId)) && (Object.hasOwn(x, "chatId") && validPiId(x.chatId)) && (!Object.hasOwn(x, "binding") || validStatusBinding(x.binding)) && (!Object.hasOwn(x, "activity") || validStatusInspection(x.activity)) && (!Object.hasOwn(x, "provider") || validChatListLabel(x.provider)) && (!Object.hasOwn(x, "model") || validStatusModel(x.model)) && (Object.hasOwn(x, "tools") && v_8015cf37(x.tools)) && (!Object.hasOwn(x, "rexHereAdopt") || v_bad1f32a(x.rexHereAdopt)) && Object.keys(x).every((key) => ["toolInventory","toolInventoryStatus","authentication","machineId","implementation","hubId","managedChildren","hostInventory","rexAdopt","rexOpen","mainChatId","chatId","binding","activity","provider","model","tools","rexHereAdopt"].includes(key));
 export type LoginId = CommandString;
 export const validLoginId = (x: unknown): x is LoginId => validCommandString(x);
 export type LoginText = string;
@@ -209,6 +209,8 @@ export type LoginStatusArgs = {  };
 export const validLoginStatusArgs = (x: unknown): x is LoginStatusArgs => object(x) && Object.keys(x).length === 0;
 export type EmptyArgs = {  };
 export const validEmptyArgs = (x: unknown): x is EmptyArgs => object(x) && Object.keys(x).length === 0;
+export type ChatArgs = { chatId: PiId };
+export const validChatArgs = (x: unknown): x is ChatArgs => object(x) && (Object.hasOwn(x, "chatId") && validPiId(x.chatId)) && Object.keys(x).every((key) => ["chatId"].includes(key));
 export type LoginCancelArgs = { loginId: LoginId };
 export const validLoginCancelArgs = (x: unknown): x is LoginCancelArgs => object(x) && (Object.hasOwn(x, "loginId") && validLoginId(x.loginId)) && Object.keys(x).every((key) => ["loginId"].includes(key));
 export type LoginReplyArgs = { loginId: LoginId; promptId: LoginId; answer: CommandString };
@@ -253,8 +255,8 @@ export type ChatListKind = "main" | "task" | "subagent";
 export const validChatListKind = (x: unknown): x is ChatListKind => x === "main" || x === "task" || x === "subagent";
 export type ChatListLabel = string;
 export const validChatListLabel = (x: unknown): x is ChatListLabel => string(x, 0, 200000);
-export type ChatListItem = { managedParentChatId?: PiId; agentRune?: AgentRune; agentName?: AgentName; agentNameAlgorithm?: AgentName; chatId: PiId; kind: ChatListKind; title: ChatListLabel; machineId: ChatListLabel; cwd: ChatListLabel; parentChatId?: PiId; ownerTaskId?: PiId; brief?: TaskBrief; activity?: "busy" | "idle" | "unknown"; rexState?: string };
-export const validChatListItem = (x: unknown): x is ChatListItem => object(x) && (!Object.hasOwn(x, "managedParentChatId") || validPiId(x.managedParentChatId)) && (!Object.hasOwn(x, "agentRune") || validAgentRune(x.agentRune)) && (!Object.hasOwn(x, "agentName") || validAgentName(x.agentName)) && (!Object.hasOwn(x, "agentNameAlgorithm") || validAgentName(x.agentNameAlgorithm)) && (Object.hasOwn(x, "chatId") && validPiId(x.chatId)) && (Object.hasOwn(x, "kind") && validChatListKind(x.kind)) && (Object.hasOwn(x, "title") && validChatListLabel(x.title)) && (Object.hasOwn(x, "machineId") && validChatListLabel(x.machineId)) && (Object.hasOwn(x, "cwd") && validChatListLabel(x.cwd)) && (!Object.hasOwn(x, "parentChatId") || validPiId(x.parentChatId)) && (!Object.hasOwn(x, "ownerTaskId") || validPiId(x.ownerTaskId)) && (!Object.hasOwn(x, "brief") || validTaskBrief(x.brief)) && (!Object.hasOwn(x, "activity") || v_99c8d2a5(x.activity)) && (!Object.hasOwn(x, "rexState") || v_4c0a62c4(x.rexState)) && Object.keys(x).every((key) => ["managedParentChatId","agentRune","agentName","agentNameAlgorithm","chatId","kind","title","machineId","cwd","parentChatId","ownerTaskId","brief","activity","rexState"].includes(key));
+export type ChatListItem = { managedParentChatId?: PiId; agentRune?: AgentRune; agentName?: AgentName; agentNameAlgorithm?: AgentName; chatId: PiId; kind: ChatListKind; title: ChatListLabel; machineId: ChatListLabel; cwd: ChatListLabel; parentChatId?: PiId; ownerTaskId?: PiId; brief?: TaskBrief; activity?: "busy" | "idle" | "unknown"; rexState?: RexAttemptState | "unknown" };
+export const validChatListItem = (x: unknown): x is ChatListItem => object(x) && (!Object.hasOwn(x, "managedParentChatId") || validPiId(x.managedParentChatId)) && (!Object.hasOwn(x, "agentRune") || validAgentRune(x.agentRune)) && (!Object.hasOwn(x, "agentName") || validAgentName(x.agentName)) && (!Object.hasOwn(x, "agentNameAlgorithm") || validAgentName(x.agentNameAlgorithm)) && (Object.hasOwn(x, "chatId") && validPiId(x.chatId)) && (Object.hasOwn(x, "kind") && validChatListKind(x.kind)) && (Object.hasOwn(x, "title") && validChatListLabel(x.title)) && (Object.hasOwn(x, "machineId") && validChatListLabel(x.machineId)) && (Object.hasOwn(x, "cwd") && validChatListLabel(x.cwd)) && (!Object.hasOwn(x, "parentChatId") || validPiId(x.parentChatId)) && (!Object.hasOwn(x, "ownerTaskId") || validPiId(x.ownerTaskId)) && (!Object.hasOwn(x, "brief") || validTaskBrief(x.brief)) && (!Object.hasOwn(x, "activity") || v_99c8d2a5(x.activity)) && (!Object.hasOwn(x, "rexState") || v_67bc8173(x.rexState)) && Object.keys(x).every((key) => ["managedParentChatId","agentRune","agentName","agentNameAlgorithm","chatId","kind","title","machineId","cwd","parentChatId","ownerTaskId","brief","activity","rexState"].includes(key));
 export type ChatListItems = (ChatListItem)[];
 export const validChatListItems = (x: unknown): x is ChatListItems => array(x, 0, 100, validChatListItem);
 export type ChatListPage = { items: ChatListItems; next?: PiId };
@@ -539,7 +541,6 @@ function v_2a1f313e(x: unknown): boolean { return x === "poll" || x === "create"
 function v_2be5d1a6(x: unknown): boolean { return string(x, 0, 1024); }
 function v_2d73ad99(x: unknown): boolean { return object(x) && (Object.hasOwn(x, "requestId") && validRexUuid(x.requestId)) && (Object.hasOwn(x, "chatId") && validPiId(x.chatId)) && (!Object.hasOwn(x, "confirmedOnly") || v_70d665be(x.confirmedOnly)) && Object.keys(x).every((key) => ["requestId","chatId","confirmedOnly"].includes(key)); }
 function v_2e4c238e(x: unknown): boolean { return string(x, 1, 1024); }
-function v_2e5657ce(x: unknown): boolean { return string(x, 1, 32); }
 function v_2ebc66ce(x: unknown): boolean { return x === "launch_task"; }
 function v_2f785da6(x: unknown): boolean { return x === "applied"; }
 function v_315768ed(x: unknown): boolean { return x === "idle"; }
@@ -574,11 +575,13 @@ function v_5754c326(x: unknown): boolean { return x === "done"; }
 function v_57952962(x: unknown): boolean { return typeof x === "number" && Number.isSafeInteger(x) && x >= 0 && x <= 4294967295; }
 function v_5983e1db(x: unknown): boolean { return object(x) && (Object.hasOwn(x, "type") && v_705449e5(x.type)) && (Object.hasOwn(x, "message") && validLoginText(x.message)) && (!Object.hasOwn(x, "links") || validLoginLinks(x.links)) && Object.keys(x).every((key) => ["type","message","links"].includes(key)); }
 function v_5a27a78b(x: unknown): boolean { return string(x, 0, 4096); }
+function v_5b8d502d(x: unknown): boolean { return x === "unknown"; }
 function v_5bab2cbb(x: unknown): boolean { return array(x, 0, 32, v_f4c81b53); }
 function v_5f6d8a7d(x: unknown): boolean { return x === "AGENTS.md" || x === "~/.codex/AGENTS.md"; }
 function v_6132fac8(x: unknown): boolean { return array(x, 0, 32, validActivityTool); }
 function v_62576cff(x: unknown): boolean { return x === "launch_inspect"; }
 function v_66276555(x: unknown): boolean { return x === "worker_upgrade"; }
+function v_67bc8173(x: unknown): boolean { return validRexAttemptState(x) || v_5b8d502d(x); }
 function v_686639ab(x: unknown): boolean { return x === "aborted"; }
 function v_69c6da13(x: unknown): boolean { return x === "local" || x === "hub"; }
 function v_6a16fab0(x: unknown): boolean { return string(x, 0, 128); }
@@ -601,6 +604,7 @@ function v_7bd5a0d3(x: unknown): boolean { return string(x, 1, 64) && (new RegEx
 function v_7bf3ccd2(x: unknown): boolean { return string(x, 1, 100); }
 function v_7e90f923(x: unknown): boolean { return array(x, 0, 8, validWorkerHandoffState); }
 function v_7f991efd(x: unknown): boolean { return typeof x === "number" && Number.isSafeInteger(x) && x >= 1 && x <= 9007199254740991; }
+function v_8015cf37(x: unknown): boolean { return x === "native-files + bash" || x === "offline"; }
 function v_8064d0ee(x: unknown): boolean { return x === "probe" || x === "prepare" || x === "commit" || x === "finish"; }
 function v_80fe00cf(x: unknown): boolean { return array(x, 0, 16, validSubagentItem); }
 function v_82707518(x: unknown): boolean { return object(x) && (Object.hasOwn(x, "url") && validCommandString(x.url)) && (!Object.hasOwn(x, "label") || validLoginText(x.label)) && Object.keys(x).every((key) => ["url","label"].includes(key)); }
@@ -716,7 +720,7 @@ export interface CommandArgs {
   create_managed_child: CreateManagedChildArgs;
   open_managed_child: OpenManagedChildArgs;
   mcp_catalog: EmptyArgs;
-  tool_profiles: StopArgs;
+  tool_profiles: ChatArgs;
   set_tool_profiles: McpGrantArgs;
   import_instructions: InstructionImportArgs;
   instruction_status: InstructionStatusArgs;
@@ -789,7 +793,7 @@ export const commands: { readonly [K in HubCommand]: CommandInfo<K> } = {
   create_managed_child: { args: validCreateManagedChildArgs, result: validCreateManagedChildAck, failure: "saved", hub: "required", task: "started", attachment: true, subagent: false, scope: (args) => args.parentChatId },
   open_managed_child: { args: validOpenManagedChildArgs, result: validOpenManagedChildAck, failure: "terminal", hub: "required", task: "started", attachment: true, subagent: false, scope: (args) => args.chatId },
   mcp_catalog: { args: validEmptyArgs, result: validMcpCatalog, failure: "read", hub: "required", task: "never", attachment: false, subagent: false },
-  tool_profiles: { args: validStopArgs, result: validMcpGrantSnapshot, failure: "read", hub: "required", task: "never", attachment: false, subagent: false },
+  tool_profiles: { args: validChatArgs, result: validMcpGrantSnapshot, failure: "read", hub: "required", task: "never", attachment: false, subagent: false },
   set_tool_profiles: { args: validMcpGrantArgs, result: validMcpGrantSnapshot, failure: "explicit", hub: "required", task: "never", attachment: false, subagent: false },
   import_instructions: { args: validInstructionImportArgs, result: validInstructionImportAck, failure: "saved", hub: "optional", task: "started", attachment: true, subagent: false, scope: (args) => args.chatId },
   instruction_status: { args: validInstructionStatusArgs, result: validInstructionSnapshot, failure: "read", hub: "optional", task: "started", attachment: true, subagent: false, scope: (args) => args.chatId },

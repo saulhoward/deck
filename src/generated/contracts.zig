@@ -3377,7 +3377,7 @@ pub fn validStatusSnapshot(x: std.json.Value) bool {
         if (!validStatusModel(value)) return false;
     }
     if (x.object.get("tools")) |value| {
-        if (!v_2e5657ce(value)) return false;
+        if (!v_8015cf37(value)) return false;
     } else return false;
     if (x.object.get("rexHereAdopt")) |value| {
         if (!v_bad1f32a(value)) return false;
@@ -3460,6 +3460,25 @@ pub fn parseEmptyArgs(allocator: std.mem.Allocator, encoded: []const u8) !std.js
     defer raw.deinit();
     if (!validEmptyArgs(raw.value)) return error.InvalidContract;
     return std.json.parseFromSlice(EmptyArgs, allocator, encoded, .{ .ignore_unknown_fields = true });
+}
+pub const ChatArgs = struct {
+    chatId: PiId,
+};
+pub fn validChatArgs(x: std.json.Value) bool {
+    if (x != .object) return false;
+    if (x.object.get("chatId")) |value| {
+        if (!validPiId(value)) return false;
+    } else return false;
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "chatId"))) return false;
+    }
+    return true;
+}
+pub fn parseChatArgs(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(ChatArgs) {
+    const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
+    defer raw.deinit();
+    if (!validChatArgs(raw.value)) return error.InvalidContract;
+    return std.json.parseFromSlice(ChatArgs, allocator, encoded, .{ .ignore_unknown_fields = true });
 }
 pub const LoginCancelArgs = struct {
     loginId: LoginId,
@@ -4356,7 +4375,7 @@ pub fn validChatListItem(x: std.json.Value) bool {
         if (!v_99c8d2a5(value)) return false;
     }
     if (x.object.get("rexState")) |value| {
-        if (!v_4c0a62c4(value)) return false;
+        if (!v_67bc8173(value)) return false;
     }
     for (x.object.keys()) |key| {
         if (!(std.mem.eql(u8, key, "managedParentChatId") or std.mem.eql(u8, key, "agentRune") or std.mem.eql(u8, key, "agentName") or std.mem.eql(u8, key, "agentNameAlgorithm") or std.mem.eql(u8, key, "chatId") or std.mem.eql(u8, key, "kind") or std.mem.eql(u8, key, "title") or std.mem.eql(u8, key, "machineId") or std.mem.eql(u8, key, "cwd") or std.mem.eql(u8, key, "parentChatId") or std.mem.eql(u8, key, "ownerTaskId") or std.mem.eql(u8, key, "brief") or std.mem.eql(u8, key, "activity") or std.mem.eql(u8, key, "rexState"))) return false;
@@ -9456,12 +9475,6 @@ fn v_2e4c238e(x: std.json.Value) bool {
     if (length < 1 or length > 1024) return false;
     return true;
 }
-fn v_2e5657ce(x: std.json.Value) bool {
-    if (x != .string) return false;
-    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
-    if (length < 1 or length > 32) return false;
-    return true;
-}
 fn v_2ebc66ce(x: std.json.Value) bool {
     return x == .string and std.mem.eql(u8, x.string, "launch_task");
 }
@@ -9652,6 +9665,9 @@ fn v_5a27a78b(x: std.json.Value) bool {
     if (length > 4096) return false;
     return true;
 }
+fn v_5b8d502d(x: std.json.Value) bool {
+    return x == .string and std.mem.eql(u8, x.string, "unknown");
+}
 fn v_5bab2cbb(x: std.json.Value) bool {
     if (x != .array or x.array.items.len < 0 or x.array.items.len > 32) return false;
     for (x.array.items) |value| {
@@ -9674,6 +9690,9 @@ fn v_62576cff(x: std.json.Value) bool {
 }
 fn v_66276555(x: std.json.Value) bool {
     return x == .string and std.mem.eql(u8, x.string, "worker_upgrade");
+}
+fn v_67bc8173(x: std.json.Value) bool {
+    return validRexAttemptState(x) or v_5b8d502d(x);
 }
 fn v_686639ab(x: std.json.Value) bool {
     return x == .string and std.mem.eql(u8, x.string, "aborted");
@@ -9780,6 +9799,9 @@ fn v_7e90f923(x: std.json.Value) bool {
 }
 fn v_7f991efd(x: std.json.Value) bool {
     return integer(x, 1, 9007199254740991);
+}
+fn v_8015cf37(x: std.json.Value) bool {
+    return x == .string and (std.mem.eql(u8, x.string, "native-files + bash") or std.mem.eql(u8, x.string, "offline"));
 }
 fn v_8064d0ee(x: std.json.Value) bool {
     return x == .string and (std.mem.eql(u8, x.string, "probe") or std.mem.eql(u8, x.string, "prepare") or std.mem.eql(u8, x.string, "commit") or std.mem.eql(u8, x.string, "finish"));
@@ -10429,7 +10451,7 @@ pub fn CommandArgs(comptime k: HubCommand) type {
         .create_managed_child => CreateManagedChildArgs,
         .open_managed_child => OpenManagedChildArgs,
         .mcp_catalog => EmptyArgs,
-        .tool_profiles => StopArgs,
+        .tool_profiles => ChatArgs,
         .set_tool_profiles => McpGrantArgs,
         .import_instructions => InstructionImportArgs,
         .instruction_status => InstructionStatusArgs,
@@ -10495,7 +10517,7 @@ pub fn validCommandArgs(k: HubCommand, x: std.json.Value) bool {
         .create_managed_child => validCreateManagedChildArgs(x),
         .open_managed_child => validOpenManagedChildArgs(x),
         .mcp_catalog => validEmptyArgs(x),
-        .tool_profiles => validStopArgs(x),
+        .tool_profiles => validChatArgs(x),
         .set_tool_profiles => validMcpGrantArgs(x),
         .import_instructions => validInstructionImportArgs(x),
         .instruction_status => validInstructionStatusArgs(x),
@@ -10560,7 +10582,7 @@ pub const HubRequest = union(HubCommand) {
     create_managed_child: CreateManagedChildArgs,
     open_managed_child: OpenManagedChildArgs,
     mcp_catalog: EmptyArgs,
-    tool_profiles: StopArgs,
+    tool_profiles: ChatArgs,
     set_tool_profiles: McpGrantArgs,
     import_instructions: InstructionImportArgs,
     instruction_status: InstructionStatusArgs,

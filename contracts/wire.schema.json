@@ -21,7 +21,7 @@
     "create_managed_child": { "args": { "$ref": "#/$defs/CreateManagedChildArgs" }, "result": { "$ref": "#/$defs/CreateManagedChildAck" }, "failure": "saved", "hub": "required", "task": "started", "attachment": true, "subagent": false, "scope": "parentChatId" },
     "open_managed_child":   { "args": { "$ref": "#/$defs/OpenManagedChildArgs" }, "result": { "$ref": "#/$defs/OpenManagedChildAck" }, "failure": "terminal", "hub": "required", "task": "started", "attachment": true, "subagent": false, "scope": "chatId" },
     "mcp_catalog":          { "args": { "$ref": "#/$defs/EmptyArgs" }, "result": { "$ref": "#/$defs/McpCatalog" }, "failure": "read", "hub": "required", "task": "never", "attachment": false, "subagent": false },
-    "tool_profiles":        { "args": { "$ref": "#/$defs/StopArgs" }, "result": { "$ref": "#/$defs/McpGrantSnapshot" }, "failure": "read", "hub": "required", "task": "never", "attachment": false, "subagent": false },
+    "tool_profiles":        { "args": { "$ref": "#/$defs/ChatArgs" }, "result": { "$ref": "#/$defs/McpGrantSnapshot" }, "failure": "read", "hub": "required", "task": "never", "attachment": false, "subagent": false },
     "set_tool_profiles":    { "args": { "$ref": "#/$defs/McpGrantArgs" }, "result": { "$ref": "#/$defs/McpGrantSnapshot" }, "failure": "explicit", "hub": "required", "task": "never", "attachment": false, "subagent": false },
     "import_instructions":  { "args": { "$ref": "#/$defs/InstructionImportArgs" }, "result": { "$ref": "#/$defs/InstructionImportAck" }, "failure": "saved", "hub": "optional", "task": "started", "attachment": true, "subagent": false, "scope": "chatId" },
     "instruction_status":   { "args": { "$ref": "#/$defs/InstructionStatusArgs" }, "result": { "$ref": "#/$defs/InstructionSnapshot" }, "failure": "read", "hub": "optional", "task": "started", "attachment": true, "subagent": false, "scope": "chatId" },
@@ -341,11 +341,7 @@
         "model": {
           "$ref": "#/$defs/StatusModel"
         },
-        "tools": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 32
-        },
+        "tools": { "enum": ["native-files + bash", "offline"] },
         "rexHereAdopt": {
           "const": 1
         }
@@ -363,6 +359,7 @@
     "LoginStartArgs": { "type": "object", "properties": { "requestId": { "$ref": "#/$defs/LoginId" } }, "required": ["requestId"], "additionalProperties": false },
     "LoginStatusArgs": { "type": "object", "properties": {}, "required": [], "additionalProperties": false },
     "EmptyArgs": { "type": "object", "properties": {}, "required": [], "additionalProperties": false },
+    "ChatArgs": { "type": "object", "properties": { "chatId": { "$ref": "#/$defs/PiId" } }, "required": ["chatId"], "additionalProperties": false },
     "LoginCancelArgs": { "type": "object", "properties": { "loginId": { "$ref": "#/$defs/LoginId" } }, "required": ["loginId"], "additionalProperties": false },
     "LoginReplyArgs": { "type": "object", "properties": { "loginId": { "$ref": "#/$defs/LoginId" }, "promptId": { "$ref": "#/$defs/LoginId" }, "answer": { "$ref": "#/$defs/CommandString" } }, "required": ["loginId", "promptId", "answer"], "additionalProperties": false },
     "LoginReplyAck": { "type": "object", "properties": { "accepted": { "const": true } }, "required": ["accepted"], "additionalProperties": false },
@@ -445,7 +442,7 @@
     "ChatListItem": {
       "description": "Read-only canonical metadata projection. Optional link IDs are display hints, never Pi ownership authority. Unknown/private fields refuse at the wire boundary.",
       "type": "object",
-      "properties": { "managedParentChatId": { "$ref": "#/$defs/PiId" }, "agentRune": { "$ref": "#/$defs/AgentRune" }, "agentName": { "$ref": "#/$defs/AgentName" }, "agentNameAlgorithm": { "$ref": "#/$defs/AgentName" }, "chatId": { "$ref": "#/$defs/PiId" }, "kind": { "$ref": "#/$defs/ChatListKind" }, "title": { "$ref": "#/$defs/ChatListLabel" }, "machineId": { "$ref": "#/$defs/ChatListLabel" }, "cwd": { "$ref": "#/$defs/ChatListLabel" }, "parentChatId": { "$ref": "#/$defs/PiId" }, "ownerTaskId": { "$ref": "#/$defs/PiId" }, "brief": { "$ref": "#/$defs/TaskBrief" }, "activity": { "enum": ["busy", "idle", "unknown"] }, "rexState": { "type": "string", "maxLength": 32 } },
+      "properties": { "managedParentChatId": { "$ref": "#/$defs/PiId" }, "agentRune": { "$ref": "#/$defs/AgentRune" }, "agentName": { "$ref": "#/$defs/AgentName" }, "agentNameAlgorithm": { "$ref": "#/$defs/AgentName" }, "chatId": { "$ref": "#/$defs/PiId" }, "kind": { "$ref": "#/$defs/ChatListKind" }, "title": { "$ref": "#/$defs/ChatListLabel" }, "machineId": { "$ref": "#/$defs/ChatListLabel" }, "cwd": { "$ref": "#/$defs/ChatListLabel" }, "parentChatId": { "$ref": "#/$defs/PiId" }, "ownerTaskId": { "$ref": "#/$defs/PiId" }, "brief": { "$ref": "#/$defs/TaskBrief" }, "activity": { "enum": ["busy", "idle", "unknown"] }, "rexState": { "anyOf": [{ "$ref": "#/$defs/RexAttemptState" }, { "const": "unknown" }] } },
       "required": ["chatId", "kind", "title", "machineId", "cwd"], "additionalProperties": false
     },
     "ChatListItems": { "type": "array", "items": { "$ref": "#/$defs/ChatListItem" }, "maxItems": 100 },

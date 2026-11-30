@@ -38,7 +38,7 @@ import { validHosts } from "./host-inventory.js";
 import { briefFields, briefInstructions, validBriefBinding } from "./task-brief.js";
 import { validManagedChildProblem } from "./mutation-contracts.js";
 import { validChain, type MessageChain } from "./message-causality.js";
-import { validMachineIdentity, type TaskBrief, type HostInventory } from "./generated/contracts.js";
+import { validMachineIdentity, type ChatListItem, type TaskBrief, type HostInventory } from "./generated/contracts.js";
 import { ManagedChildRequest, ManagedChildOpenRequest, managedAgentSnapshot, independentDeckChat, assertManagedMessageRelation } from "./managed-child.js";
 import { assignAgentName, agentNameFields } from "./agent-names.js";
 // A reservation is not an ACK. A crash between this commit and submit is repaired by retrying
@@ -258,7 +258,7 @@ export class DeckRuntime {
     const items: ChatListPage["items"] = [];
     for (const record of page.items) {
       const metadata = await this.harness.snapshot(ChatDoc, record.id, context);
-      let observation: { activity: "busy" | "idle" | "unknown"; rexState: string } | undefined;
+      let observation: Pick<ChatListItem, "activity" | "rexState"> | undefined;
       if (metadata && includeObservations) {
         observation = { activity: "unknown", rexState: "unknown" };
         try { const activity = await this.activity(String(record.id)); observation.activity = activity.busy || activity.queued > 0 ? "busy" : "idle"; } catch { /* Unknown is not idle. */ }

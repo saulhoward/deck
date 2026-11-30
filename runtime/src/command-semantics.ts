@@ -44,7 +44,7 @@ const uniqueGrants = (grants: readonly McpGrant[]) => new Set(grants.map(g => `$
 const rexHub = (hubId: string | undefined): hubId is string => validRexUuid(hubId);
 function validStatus(args: StatusArgs, value: StatusSnapshot, hubId: string | undefined): boolean {
   if (value.hubId.length > 200 || value.chatId !== (args.chatId ?? value.mainChatId) || (hubId !== undefined && hubId !== value.hubId)) return false;
-  if (!["offline", "native-files + bash"].includes(value.tools) || !validInventoryFields(value)) return false;
+  if (!validInventoryFields(value)) return false;
   if (value.provider !== undefined && value.model?.provider !== undefined && value.provider !== value.model.provider) return false;
   const binding = value.binding;
   return !binding || (validManagedParent(value.chatId, binding) && (binding.brief === undefined || validBrief(binding.brief)) && (binding.parentChatId === undefined) === (binding.ownerTaskId === undefined));
