@@ -2,11 +2,12 @@
 // Each rule names the owner. Its allowlist holds the exact files that may
 // still match, each with the reason, and an entry that stops matching fails
 // too, so the list only shrinks. It also holds each runtime/src file's count
-// of `any` types to scripts/any-allowlist.json. Files .gitattributes marks
-// generated are skipped. Run from the repository root:
-// node scripts/check-shared-helpers.mjs
+// of `any` types to scripts/any-allowlist.json, and resolves every doc link
+// with scripts/check-doc-links.mjs. Files .gitattributes marks generated are
+// skipped. Run from the repository root: node scripts/check-shared-helpers.mjs
 import { readdirSync, readFileSync } from "node:fs";
 import { basename, join } from "node:path";
+import { checkLinks, readDocs } from "./check-doc-links.mjs";
 
 const isTest = path => /(?:^|[._-])test(?:[._-]|$)/.test(basename(path));
 const isZig = path => /^src\/.*\.zig$/.test(path);
@@ -164,9 +165,10 @@ export function readTree(roots) {
 if (import.meta.main) {
   const files = readTree(["src", "runtime/src", "scripts"]);
   const any = checkAny(files, JSON.parse(readFileSync("scripts/any-allowlist.json", "utf8")));
-  const errors = [...checkRules(files), ...any.errors];
+  const docs = readDocs();
+  const errors = [...checkRules(files), ...any.errors, ...checkLinks(docs)];
   for (const note of any.notes) console.log(note);
   for (const error of errors) console.error(error);
   if (errors.length) process.exit(1);
-  console.log(`shared helpers: ${rules.length} rules and the any limits pass`);
+  console.log(`shared helpers: ${rules.length} rules, the any limits and links in ${docs.size} docs pass`);
 }

@@ -1,6 +1,6 @@
 # Operations
 
-These procedures cover a running Deck: state paths, remote task startup, MCP setup, upgrades and backups. The [README](../README.md) covers installation and first run. The [developer guide](DEVELOPER.md#recovery-and-backup) has the implementation details.
+These procedures cover a running Deck: state paths, remote task startup, MCP setup, upgrades and backups. The [README](../README.md) covers installation and first run. The [developer guide](reference/storage.md#recovery-and-backup) has the implementation details.
 
 ## Data, config, and manual migration
 
@@ -172,7 +172,7 @@ Send each JSON object as a separate request, for example `curl --fail-with-body 
 
 Configuration/catalog changes require a controlled drained restart and explicit review/regrant of changed revisions. Schema drift or `tools/list_changed` creates a persistent revision fence; do not delete it to force a retry. Review the server/configuration, update its schemas/pins (or the optional `approval` label for an explicitly reviewed new revision), export again, and select that revision. Missing/withdrawn revisions expose no replacement tools. Reconnect and TUI detach/reopen do not refresh grants or change credentials.
 
-Native acceptance is retained **before launch**. An identical invocation recovers its original result, or reports accepted-without-result as uncertain; it is never repeated to fill a missing result. Changed request bytes conflict. Tool errors and JSON-RPC errors are distinct, and neither proves rollback. Results are untrusted data retained in hub history. Backups include local MCP receipts/stale fences but **not** external profile/catalog files, server dependencies or host-local secret files. See the [implementation contract](DEVELOPER.md#stdio-implementation-contract-phases-23).
+Native acceptance is retained **before launch**. An identical invocation recovers its original result, or reports accepted-without-result as uncertain; it is never repeated to fill a missing result. Changed request bytes conflict. Tool errors and JSON-RPC errors are distinct, and neither proves rollback. Results are untrusted data retained in hub history. Backups include local MCP receipts/stale fences but **not** external profile/catalog files, server dependencies or host-local secret files. See the [implementation contract](reference/mcp.md#stdio-implementation-contract-phases-23).
 
 ## Stop, upgrade, and back up
 
@@ -194,7 +194,7 @@ deck restore --from /path/to/new-backup --directory /path/to/new-state
 
 Destination paths must not exist; their parents must exist. These commands do not stop or resume work. Backup includes Pi state, config, published native receipts and the hub's automatic-worker registration pins (`rex-workers.json`). It excludes the workspace, runtime, client drafts/startup metadata, detached/remote worker state and Rex objects. Keep worker configuration/receipts and client recovery files separately; the hub archive cannot replace them. Stored credentials are excluded unless you add `--include-credentials`; environment-only keys are never copied.
 
-Restore keeps identities and workspace bindings. Do not run source and restored copies as separate hubs. An old backup can forget later effects without undoing them. Reconcile that difference before serving or retrying drafts. See [recovery and backup details](DEVELOPER.md#recovery-and-backup).
+Restore keeps identities and workspace bindings. Do not run source and restored copies as separate hubs. An old backup can forget later effects without undoing them. Reconcile that difference before serving or retrying drafts. See [recovery and backup details](reference/storage.md#recovery-and-backup).
 
 ### Start without draining: `deck serve --force`
 

@@ -202,14 +202,8 @@ in
           nativeBuildInputs = [ node ];
         }
         ''
-          cd ${
-            source [
-              ../.gitattributes
-              ../src
-              ../runtime/src
-              ../scripts
-            ]
-          }
+          # Doc links may name any tracked file.
+          cd ${source [ ../. ]}
           node scripts/check-shared-helpers.mjs
           touch "$out"
         '';

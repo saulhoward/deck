@@ -165,7 +165,7 @@ The hub inspects tasks read-only. To send input to a task, open it in Rex or att
 
 The message viewers run in another terminal in the client's Rex session. They need Rex and `nvim` or [Leaf](https://github.com/RivoLink/leaf) on the client's `PATH`. Deck exports the full message to a private file, refuses messages over 16 MiB, and removes the file after the viewer exits. A crash or an unconfirmed launch can leave the file behind. Deck then prints its directory and does not retry the launch. Editing the exported file does not change history.
 
-When you send during an in-flight read, the prompt shows **SEND QUEUED** and sends once when the read returns. Esc cancels the wait and keeps the text. The sidebar's activity and output previews are samples, not the retained history. The [developer guide](docs/DEVELOPER.md#tui-boundary) describes the TUI in full.
+When you send during an in-flight read, the prompt shows **SEND QUEUED** and sends once when the read returns. Esc cancels the wait and keeps the text. The sidebar's activity and output previews are samples, not the retained history. The [developer guide](docs/reference/tui.md#tui-boundary) describes the TUI in full.
 
 ## Tasks and agents
 
@@ -192,7 +192,7 @@ description: Write release notes from a reviewed list of changes.
 Group the supplied changes by user-visible behavior. Use refs/style.md for examples.
 ```
 
-The model calls `loadSkill` to list and load skills on its assigned machine, and `loadHubSkill` for the hub. A name has 1 to 64 lowercase letters, digits and hyphens, and matches its directory. Files are UTF-8 text of at most 32 KiB. Loading a skill runs nothing and grants no access. [On-demand skills](docs/DEVELOPER.md#on-demand-skills) lists the full rules.
+The model calls `loadSkill` to list and load skills on its assigned machine, and `loadHubSkill` for the hub. A name has 1 to 64 lowercase letters, digits and hyphens, and matches its directory. Files are UTF-8 text of at most 32 KiB. Loading a skill runs nothing and grants no access. [On-demand skills](docs/reference/hub.md#on-demand-skills) lists the full rules.
 
 `:agentsmd` reads `~/.codex/AGENTS.md` on the assigned machine into the current chat. The hub's `import_instructions` command replaces a chat's stored instructions with the workspace's `AGENTS.md`. Deck reads neither file automatically.
 

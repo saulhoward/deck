@@ -68,9 +68,9 @@ Measure each item before you change it.
 - Phase 4a, automatic startup and Rex forwarding: [isolated validation](HISTORY.md#automatic-startup-validation). The real-network gate is under [Later](#later).
 - Live worker handoff and checked offline worker upgrades: [startup and recovery review](HISTORY.md#startup-and-recovery-review).
 - Managed children, built on 2026-11-20 and 2026-11-21 as Pi ownerless conversations. They are the old roadmap's "interactive children" item: [managed children](managed-children.md).
-- Message selection, with the Neovim and Leaf viewers: [Vesper presentation](DEVELOPER.md#vesper-presentation).
-- `deck agent --here`, which creates or resumes a task in the current terminal: [form, adoption and recovery](DEVELOPER.md#form-adoption-and-recovery).
-- `deck serve --force`, which discards all unfinished work before startup: [implementation gate](DEVELOPER.md#implementation-gate).
+- Message selection, with the Neovim and Leaf viewers: [Vesper presentation](reference/tui.md#vesper-presentation).
+- `deck agent --here`, which creates or resumes a task in the current terminal: [form, adoption and recovery](reference/workers.md#form-adoption-and-recovery).
+- `deck serve --force`, which discards all unfinished work before startup: [implementation gate](reference/storage.md#implementation-gate).
 
 ## Out of scope
 
