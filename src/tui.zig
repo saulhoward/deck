@@ -123,17 +123,18 @@ fn transientRows(ctx: fw.DrawContext, entries: []const wire.TuiEntry, preview: [
     }
     return list.items;
 }
+const Role = @FieldType(wire.TuiEntry, "role");
 const Message = struct {
     entry_id: ?i64 = null,
-    role: @FieldType(wire.TuiEntry, "role"),
+    role: Role,
     parts: []const wire.TuiPart,
     admitted: bool = false,
 };
-fn messageRows(ctx: fw.DrawContext, chat: *std.ArrayList(Row), entry: Message, width: u16, assistant: []const u8) !void {
+// One message's rows, independent of its neighbors.
+fn messageRows(ctx: fw.DrawContext, entry: Message, width: u16, assistant: []const u8) ![]const Row {
     const user = entry.role == .user;
     const panel = user and !entry.admitted;
-    if (user and chat.items.len == 0) try chat.append(ctx.arena, .{});
-    const panel_start = chat.items.len;
+    var chat: std.ArrayList(Row) = .empty;
     if (user) try chat.append(ctx.arena, .{ .user = panel });
     const first = chat.items.len;
     const parts = entry.parts;
@@ -143,7 +144,7 @@ fn messageRows(ctx: fw.DrawContext, chat: *std.ArrayList(Row), entry: Message, w
         index += 1;
         switch (part.kind) {
             .tool_request, .tool => {},
-            .notice => if (entry.role == .note or (part.clipped orelse false)) try rows(ctx, chat, part.text, width, dim),
+            .notice => if (entry.role == .note or (part.clipped orelse false)) try rows(ctx, &chat, part.text, width, dim),
             .text => {
                 // Adjacent text blocks form one Markdown document (fences
                 // and tables may span blocks). Notices never enter Markdown.
@@ -158,7 +159,7 @@ fn messageRows(ctx: fw.DrawContext, chat: *std.ArrayList(Row), entry: Message, w
         }
     }
     if (chat.items.len == first) {
-        if (!user) return; // Hidden/non-text-only entries produce no filler.
+        if (!user) return &.{}; // Hidden/non-text-only entries produce no filler.
         try chat.append(ctx.arena, .{});
     }
     for (chat.items[first..]) |*row| {
@@ -168,17 +169,100 @@ fn messageRows(ctx: fw.DrawContext, chat: *std.ArrayList(Row), entry: Message, w
     chat.items[first].speaker = if (user) "•" else if (entry.role == .assistant) assistant else "·";
     chat.items[first].speaker_style = if (panel) accent else dim;
     try chat.append(ctx.arena, .{ .user = panel });
-    for (chat.items[panel_start..]) |*row| row.entry_id = entry.entry_id;
+    for (chat.items) |*row| row.entry_id = entry.entry_id;
     if (user) try chat.append(ctx.arena, .{});
+    return chat.items;
+}
+// A user panel that opens a page gets one blank row above it.
+fn appendMessage(ctx: fw.DrawContext, chat: *std.ArrayList(Row), role: Role, message: []const Row) !void {
+    if (role == .user and chat.items.len == 0) try chat.append(ctx.arena, .{});
+    try chat.appendSlice(ctx.arena, message);
 }
 fn chatRows(ctx: fw.DrawContext, chat: *std.ArrayList(Row), entries: []const wire.TuiEntry, width: u16, assistant: []const u8) !void {
-    for (entries) |entry| if (hasMessage(entry)) try messageRows(ctx, chat, .{ .entry_id = entry.id, .role = entry.role, .parts = entry.parts }, width, assistant);
+    for (entries) |entry| if (hasMessage(entry)) try appendMessage(ctx, chat, entry.role, try messageRows(ctx, .{ .entry_id = entry.id, .role = entry.role, .parts = entry.parts }, width, assistant));
 }
 fn historyPageRows(ctx: fw.DrawContext, entries: []const wire.TuiEntry, width: u16, assistant: []const u8) ![]const Row {
     var page: std.ArrayList(Row) = .empty;
     try chatRows(ctx, &page, entries, width, assistant);
     return page.items;
 }
+// Each history entry's rows, laid out once and reused while its layout inputs
+// stay the same. Every animation tick redraws a busy chat and every poll
+// replaces the snapshot, yet neither changes a message's rows. Each entry owns
+// an arena with a copy of what messageRows reads (role, each part's kind, text
+// and clipped flag, the speaker) and of everything its rows borrow, so the
+// rows outlive the snapshot and the per-frame draw arena. Selection and the
+// admitted style are applied at draw time and never change rows.
+const RowCache = struct {
+    const Entry = struct {
+        arena: std.heap.ArenaAllocator,
+        width: u16,
+        speaker: []const u8,
+        role: Role,
+        parts: []const wire.TuiPart,
+        rows: []const Row,
+        pass: u64,
+    };
+    entries: std.AutoArrayHashMapUnmanaged(i64, Entry) = .empty,
+    pass: u64 = 0,
+    layouts: u64 = 0, // Entries laid out, for tests.
+
+    fn deinit(self: *RowCache, a: std.mem.Allocator) void {
+        for (self.entries.values()) |entry| entry.arena.deinit();
+        self.entries.deinit(a);
+        self.* = .{};
+    }
+    fn fresh(cached: Entry, entry: wire.TuiEntry, width: u16, speaker: []const u8) bool {
+        if (cached.width != width or cached.role != entry.role or cached.parts.len != entry.parts.len or !std.mem.eql(u8, cached.speaker, speaker)) return false;
+        for (cached.parts, entry.parts) |old, new| if (old.kind != new.kind or (old.clipped orelse false) != (new.clipped orelse false) or !std.mem.eql(u8, old.text, new.text)) return false;
+        return true;
+    }
+    fn message(self: *RowCache, a: std.mem.Allocator, ctx: fw.DrawContext, entry: wire.TuiEntry, width: u16, speaker: []const u8) ![]const Row {
+        const slot = try self.entries.getOrPut(a, entry.id);
+        if (slot.found_existing) {
+            const cached = slot.value_ptr;
+            if (fresh(cached.*, entry, width, speaker)) {
+                cached.pass = self.pass;
+                return cached.rows;
+            }
+            // Two versions of one ID in a pass: rows drawn earlier in the pass
+            // must stay valid, so lay this one out in the draw arena.
+            if (cached.pass == self.pass) return messageRows(ctx, .{ .entry_id = entry.id, .role = entry.role, .parts = entry.parts }, width, speaker);
+            cached.arena.deinit();
+        }
+        errdefer _ = self.entries.swapRemove(entry.id);
+        var arena = std.heap.ArenaAllocator.init(a);
+        errdefer arena.deinit();
+        const owned = arena.allocator();
+        const parts = try owned.alloc(wire.TuiPart, entry.parts.len);
+        for (parts, entry.parts) |*copy, part| copy.* = .{ .kind = part.kind, .text = try owned.dupe(u8, part.text), .clipped = part.clipped };
+        const own_speaker = try owned.dupe(u8, speaker);
+        var layout = ctx;
+        layout.arena = owned;
+        const laid = try messageRows(layout, .{ .entry_id = entry.id, .role = entry.role, .parts = parts }, width, own_speaker);
+        self.layouts += 1;
+        slot.value_ptr.* = .{ .arena = arena, .width = width, .speaker = own_speaker, .role = entry.role, .parts = parts, .rows = laid, .pass = self.pass };
+        return laid;
+    }
+    // The page list is in the draw arena; its rows stay in the cache.
+    fn page(self: *RowCache, a: std.mem.Allocator, ctx: fw.DrawContext, entries: []const wire.TuiEntry, width: u16, speaker: []const u8) ![]const Row {
+        var list: std.ArrayList(Row) = .empty;
+        for (entries) |entry| if (hasMessage(entry)) try appendMessage(ctx, &list, entry.role, try self.message(a, ctx, entry, width, speaker));
+        return list.items;
+    }
+    // End a viewport pass and free the entries it did not draw.
+    fn sweep(self: *RowCache) void {
+        var index = self.entries.count();
+        while (index > 0) {
+            index -= 1;
+            const entry = self.entries.values()[index];
+            if (entry.pass == self.pass) continue;
+            entry.arena.deinit();
+            self.entries.swapRemoveAt(index);
+        }
+        self.pass += 1;
+    }
+};
 fn shortDirectory(a: std.mem.Allocator, directory: []const u8, home: ?[]const u8) ![]const u8 {
     if (home) |prefix| if (prefix.len > 0 and std.mem.startsWith(u8, directory, prefix) and (directory.len == prefix.len or directory[prefix.len] == '/')) return std.fmt.allocPrint(a, "~{s}", .{directory[prefix.len..]});
     return directory;
@@ -295,6 +379,7 @@ const Model = struct {
     scroll_max: usize = 0,
     chat_height: usize = 10,
     scrollback: Scrollback = .{},
+    row_cache: RowCache = .{},
     page_rows: usize = 0,
     rendered_rows: usize = 0,
     admitted_rows: usize = 0, // Live-edge echoes never enter cached history pages.
@@ -357,6 +442,7 @@ const Model = struct {
     fn deinit(self: *Model) void {
         if (self.snapshot) |s| s.deinit();
         self.scrollback.clear(self.a);
+        self.row_cache.deinit(self.a);
         self.editor.deinit();
         self.command.deinit(self.a);
         self.paste_buffer.deinit(self.a);
@@ -704,13 +790,16 @@ const Model = struct {
         // identical. Keeping the bottom-relative offset anchors the viewport.
         if (self.older_budget > 0) self.older_check_rows = self.rendered_rows;
     }
-    // Retain only row counts, never draw-arena cells or borrowed graphemes.
-    // On resize measure one immutable page at a time. On ordinary redraws,
-    // lay out the active snapshot and only the saved pages touching the viewport.
+    // Saved pages retain only row counts, never draw-arena cells or borrowed
+    // graphemes; the row cache owns copies. On resize measure one immutable
+    // page at a time outside the cache. On ordinary redraws, take rows for the
+    // active snapshot and the saved pages touching the viewport from the
+    // cache, which frees every entry this pass leaves undrawn.
     fn historyViewport(self: *Model, ctx: fw.DrawContext, width: u16, height: u16, fallback: []const u8) ![]const Row {
+        defer self.row_cache.sweep();
         const snap = self.state();
         const speaker = if (snap) |s| rune(s) else "·";
-        var active = try historyPageRows(ctx, if (snap) |s| s.entries else &.{}, width, speaker);
+        var active = try self.row_cache.page(self.a, ctx, if (snap) |s| s.entries else &.{}, width, speaker);
         self.page_rows = active.len;
         self.rendered_rows = active.len;
         const pages = self.scrollback.pages.items;
@@ -727,7 +816,7 @@ const Model = struct {
         }
         var admitted: std.ArrayList(Row) = .empty;
         if (snap) |s| if (!s.historical or (pages.len > 0 and !self.scrollback.newer_omitted)) {
-            if (s.admittedInputs) |inputs| for (inputs) |input| try messageRows(ctx, &admitted, .{ .role = .user, .parts = &.{.{ .kind = .text, .text = input.text }}, .admitted = true }, width, speaker);
+            if (s.admittedInputs) |inputs| for (inputs) |input| try appendMessage(ctx, &admitted, .user, try messageRows(ctx, .{ .role = .user, .parts = &.{.{ .kind = .text, .text = input.text }}, .admitted = true }, width, speaker));
         };
         self.admitted_rows = admitted.items.len;
         self.rendered_rows += self.admitted_rows;
@@ -762,7 +851,7 @@ const Model = struct {
                         index -= 1;
                         const page = pages[index];
                         for (page.entries()) |entry| if (entry.id == id and hasMessage(entry)) {
-                            target = try historyPageRows(ctx, page.entries(), width, speaker);
+                            target = try self.row_cache.page(self.a, ctx, page.entries(), width, speaker);
                             break;
                         };
                         if (target != null) break;
@@ -794,7 +883,7 @@ const Model = struct {
             i -= 1;
             const page = pages[i];
             if (page.rows > 0 and pos + page.rows > first) {
-                const content = try historyPageRows(ctx, page.entries(), width, speaker);
+                const content = try self.row_cache.page(self.a, ctx, page.entries(), width, speaker);
                 try visible.appendSlice(ctx.arena, content[first -| pos..@min(end - pos, content.len)]);
             }
             pos += page.rows;
@@ -3221,6 +3310,100 @@ test "automatic scrollback anchors Markdown and bash page boundaries through pre
     model.resetHistory();
     try std.testing.expectEqual(0, model.scrollback.pages.items.len);
     try std.testing.expect(!model.history_browsing and !model.pad_newest and !model.older_wanted);
+}
+
+fn rowCacheTestSnapshot(a: std.mem.Allocator, entries: []const wire.TuiEntry) !std.json.Parsed(wire.TuiResponse) {
+    const listed = try std.json.Stringify.valueAlloc(a, entries, .{});
+    defer a.free(listed);
+    const json = try std.fmt.allocPrint(a,
+        \\{{"version":1,"id":"1","ok":true,"snapshot":{{"hubId":"hub","chatId":"2","clientMode":"hub","hubChatId":"1","title":"Task","model":"mock","tools":"offline","toolInventoryStatus":"unavailable","activityKnown":true,"busy":true,"queued":0,"agentRune":"ᚠ","entries":{s},"hasOlder":false,"historical":false,"preview":"","notice":"","draft":null}}}}
+    , .{listed});
+    defer a.free(json);
+    return std.json.parseFromSlice(wire.TuiResponse, a, json, .{ .allocate = .alloc_always });
+}
+// Drawn cells borrow from the row cache, so keep an owned copy to compare.
+fn testOwnedCells(a: std.mem.Allocator, surface: fw.Surface) ![]const vaxis.Cell {
+    const cells = try a.dupe(vaxis.Cell, surface.buffer);
+    for (cells) |*cell| cell.char.grapheme = try a.dupe(u8, cell.char.grapheme);
+    return cells;
+}
+fn expectSameSurface(expected: []const vaxis.Cell, actual: fw.Surface) !void {
+    try std.testing.expectEqual(expected.len, actual.buffer.len);
+    for (expected, actual.buffer) |want, got| {
+        try std.testing.expectEqualStrings(want.char.grapheme, got.char.grapheme);
+        try std.testing.expectEqual(want.char.width, got.char.width);
+        try std.testing.expect(std.meta.eql(want.style, got.style));
+    }
+}
+
+test "history rows are reused on animation frames and polls and laid out again for a new width or content" {
+    const a = std.testing.allocator;
+    var bridge: Bridge = .{ .a = a, .io = std.testing.io, .child = undefined };
+    var model = try testChatModel(a, &bridge);
+    defer model.deinit();
+    var arena = std.heap.ArenaAllocator.init(a);
+    defer arena.deinit();
+    const wide = selectionTestDraw(arena.allocator(), 120, 30);
+    const narrow = selectionTestDraw(arena.allocator(), 60, 30);
+    var entries = [_]wire.TuiEntry{
+        .{ .id = 1, .role = .user, .parts = &.{.{ .kind = .text, .text = "Question with **bold** 界 and enough words to wrap at sixty columns" }} },
+        .{ .id = 2, .role = .assistant, .parts = &.{ .{ .kind = .text, .text = "# Answer\n\n| a | b |\n|---|---|\n| 1 | 2 |" }, .{ .kind = .text, .text = "```zig\nconst x = 1;\n```" }, .{ .kind = .tool_request, .text = "read" } } },
+        .{ .id = 3, .role = .tool, .parts = &.{.{ .kind = .tool, .toolName = "bash", .text = "hidden" }} },
+        .{ .id = 4, .role = .note, .parts = &.{ .{ .kind = .text, .text = "Typed task message" }, .{ .kind = .notice, .text = "[clipped]", .clipped = true } } },
+    };
+    model.snapshot.?.deinit();
+    model.snapshot = try rowCacheTestSnapshot(a, &entries);
+    model.animations.advance(model.frame, model.freshBusy());
+    try std.testing.expect(model.animating());
+    _ = try Model.draw(&model, wide);
+    try std.testing.expectEqual(3, model.row_cache.layouts);
+
+    // An animation-only frame redraws from cached rows, and they draw the
+    // same cells as a cold layout of the same frame.
+    model.frame += 1;
+    model.animations.advance(model.frame, model.freshBusy());
+    const animated = try testOwnedCells(arena.allocator(), try Model.draw(&model, wide));
+    try std.testing.expectEqual(3, model.row_cache.layouts);
+    model.row_cache.deinit(a);
+    try expectSameSurface(animated, try Model.draw(&model, wide));
+    try std.testing.expectEqual(3, model.row_cache.layouts);
+
+    // A poll frees the old snapshot. Unchanged entries keep rows that never
+    // borrowed it; freed bytes would show up as different cells.
+    model.snapshot.?.deinit();
+    model.snapshot = try rowCacheTestSnapshot(a, &entries);
+    try expectSameSurface(animated, try Model.draw(&model, wide));
+    try std.testing.expectEqual(3, model.row_cache.layouts);
+
+    // A new width lays every message out again.
+    const resized = try testOwnedCells(arena.allocator(), try Model.draw(&model, narrow));
+    try std.testing.expectEqual(6, model.row_cache.layouts);
+    model.row_cache.deinit(a);
+    try expectSameSurface(resized, try Model.draw(&model, narrow));
+
+    // New content lays out only the changed entry.
+    entries[1].parts = &.{.{ .kind = .text, .text = "Edited answer" }};
+    model.snapshot.?.deinit();
+    model.snapshot = try rowCacheTestSnapshot(a, &entries);
+    const edited_surface = try Model.draw(&model, narrow);
+    try std.testing.expectEqual(4, model.row_cache.layouts);
+    try std.testing.expect(std.mem.indexOf(u8, try testSurfaceText(arena.allocator(), edited_surface), "Edited answer") != null);
+    const edited = try testOwnedCells(arena.allocator(), edited_surface);
+    model.row_cache.deinit(a);
+    try expectSameSurface(edited, try Model.draw(&model, narrow));
+
+    // Two versions of one ID in a page both draw, and entries a pass leaves
+    // undrawn are freed.
+    model.snapshot.?.deinit();
+    model.snapshot = try rowCacheTestSnapshot(a, &.{
+        .{ .id = 7, .role = .assistant, .parts = &.{.{ .kind = .text, .text = "First version" }} },
+        .{ .id = 7, .role = .assistant, .parts = &.{.{ .kind = .text, .text = "Second version" }} },
+    });
+    for (0..2) |_| {
+        const text = try testSurfaceText(arena.allocator(), try Model.draw(&model, narrow));
+        try std.testing.expect(std.mem.indexOf(u8, text, "First version") != null and std.mem.indexOf(u8, text, "Second version") != null);
+        try std.testing.expectEqual(1, model.row_cache.entries.count());
+    }
 }
 
 test "warm viewport draw allocations do not scale with offscreen retained pages" {
