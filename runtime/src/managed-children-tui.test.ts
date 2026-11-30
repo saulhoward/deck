@@ -3,7 +3,7 @@ import test from "node:test";
 import { clientEnv, modelSettings } from "./client.test.env.js";
 import { TuiSession, validReply } from "./tui-session.js";
 import type { ActivitySnapshot, ManagedChildSnapshot } from "./generated/contracts.js";
-import { fakeCall } from "./hub-request.test.support.js";
+import { fakeCall, afterPage } from "./hub-request.test.support.js";
 
 for (const taskMode of [false, true]) {
   test(`TUI children refresh in held/history windows and clear across omission/selection (${taskMode ? "task" : "hub"} client)`, async () => {
@@ -18,7 +18,7 @@ for (const taskMode of [false, true]) {
       const activity: ActivitySnapshot = { chatId, busy: false, queued: 0, tools: [], omittedTools: 0, compactions: 0, compactionFailed: false, subagents: { chatId, items: [{ chatId: "9", title: "Captured helper" }], hasMore: false }, ...(children ? { children } : {}) };
       if (command === "history" || command === "activity") assert.equal(args.includeChildren, true);
       if (fail && (command === "activity" || command === "history")) throw new Error("read unavailable");
-      if (command === "history") { const id = args.before ? Number(args.before) - 1 : 10; return { items: [{ id, kind: "deck.input", data: { text: "Retained" } }], next: String(id), ...(!omitActivity ? { activity } : {}) }; }
+      if (command === "history") { const id = args.before ? Number(args.before) - 1 : 10; return afterPage({ items: [{ id, kind: "deck.input", data: { text: "Retained" } }], next: String(id), ...(!omitActivity ? { activity } : {}) }, args.after); }
       if (command === "activity") return activity;
       assert.equal(command, "progress"); return { version: 1, chatId, provisional: true };
     }), "2", hub, local.env.DECK_CLIENT_STATE_DIRECTORY);

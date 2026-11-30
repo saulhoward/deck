@@ -11,6 +11,7 @@ import { DraftStore } from "./drafts.js";
 import { hubCommand } from "./hub-client.js";
 import { TuiSession, validRequest, validReply } from "./tui-session.js";
 import type { TuiRequest, ChatListItem } from "./generated/contracts.js";
+import { afterPage } from "./hub-request.test.support.js";
 
 const hub = "12345678-1234-4234-8234-123456789abc";
 async function fixture() {
@@ -30,7 +31,7 @@ async function fixture() {
     if (flags.offlineReadsAfterCreate && chats.some(c => c.chatId === "3") && (command === "status" || command === "history")) { response.destroy(); return; }
     if (command === "status") result = { hubId: hub, ...(flags.managed ? { managedChildren: 1 } : {}), ...(flags.phase1 ? { hostInventory: 1 } : {}), ...(flags.noRex ? {} : { rexOpen: 1 }), mainChatId: "1", chatId: flags.badSelect ? "1" : chat.chatId, toolInventoryStatus: "unavailable", binding: chat, tools: "offline", activity: { scheduling: "running", tasks: [{ record: { otherTaskText: "OTHER_TASK_CONTENT" }, state: {} }], submissions: [] } };
     else if (command === "model_settings") result = modelSettings(hub, args.chatId);
-    else if (command === "history") result = { items: [{ id: Number(chat.chatId) * 100, kind: "deck.input", data: { text: `history for ${chat.chatId}` } }], next: String(Number(chat.chatId) * 100) };
+    else if (command === "history") result = afterPage({ items: [{ id: Number(chat.chatId) * 100, kind: "deck.input", data: { text: `history for ${chat.chatId}` } }], next: String(Number(chat.chatId) * 100) }, args.after);
     else if (command === "list_hosts") result = { sampledAtMs: 1, items: [{ machineId: "a".repeat(32), kind: "local", rex: true, connection: "local" }, { machineId: "b".repeat(32), kind: "worker", rex: true, connection: "offline" }] };
     else if (command === "list_chats") result = flags.badList ? { items: [chats[1], chats[0]] } : flags.sparse && !args.after ? { items: [], next: "1" } : { items: chats.filter((c) => Number(c.chatId) > Number(args.after ?? 0)) };
     else if (command === "create_managed_child") {

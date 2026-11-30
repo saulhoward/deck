@@ -9,7 +9,7 @@ import { HubError } from "./responses.js";
 import { partBytes } from "./tui-content.js";
 import { TuiSession, validReply, validRequest } from "./tui-session.js";
 import type { HistoryEntry, TuiRequest } from "./generated/contracts.js";
-import { fakeCall } from "./hub-request.test.support.js";
+import { afterPage, fakeCall } from "./hub-request.test.support.js";
 
 const hub = "00000000-0000-4000-8000-0000000000aa";
 const message = (id: number, text = `Message ${id}`): HistoryEntry => ({ id, kind: "deck.input", data: { text } });
@@ -120,7 +120,7 @@ test("captured task inspection forwards after through the original parent pin an
     calls.push({ name, args });
     if (name === "status") return status();
     if (name === "model_settings") return modelSettings(hubId, "2");
-    if (name === "history") return { items: [message(1)] };
+    if (name === "history") return afterPage({ items: [message(1)] }, args.after);
     assert.equal(name, "subagent_view"); assert.equal(args.chatId, "2");
     const result = args.operation === "status" ? status(true) : args.operation === "model_settings" ? modelSettings(hubId, "3") : { items: [message((args.options as any)?.after ? 14 : 7)] };
     return { hubId, parentChatId: "2", childId: "3", operation: args.operation, ...(args.name ? { name: args.name } : {}), result };

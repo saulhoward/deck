@@ -12,7 +12,7 @@ import { DraftStore } from "./drafts.js";
 import { hubCommand } from "./hub-client.js";
 import { displayText, thinkingUsage, TuiSession, validRequest, validReply } from "./tui-session.js";
 import type { ActivitySnapshot, HistoryEntry, ModelSettingsChange, ModelSettingsSnapshot, TuiRequest } from "./generated/contracts.js";
-import { fakeCall } from "./hub-request.test.support.js";
+import { fakeCall, afterPage } from "./hub-request.test.support.js";
 
 async function fixture(withProgramStatus = false, withStyle = false, withTools = false, history: { newest?: number, pageSize?: number, hidden?: (id: number) => boolean } = {}) {
   const local = await clientEnv(); const requests: any[] = []; let loss = false, malformed = false, oversized = false, hang = false;
@@ -63,7 +63,7 @@ async function fixture(withProgramStatus = false, withStyle = false, withTools =
       else if (args.operation === "history") {
         const newest = args.options?.before ? Number(args.options.before) - 1 : 200;
         const items = Array.from({ length: Math.min(20, newest) }, (_, i) => ({ id: newest - i, kind: "deck.input", data: { text: `CHILD ${childId} HISTORY ${newest - i}` } }));
-        childResult = { items, ...(items.at(-1)!.id > 1 ? { next: String(items.at(-1)!.id) } : {}), ...(args.options?.includeActivity ? { activity: childActivity } : {}), ...(args.options?.includeProgress ? { progress: { ...progress, chatId: childId } } : {}) };
+        childResult = afterPage({ items, ...(items.at(-1)!.id > 1 ? { next: String(items.at(-1)!.id) } : {}), ...(args.options?.includeActivity ? { activity: childActivity } : {}), ...(args.options?.includeProgress ? { progress: { ...progress, chatId: childId } } : {}) }, args.options?.after);
       } else if (args.operation === "activity") childResult = childActivity;
       else if (args.operation === "progress") childResult = { ...progress, chatId: childId };
       else if (args.operation === "model_settings") childResult = { ...settings, chatId: childId };
@@ -85,7 +85,7 @@ async function fixture(withProgramStatus = false, withStyle = false, withTools =
         ? { id: newest - i, kind: "pi.assistant", model: [{ role: "assistant", content: [{ type: "thinking", thinking: "DO_NOT_RENDER" }] }] }
         : { id: newest - i, kind: "deck.input", data: { text: `line ${newest - i}\nretained ${plainHistory ? "text" : "👩🏽‍💻 é"}\n\x1b]52;c;DO_NOT_RENDER\x07safe` } });
       if (retainedInputs.length) items = [...retainedInputs.filter(e => !args.before || e.id < Number(args.before)), ...items].sort((a, b) => b.id - a.id).slice(0, Math.min(args.limit, history.pageSize ?? 20));
-      result = { items, ...(items.length && items.at(-1)!.id > 1 ? { next: String(items.at(-1)!.id) } : {}), ...(args.includeActivity ? { activity } : {}), ...(args.includeProgress ? { progress } : {}) };
+      result = afterPage({ items, ...(items.length && items.at(-1)!.id > 1 ? { next: String(items.at(-1)!.id) } : {}), ...(args.includeActivity ? { activity } : {}), ...(args.includeProgress ? { progress } : {}) }, args.after);
     } else if (command === "activity") result = activity;
     else if (command === "progress") result = progress;
     else if (command === "admit") {
@@ -1286,7 +1286,7 @@ test("admitted inputs remain distinct from history and drafts until an exact ret
     if (name === "status") return { hubId: "00000000-0000-4000-8000-0000000000aa", chatId: "1", mainChatId: "1", tools: "offline", toolInventoryStatus: "unavailable" };
     if (name === "model_settings") return modelSettings("00000000-0000-4000-8000-0000000000aa", "1");
     if (name === "admit") { admissions.push(args); if (loseAck) throw new Error("Lost ACK"); return { submissionId: "9" }; }
-    if (name === "history") { if (failRead) throw new Error("Read failed"); return { items, activity: { chatId: "1", busy: false, queued: 0, tools: [], omittedTools: 0, compactions: 0, compactionFailed: false } }; }
+    if (name === "history") { if (failRead) throw new Error("Read failed"); return afterPage({ items, activity: { chatId: "1", busy: false, queued: 0, tools: [], omittedTools: 0, compactions: 0, compactionFailed: false } }, args.after); }
     if (name === "activity") return { chatId: "1", busy: false, queued: 0, tools: [], omittedTools: 0, compactions: 0, compactionFailed: false };
     assert.equal(name, "progress"); return { version: 1, chatId: "1", provisional: true };
   }), undefined, undefined, local.env.DECK_CLIENT_STATE_DIRECTORY);

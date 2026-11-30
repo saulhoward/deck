@@ -7,7 +7,7 @@ export { displayText, thinkingUsage } from "./tui-content.js";
 import { validInventoryFields } from "./tool-inventory-contracts.js";
 import { localGitBranch } from "./tui-workspace.js";
 import { canParticipate, requireParticipation, requireNavigation, requireCreation, inspectOnly } from "./client-access.js";
-import type { CommandArgs, CommandResult, HistoryPage, StatusSnapshot, SubagentViewOperation, TuiClientMode } from "./generated/contracts.js";
+import type { CommandArgs, CommandResult, HistoryEntry, HistoryPage, StatusSnapshot, SubagentViewOperation, TuiClientMode } from "./generated/contracts.js";
 import { validAgentStatus, validSubagents, validManagedChildren } from "./view-contracts.js";
 import { sameSelection, validModelSettingsSnapshot } from "./model-settings-contracts.js";
 import { randomUUID } from "node:crypto";
@@ -89,6 +89,7 @@ export function validReply(value: unknown, id: string, hubId?: string, chatId?: 
   return s.entries.every((item, i) => partBytes(item.parts) <= entryBytes && (i === 0 || item.id > s.entries[i - 1]!.id));
 }
 const inputAdmittedNotice = "Input admitted; completion not yet confirmed";
+const reducible = (error: unknown) => error instanceof HubError && error.policy.action === "reduce_page";
 const isMessage = (entry: TuiEntry) => entry.role !== "tool" && entry.parts.some(part => part.kind === "text" && part.text.length > 0);
 export class TuiSession {
   private hubId?: string;
@@ -103,6 +104,8 @@ export class TuiSession {
   private admittedInputs: { chatId: string, requestId: string, text: string }[] = [];
   private observedInput: { chatId: string, requestId: string } | undefined; // A saved input may appear before explicit ACK recovery.
   private liveHead: number | undefined; // Anchor from a live read, never a historical page.
+  // The raw latest page of this view, newest first, and whether older entries exist.
+  private latest: { items: HistoryEntry[]; more: boolean } | undefined;
   private pageLimits = { latest: 80, older: 80, newer: 80 };
   private supportsRex = false;
   private supportsManaged = false;
@@ -129,7 +132,7 @@ export class TuiSession {
     await this.initialize();
     if (this.chatId === this.hubChatId) throw new Error("Rex task startup cannot target the hub chat");
     if (expectedBinding && (this.binding?.machineId !== expectedBinding.machineId || this.binding.cwd !== expectedBinding.cwd)) throw new Error("Created task worker/workspace changed; no input enabled");
-    const page = this.renderHistory(await this.history());
+    const page = this.renderHistory(await this.latestPage());
     this.state!.entries = page.entries; this.before = page.next; this.state!.hasOlder = !!page.next;
     await this.command("rex_startup", args, this.hubId);
     this.state!.notice = "Rex startup registered (historical observation, not current health).";
@@ -140,7 +143,7 @@ export class TuiSession {
     this.startupBlocked = true; this.mode = "task"; this.attachmentMachine = machineId;
     await this.initialize();
     if (cwd !== undefined && this.binding?.cwd !== cwd) throw new Error("Created task workspace changed; no input enabled");
-    const page = this.renderHistory(await this.history());
+    const page = this.renderHistory(await this.latestPage());
     this.state!.entries = page.entries; this.before = page.next; this.state!.hasOlder = !!page.next;
     this.state!.notice = "Attached in this terminal; no Rex allocation changed. Detach does not stop work.";
     this.startupBlocked = false;
@@ -162,7 +165,7 @@ export class TuiSession {
     // cursor, binding or request can leak into the new chat on a failed switch.
     this.inspectParentChatId = inspectParent;
     this.hubId = status.hubId; this.chatId = status.chatId; this.hubChatId = status.mainChatId; this.store = store;
-    this.active = active; this.activeSaved = !!active; this.before = undefined; this.liveHead = undefined; this.userImport = undefined;
+    this.active = active; this.activeSaved = !!active; this.before = undefined; this.liveHead = undefined; this.latest = undefined; this.userImport = undefined;
     this.pageLimits = { latest: 80, older: 80, newer: 80 };
     this.binding = status.binding && { machineId: status.binding.machineId, cwd: status.binding.cwd };
     this.localWorkspace = !inspectParent && status.binding?.cwd === process.cwd() && (this.mode === "task" || status.machineId === status.binding?.machineId);
@@ -186,7 +189,7 @@ export class TuiSession {
   }
   private async firstInspectionPage() {
     await this.refreshSettings();
-    const page = await this.history(), rendered = this.renderHistory(page);
+    const page = await this.latestPage(), rendered = this.renderHistory(page);
     this.state!.entries = rendered.entries; this.before = rendered.next;
     this.state!.hasOlder = !!rendered.next;
     this.sample(page);
@@ -228,17 +231,40 @@ export class TuiSession {
     this.state!.model = displayText(`${settings.selection.provider}/${settings.selection.modelId}`, 160);
     this.settingsUncertain = false;
   }
+  private readHistory(limit: number, before?: string, after?: string) {
+    return this.readView("history", { chatId: this.chatId!, limit, ...(before ? { before } : {}), ...(after ? { after } : {}), includeActivity: true, includeAgentStatus: true, includeSubagents: true, ...(!this.inspectParentChatId && this.state?.kind !== "subagent" ? { includeChildren: true } : {}), includeProgress: true });
+  }
   private async history(before?: string, after?: string) {
     const direction = after !== undefined ? "newer" : before === undefined ? "latest" : "older";
     let limit = this.pageLimits[direction];
     for (;;) {
       try {
-        const page = await this.readView("history", { chatId: this.chatId!, limit, ...(before ? { before } : {}), ...(after ? { after } : {}), includeActivity: true, includeAgentStatus: true, includeSubagents: true, ...(!this.inspectParentChatId && this.state?.kind !== "subagent" ? { includeChildren: true } : {}), includeProgress: true });
+        const page = await this.readHistory(limit, before, after);
         this.pageLimits[direction] = limit;
         return page;
       }
-      catch (error) { if (!(error instanceof HubError) || error.policy.action !== "reduce_page" || limit === 1) throw error; limit = Math.max(1, Math.floor(limit / 2)); }
+      catch (error) { if (!reducible(error) || limit === 1) throw error; limit = Math.max(1, Math.floor(limit / 2)); }
     }
+  }
+  // Pi never changes or removes an entry, and it mints entry IDs in commit
+  // order, so the entries after the newest held one are all that a full read
+  // would add. A reply with `next` has a gap behind it: read the whole page.
+  private async latestPage(): Promise<HistoryPage> {
+    const held = this.latest;
+    if (held?.items.length) {
+      const delta = await this.readHistory(this.pageLimits.latest, undefined, String(held.items[0]!.id)).catch((error: unknown) => { if (reducible(error)) return undefined; throw error; });
+      if (delta && delta.next === undefined) {
+        // A full page keeps the size the hub gave it.
+        const size = held.more ? held.items.length : this.pageLimits.latest;
+        const items = [...delta.items.toReversed(), ...held.items].slice(0, size);
+        const more = held.more || held.items.length + delta.items.length > size;
+        this.latest = { items, more };
+        return { ...delta, items, ...(more ? { next: String(items.at(-1)!.id) } : {}) };
+      }
+    }
+    const page = await this.history();
+    this.latest = { items: page.items, more: page.next !== undefined };
+    return page;
   }
   private renderHistory(page: HistoryPage, mode: "poll" | "older" | "latest" = "latest"): { entries: TuiEntry[]; next: string | undefined } {
     const observed = new Set(page.items.flatMap(raw => {
@@ -587,7 +613,8 @@ export class TuiSession {
         await this.refreshInventory();
         await this.refreshSettings();
         if (request.action === "latest" || (!request.hold && !state.historical)) {
-          const page = await this.history(), rendered = this.renderHistory(page, request.action);
+          if (request.action === "latest") this.latest = undefined; // An explicit :latest rereads the whole page.
+          const page = await this.latestPage(), rendered = this.renderHistory(page, request.action);
           state.entries = rendered.entries; this.before = rendered.next; state.hasOlder = !!rendered.next; state.historical = false; this.sample(page);
         } else {
           // Keep a scrolled/history window stable; samples never replace it.

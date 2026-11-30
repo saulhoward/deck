@@ -3,7 +3,7 @@ import test from "node:test";
 import { clientEnv, modelSettings } from "./client.test.env.js";
 import { TuiSession, validReply } from "./tui-session.js";
 import type { ActivitySnapshot, SubagentSnapshot } from "./generated/contracts.js";
-import { fakeCall } from "./hub-request.test.support.js";
+import { fakeCall, afterPage } from "./hub-request.test.support.js";
 
 for (const taskMode of [false, true]) {
   test(`TUI subagents refresh in held/history windows and clear across omission/selection (${taskMode ? "task" : "hub"} client)`, async () => {
@@ -17,7 +17,7 @@ for (const taskMode of [false, true]) {
       if (command === "model_settings") return modelSettings(hub, chatId);
       const activity: ActivitySnapshot = { chatId, busy: false, queued: 0, tools: [], omittedTools: 0, compactions: 0, compactionFailed: false, ...(children ? { subagents: children } : {}) };
       if (command === "history" || command === "activity") assert.equal(args.includeSubagents, true);
-      if (command === "history") return { items: [{ id: args.before ? 9 : 10, kind: "deck.input", data: { text: "Retained" } }], next: args.before ? "9" : "10", ...(!omitActivity ? { activity } : {}) };
+      if (command === "history") return afterPage({ items: [{ id: args.before ? 9 : 10, kind: "deck.input", data: { text: "Retained" } }], next: args.before ? "9" : "10", ...(!omitActivity ? { activity } : {}) }, args.after);
       if (command === "activity") return activity;
       assert.equal(command, "progress"); return { version: 1, chatId, provisional: true };
     }), "2", hub, local.env.DECK_CLIENT_STATE_DIRECTORY);

@@ -3,7 +3,7 @@ import test from "node:test";
 import { clientEnv, modelSettings } from "./client.test.env.js";
 import { TuiSession, validReply } from "./tui-session.js";
 import type { ToolInventory, TuiRequest } from "./generated/contracts.js";
-import { fakeCall } from "./hub-request.test.support.js";
+import { afterPage, fakeCall } from "./hub-request.test.support.js";
 
 const sample = (chatId: string, name = "read"): ToolInventory => ({ chatId, builtins: [{ name, location: "worker" }], mcp: [] });
 const pinnedHub = "00000000-0000-4000-8000-0000000000aa";
@@ -21,7 +21,7 @@ test("TuiSession selects and periodically refreshes scoped inventory, clears fai
       return { hubId: result === "wrongHub" ? "another-hub" : pinnedHub, mainChatId: result === "wrongMain" ? "9" : "1", chatId: result === "wrongChat" ? "3" : chatId, tools: "offline", ...(result === "missing" ? {} : result === "serverUnavailable" ? { toolInventoryStatus: "unavailable" } : { toolInventory: { ...sample(result === "invalid" ? "9" : chatId, name) }, toolInventoryStatus: "ready" }) };
     }
     if (command === "model_settings") return modelSettings(pinnedHub, String(args.chatId));
-    if (command === "history") return args.before ? { items: [{ id: 1, kind: "deck.input", data: { text: "visible history" } }] } : { items: [{ id: 2, kind: "deck.input", data: { text: "visible history" } }], next: "2" };
+    if (command === "history") return args.before ? { items: [{ id: 1, kind: "deck.input", data: { text: "visible history" } }] } : afterPage({ items: [{ id: 2, kind: "deck.input", data: { text: "visible history" } }], next: "2" }, args.after);
     if (command === "activity") return { chatId: args.chatId, busy: false, queued: 0, tools: [], omittedTools: 0, compactions: 0, compactionFailed: false };
     if (command === "progress") return { version: 1, chatId: args.chatId, provisional: true };
     assert.fail(`Unexpected inventory RPC/effect: ${command}`);

@@ -11,7 +11,7 @@ import { hubCommand } from "./hub-client.js";
 import { flattenParts, partBytes } from "./tui-content.js";
 import { TuiSession, validReply } from "./tui-session.js";
 import type { HistoryEntry, TuiRequest, TuiSnapshot } from "./generated/contracts.js";
-import { fakeCall } from "./hub-request.test.support.js";
+import { fakeCall, afterPage } from "./hub-request.test.support.js";
 
 const hubId = "00000000-0000-4000-8000-0000000000cc", answer = "Latest answer after the large tool results", followup = "Follow-up answer remains visible";
 async function fixture(count = 96) {
@@ -40,7 +40,7 @@ async function fixture(count = 96) {
     else if (command === "history") {
       const eligible = retained.filter(entry => args.before === undefined || entry.id < Number(args.before)).reverse();
       const items = eligible.slice(0, args.limit);
-      result = { items, ...(eligible.length > items.length ? { next: String(items.at(-1)!.id) } : {}), activity, progress };
+      result = afterPage({ items, ...(eligible.length > items.length ? { next: String(items.at(-1)!.id) } : {}), activity, progress }, args.after);
     } else if (command === "activity") result = activity;
     else if (command === "progress") result = progress;
     else if (command === "admit") { append(args.text, followup); result = { submissionId: "9" }; }
@@ -111,17 +111,19 @@ test("TUI thinking metadata omits zero/missing counts and keeps literal answer t
   const f = await fixture(1);
   try {
     const literal = "Example: [thinking: 0 tokens]\n```\n[thinking: 27 tokens]\n```";
+    // Each case rewrites the retained entry, which Pi never does. A poll keeps
+    // the entries it already read, so each case rereads the whole page.
     for (const usage of [undefined, { reasoning: 0, output: 50 }, { reasoning: 1, output: 50 }]) {
       f.retained.at(-1)!.model = [{ role: "assistant", content: [{ type: "text", text: literal }], usage, stopReason: "stop" }];
-      const original = JSON.stringify(f.retained), page = await f.act("poll");
+      const original = JSON.stringify(f.retained), page = await f.act("latest");
       assert.equal(flattenParts(page.entries.at(-1)!.parts), literal);
       assert.equal(page.entries.at(-1)!.thinkingTokens, usage?.reasoning || undefined);
       assert.equal(JSON.stringify(f.retained), original); bounded(page);
     }
     f.retained.at(-1)!.model = [2, 3].map(reasoning => ({ role: "assistant", content: [{ type: "text", text: "Answer" }], usage: { reasoning, output: 10 } }));
-    assert.equal((await f.act("poll")).entries.at(-1)!.thinkingTokens, 5);
+    assert.equal((await f.act("latest")).entries.at(-1)!.thinkingTokens, 5);
     f.retained.at(-1)!.model = [1, 2].map(() => ({ role: "assistant", content: [{ type: "text", text: "Answer" }], usage: { reasoning: Number.MAX_SAFE_INTEGER, output: Number.MAX_SAFE_INTEGER } }));
-    assert.equal((await f.act("poll")).entries.at(-1)!.thinkingTokens, undefined);
+    assert.equal((await f.act("latest")).entries.at(-1)!.thinkingTokens, undefined);
   } finally { await f.close(); }
 });
 
@@ -186,7 +188,7 @@ test("live polls retain observed messages across an overlapping window of tool r
     if (name === "status") return { hubId, mainChatId: "1", chatId: "1", tools: "offline", toolInventoryStatus: "unavailable" };
     if (name === "model_settings") return modelSettings(hubId, "1");
     assert.equal(name, "history"); const eligible = items.filter(e => !args.before || e.id < Number(args.before)).slice().reverse();
-    const page = eligible.slice(0, 4); return { items: page, ...(page.length < eligible.length ? { next: String(page.at(-1)!.id) } : {}) };
+    const page = eligible.slice(0, 4); return afterPage({ items: page, ...(page.length < eligible.length ? { next: String(page.at(-1)!.id) } : {}) }, args.after);
   }), undefined, undefined, local.env.DECK_CLIENT_STATE_DIRECTORY);
   const poll = () => session.handle({ version: 1, id: "p", action: "poll" });
   const tool = () => items.push({ id: items.length + 1, kind: "pi.tool-result", model: [{ role: "toolResult", toolName: "bash", isError: false, content: [{ type: "text", text: `result ${items.length}` }] }] });
@@ -206,6 +208,25 @@ test("live polls retain observed messages across an overlapping window of tool r
   } finally { await local.close(); }
 });
 
+test("live polls read only the entries after the newest one held and reread the whole page after a gap", async () => {
+  const f = await fixture();
+  const cursors = () => f.requests.filter(r => r.command === "history").map(r => r.args.after);
+  const message = (text: string) => { const id = f.retained.at(-1)!.id + 3; f.retained.push({ id, kind: "deck.input", data: { text } }); return id; };
+  try {
+    const first = await f.act("poll"), newest = String(first.entries.at(-1)!.id);
+    assert.deepEqual((await f.act("poll")).entries, first.entries);
+    const id = message("Arrived between polls");
+    const delta = await f.act("poll");
+    assert.equal(delta.entries.at(-1)!.id, id);
+    assert.deepEqual(delta.entries, (await f.act("latest")).entries);
+    for (let i = 0; i < 81; i++) message(`Burst ${i}`);
+    const gap = await f.act("poll");
+    assert.equal(gap.entries.at(-1)!.id, f.retained.at(-1)!.id);
+    assert.deepEqual(gap.entries, (await f.act("latest")).entries);
+    assert.deepEqual(cursors(), [undefined, newest, newest, undefined, String(id), undefined, undefined]);
+  } finally { await f.close(); }
+});
+
 test("TUI wire budget also paginates many tiny parts without skipping hidden canonical IDs", async () => {
   const local = await clientEnv();
   try {
@@ -215,7 +236,7 @@ test("TUI wire budget also paginates many tiny parts without skipping hidden can
       if (name === "model_settings") return modelSettings(hubId, "1");
       assert.equal(name, "history");
       const eligible = retained.filter(entry => args.before === undefined || entry.id < Number(args.before)).reverse(), items = eligible.slice(0, Number(args.limit));
-      return { items, ...(eligible.length > items.length ? { next: String(items.at(-1)!.id) } : {}) };
+      return afterPage({ items, ...(eligible.length > items.length ? { next: String(items.at(-1)!.id) } : {}) }, args.after);
     }), undefined, undefined, local.env.DECK_CLIENT_STATE_DIRECTORY);
     let sequence = 0;
     const act = (action: "poll" | "older") => session.handle({ version: 1, id: String(++sequence), action });

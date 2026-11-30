@@ -6,7 +6,7 @@ import { parseRequest, validResult } from "./command-semantics.js";
 import { dispatch, type Session } from "./ipc.js";
 import { call, httpSend, HubCallError, NotSent, type Call, type Send } from "./hub-client.js";
 import { HubError } from "./responses.js";
-import type { HubCommand, HubRequest } from "./generated/contracts.js";
+import type { HistoryEntry, HubCommand, HubRequest } from "./generated/contracts.js";
 
 export function dispatchRaw(raw: unknown, session: Session): Promise<unknown> {
   const request = parseRequest(raw);
@@ -57,4 +57,15 @@ export function dispatchCall(session: Session): Call {
 export type FakeHub = (command: HubCommand, args: Record<string, unknown>, hubId?: string) => unknown;
 export function fakeCall(handler: FakeHub): Call {
   return (command, args, hubId) => call(body => reply(body, () => handler(command, args, hubId)), command, args, hubId);
+}
+// A scripted hub's reply to `history {after}` built from the latest page it
+// scripts: that page's entries newer than the cursor, oldest first. Pi history
+// is append-only, so these are all of them, unless the cursor is older than the
+// page reaches. Then `next` marks the gap and the reader rereads the latest page.
+export function afterPage<P extends { items: HistoryEntry[]; next?: string }>(latest: P, after: unknown): P {
+  if (after === undefined) return latest;
+  const { next, ...rest } = latest;
+  const items = latest.items.filter(entry => entry.id > Number(after)).toReversed();
+  const gap = next !== undefined && items.length === latest.items.length && items.length > 0;
+  return { ...rest, items, ...(gap ? { next: String(items.at(-1)!.id) } : {}) } as P;
 }
