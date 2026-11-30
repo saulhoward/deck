@@ -40,7 +40,7 @@ test("real runtime inventory projects resolved model tools, scoped approvals/gra
     assert.deepEqual(initial.mcp.map(p => [p.profileId, p.state]), [["local", "not_granted"], ["service", "not_granted"]]);
     assert.doesNotMatch(JSON.stringify(initial), /PRIVATE_DESCRIPTION|inputSchema|executable|env|unrelated/);
     const task = await r.createTask("Worker task", { machineId: worker, cwd: "/remote" }), id = String(task.id);
-    const status: any = await dispatch({ version: 1, id: "status", command: "status", args: { chatId: id }, hubId: r.hubId }, { runtime: r, taskClient: true });
+    const status: any = await dispatch({ version: 1, id: "status", command: "status", args: { chatId: id }, hubId: r.hubId }, { runtime: r, caller: { kind: "task", chatId: id, started: true } });
     assert.equal(status.activity, undefined); assert.equal(status.machineId, undefined); assert.equal(status.hostInventory, undefined);
     assert.ok(validStatusLoginReply({ command: "status", args: { chatId: id }, hubId: r.hubId }, status));
     assert.equal(status.toolInventoryStatus, "ready");
@@ -143,7 +143,7 @@ test("status preserves selection but explicitly omits inventory when projection 
   const f = await fixture();
   try {
     t.mock.method(f.runtime, "toolInventory", async () => { throw new Error("PRIVATE_DIAGNOSTIC"); });
-    const status: any = await dispatch({ version: 1, id: "status", command: "status", args: {} }, { runtime: f.runtime });
+    const status: any = await dispatch({ version: 1, id: "status", command: "status", args: {} }, { runtime: f.runtime, caller: { kind: "hub" } });
     assert.equal(status.chatId, String(f.runtime.main.id)); assert.equal(status.toolInventory, undefined); assert.equal(status.toolInventoryStatus, "unavailable");
     assert.ok(validStatusLoginReply({ command: "status", args: {} }, status));
     assert.doesNotMatch(JSON.stringify(status), /PRIVATE_DIAGNOSTIC/); assert.equal(f.probes(), 0);

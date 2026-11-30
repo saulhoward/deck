@@ -69,7 +69,7 @@ test("Pi grants start empty, reject wrong hosts, preserve strict arguments and r
   let runtime=await DeckRuntime.open(join(root,"pi.sqlite"),options);const id=String(runtime.main.id),alias=toolAlias(profile,"counter");
   try {
     assert.equal((await runtime.main.agent(context)).tools.some(t=>t.name.startsWith("mcp_")),false);
-    await assert.rejects(dispatchRaw({version:1,id:"grant",command:"set_tool_profiles",args:{chatId:id,expectedRevision:0,profiles:[profileGrant(profile)]}},{runtime}),{code:"invalid"});
+    await assert.rejects(dispatchRaw({version:1,id:"grant",command:"set_tool_profiles",args:{chatId:id,expectedRevision:0,profiles:[profileGrant(profile)]}},{ runtime, caller: { kind: "hub" } }),{code:"invalid"});
     await assert.rejects(runtime.setToolProfiles({chatId:id,expectedRevision:0,profiles:[profileGrant(worker)]}),/binding/);
     await assert.rejects(runtime.setToolProfiles({chatId:id,expectedRevision:0,profiles:[profileGrant(third)]}),/binding/);
     assert.deepEqual(await runtime.toolProfiles(id),{chatId:id,revision:0,profiles:[]});

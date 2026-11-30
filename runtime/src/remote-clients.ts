@@ -1,6 +1,5 @@
 // Hub-only worker-link endpoint. Uses the existing Harness/dispatch and durable
 // admission identities; never a second command store, executor or retry queue.
-import { taskRequestMatchesScope } from "./attachment-contracts.js";
 import { Socket } from "node:net";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
 import { AgentDoc, type TaskId } from "@earendil-works/pi-durable";
@@ -12,22 +11,22 @@ import { dispatch } from "./ipc.js";
 import { launcherResponse } from "./launcher-hub.js";
 import { validWorkerFrame, validRexRegistration } from "./remote-contracts.js";
 import { validRexRegistrationFrame, type RexWorkerRegistration, type RexRuntimeReady, validPiId } from "./generated/contracts.js";
-import { parseRequest } from "./command-semantics.js";
+import { parseRequest, permitted } from "./command-semantics.js";
 import { validRexAllocationPlan, type TaskRelayFrame, type WorkerRexClient, type ResponseEnvelope } from "./generated/contracts.js";
 import { FrameDecoder, encodeFrame } from "./protocol.js";
 import { responseFrame } from "./responses.js";
-const allowed = new Set(["create_managed_child", "open_managed_child", "subagent_view", "message_content", "status", "history", "activity", "progress", "instruction_status", "model_settings", "set_model_settings", "rex_status", "rex_inspect", "rex_startup", "admit", "stop", "import_instructions"]);
 // rex_open is deliberately hub-controlled: replacement revokes the old client's
 // allocation. A terminal cannot manufacture another terminal's authority.
 export async function taskClientResponse(runtime: DeckRuntime, machineId: string, client: WorkerRexClient, frame: TaskRelayFrame, previousClients: readonly WorkerRexClient[] = []): Promise<string> {
   if (!validWorkerFrame(frame) || !frame.scope || frame.launcher) throw new Error("Invalid task authority");
   const request = parseRequest(JSON.parse(frame.body));
   if (!request) throw new Error("Invalid task command");
-  const scope = frame.scope, args = request.args as Record<string, unknown>;
+  const scope = frame.scope;
+  let started = false;
   const guard = async () => {
     const refuse = () => { throw new DeckError("conflict", "Remote task scope unavailable; earlier requests may have applied"); };
     try {
-      if (!allowed.has(request.command) || scope.hubId !== runtime.hubId || request.hubId !== scope.hubId || !taskRequestMatchesScope(request.command, args, scope.chatId) || !validPiId(scope.chatId) || scope.chatId === String(runtime.main.id)) refuse();
+      if (scope.hubId !== runtime.hubId || request.hubId !== scope.hubId || !validPiId(scope.chatId) || scope.chatId === String(runtime.main.id)) refuse();
       const chat = await runtime.chat(scope.chatId);
       const record = await runtime.harness.commit(tx => tx.conversation(chat.id), context);
       const [binding, agent, doc] = await Promise.all([runtime.harness.snapshot(ChatDoc, chat.id, context), runtime.harness.snapshot(AgentDoc, chat.id, context), runtime.harness.snapshot(RexDoc, chat.id, context)]);
@@ -39,12 +38,13 @@ export async function taskClientResponse(runtime: DeckRuntime, machineId: string
           input.plan.hubId !== scope.hubId || input.plan.chatId !== scope.chatId || input.plan.allocationId !== scope.allocationId ||
           ![client, ...previousClients].some(approved => input.plan.client === approved.executable && input.plan.workerSocket === approved.socket) ||
           (doc.binding && doc.binding.blockId !== scope.blockId) || (doc.startup && doc.startup.blockId !== scope.blockId)) refuse();
-      if (request.command === "rex_startup" && (args.allocationId !== scope.allocationId || args.blockId !== scope.blockId)) refuse();
-      if (!["status", "history", "rex_startup"].includes(request.command) && doc?.startup?.blockId !== scope.blockId) refuse();
+      if (request.command === "rex_startup" && (request.args.allocationId !== scope.allocationId || request.args.blockId !== scope.blockId)) refuse();
+      started = doc?.startup?.blockId === scope.blockId;
+      if (!permitted(request, { kind: "task", chatId: scope.chatId, started })) refuse();
     } catch { refuse(); } // No cross-task existence/ownership oracle or private lookup diagnostics.
   };
   let response: ResponseEnvelope;
-  try { response = { version: 1, id: request.id, ok: true, result: await runtime.guardedCommand(guard, () => dispatch(request, { runtime, taskClient: true, pinnedTaskId: scope.chatId })) }; }
+  try { response = { version: 1, id: request.id, ok: true, result: await runtime.guardedCommand(guard, () => dispatch(request, { runtime, caller: { kind: "task", chatId: scope.chatId, started } })) }; }
   catch (error) { response = { version: 1, id: request.id, ok: false, error: { code: error instanceof DeckError ? error.code : "runtime_failed", message: error instanceof DeckError ? error.message : "Task command failed; outcome unconfirmed" } }; }
   return responseFrame(response, request).subarray(4).toString("utf8");
 }

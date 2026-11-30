@@ -1,13 +1,12 @@
 // Client-only transport into the worker's private Unix socket. No store, model
 // runtime, credentials or retry loop. Network authority comes from the verified
 // worker link; the hub separately checks this exact saved allocation/task.
-import { taskRequestMatchesScope } from "./attachment-contracts.js";
 import { randomUUID } from "node:crypto";
 import { lstat } from "node:fs/promises";
 import { dirname, isAbsolute } from "node:path";
 import { createConnection } from "node:net";
 import { validTaskClientScope, type TaskClientScope, validPiId, type HubRequest } from "./generated/contracts.js";
-import { parseRequest } from "./command-semantics.js";
+import { parseRequest, permitted } from "./command-semantics.js";
 import { HubCallError } from "./hub-client.js";
 import { HubError, responseResult } from "./responses.js";
 import { failurePolicy } from "./command-policy.js";
@@ -21,9 +20,10 @@ export async function taskCommand(path: string, scope: TaskClientScope, command:
   const id = randomUUID(); let request: HubRequest | undefined; let frame: Buffer;
   try {
     signal?.throwIfAborted(); taskScope(scope.hubId, scope.chatId, scope.allocationId, scope.blockId);
-    if (expectedHubId !== scope.hubId || !taskRequestMatchesScope(command, args, scope.chatId) || !isAbsolute(path) || Buffer.byteLength(path) > 100 || /[\0\r\n]/.test(path)) throw new Error();
+    if (expectedHubId !== scope.hubId || !isAbsolute(path) || Buffer.byteLength(path) > 100 || /[\0\r\n]/.test(path)) throw new Error();
     const body = encodeFrame({ version: 1, id, command, args, hubId: scope.hubId }).subarray(4).toString("utf8");
-    request = parseRequest(JSON.parse(body)); if (!request) throw new Error();
+    // The hub decides whether this task's Rex startup was observed.
+    request = parseRequest(JSON.parse(body)); if (!request || !permitted(request, { kind: "task", chatId: scope.chatId, started: true })) throw new Error();
     frame = encodeFrame({ scope, body });
     // Reserve the bounded outer link envelope before opening the socket.
     encodeFrame({ connectionId: "a".repeat(64), id: "b".repeat(64), scope, body });

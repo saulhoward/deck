@@ -21,7 +21,7 @@ async function fixture() {
   const parent = String(runtime.main.id), children = await namedChildren(runtime, parent, 18);
   const request = (args: object) => ({ version: 1, id: "read", command: "subagent_view", args, hubId: runtime.hubId });
   const read = async (args: object) => {
-    const req = request(args), result = await dispatchRaw(req, { runtime });
+    const req = request(args), result = await dispatchRaw(req, { runtime, caller: { kind: "hub" } });
     const encoded = JSON.parse(responseFrame({ version: 1, id: "read", ok: true, result }, req).subarray(4).toString());
     return responseResult(encoded, "read", req) as any;
   };
@@ -84,7 +84,7 @@ for (const task of [false, true]) test(`TUI child inspection keeps ${task ? "att
     const calls: { command: string; args: Record<string, unknown> }[] = [];
     const draftRoot = join(f.root, "drafts"), store = new DraftStore(f.runtime.hubId, draftRoot);
     await store.save({ kind: "input", chatId: first.chatId, requestId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", text: "NEVER LOAD CHILD", mode: "steer" });
-    const session = new TuiSession(async (command, args, hubId) => { calls.push({ command, args }); return dispatchRaw({ version: 1, id: "read", command, args, hubId }, { runtime: f.runtime }); }, parent, f.runtime.hubId, draftRoot);
+    const session = new TuiSession(async (command, args, hubId) => { calls.push({ command, args }); return dispatchRaw({ version: 1, id: "read", command, args, hubId }, { runtime: f.runtime, caller: { kind: "hub" } }); }, parent, f.runtime.hubId, draftRoot);
     if (task) await session.registerAttachment("a".repeat(32));
     const act = (action: TuiRequest["action"], fields = {}) => session.handle({ version: 1, id: "a", action, ...fields });
     await act("poll");
@@ -130,7 +130,7 @@ test("subagent navigation never loses unresolved parent drafts or uncertain sett
     const session = new TuiSession(async (command, args, hubId) => {
       if (command === "subagent_view") subagentCalls++;
       if (command === "model_settings" && settingsFail) throw new Error("Settings unavailable");
-      return dispatchRaw({ version: 1, id: "read", command, args, hubId }, { runtime: f.runtime });
+      return dispatchRaw({ version: 1, id: "read", command, args, hubId }, { runtime: f.runtime, caller: { kind: "hub" } });
     }, f.parent, f.runtime.hubId, draftRoot);
     const action = (action: TuiRequest["action"], fields = {}) => session.handle({ version: 1, id: "a", action, ...fields });
     await assert.rejects(action("poll"), /Settings unavailable/);
@@ -149,7 +149,7 @@ test("failed first child or return history leaves the previous renderer selectio
     let failChild = false, failParent = false;
     const session = new TuiSession(async (command, args, hubId) => {
       if ((failChild && command === "subagent_view" && args.operation === "history") || (failParent && command === "history")) throw new Error("History read failed");
-      return dispatchRaw({ version: 1, id: "read", command, args, hubId }, { runtime: f.runtime });
+      return dispatchRaw({ version: 1, id: "read", command, args, hubId }, { runtime: f.runtime, caller: { kind: "hub" } });
     }, f.parent, f.runtime.hubId, join(f.root, "drafts"));
     const act = (action: TuiRequest["action"], fields = {}) => session.handle({ version: 1, id: "a", action, ...fields });
     await act("poll"); failChild = true;

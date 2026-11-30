@@ -107,7 +107,7 @@ test("explicit task targets keep exact host/cwd/title and create once before sep
     for (const action of ["poll", "send", "configure", "select"]) assert.equal(validRequest({ version: 1, id: "1", action, taskTarget: target }), false);
     assert.equal(validRequest({ version: 1, id: "1", action: "create", text: "other title", taskTarget: target }), false);
     const calls: string[] = [];
-    const session = new TuiSession(async (command, args, hubId) => { calls.push(command); return dispatchRaw({ version: 1, id: randomUUID(), command, args, hubId }, { runtime: f.runtime }); }, undefined, f.runtime.hubId, join(f.root, "drafts"));
+    const session = new TuiSession(async (command, args, hubId) => { calls.push(command); return dispatchRaw({ version: 1, id: randomUUID(), command, args, hubId }, { runtime: f.runtime, caller: { kind: "hub" } }); }, undefined, f.runtime.hubId, join(f.root, "drafts"));
     await session.handle({ version: 1, id: "1", action: "poll" });
     const state = await session.handle({ version: 1, id: "2", action: "create", taskTarget: target });
     assert.equal(state.chatId, String(f.runtime.main.id)); assert.equal(state.draft, null);
@@ -270,7 +270,7 @@ test("forged managed relationship cannot grant Rex authority when Pi canonical o
     }, context);
     assert.ok((await f.runtime.harness.commit(tx => tx.conversation(owned.id), context))!.owner);
     const discoveries = f.discoveries(), allocations = f.plans.length;
-    await assert.rejects(dispatch({ version: 1, id: randomUUID(), command: "rex_open", hubId: f.runtime.hubId, args: { chatId: captured.chatId, requestId: randomUUID(), port: 52800 } }, { runtime: f.runtime }), { code: "invalid" });
+    await assert.rejects(dispatch({ version: 1, id: randomUUID(), command: "rex_open", hubId: f.runtime.hubId, args: { chatId: captured.chatId, requestId: randomUUID(), port: 52800 } }, { runtime: f.runtime, caller: { kind: "hub" } }), { code: "invalid" });
     assert.equal(f.discoveries(), discoveries); assert.equal(f.plans.length, allocations);
     assert.equal(await f.runtime.harness.snapshot(RexDoc, owned.id, context), undefined);
     const forgedScope = { ...f.scope, chatId: captured.chatId };

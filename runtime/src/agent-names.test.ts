@@ -145,7 +145,7 @@ test("TUI receives saved names through status and task pages while assistant rol
     const task = await f.runtime.createTask("Title remains separate", f.options.binding);
     const metadata = (await f.runtime.harness.snapshot(ChatDoc, task.id, context))!;
     await task.commit(tx => tx.appendEntry(task.id, { kind: "pi.assistant", data: {}, model: [{ role: "assistant", content: [{ type: "text", text: "Retained answer" }], api: "test", provider: "test", model: "test", usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } }, stopReason: "stop", timestamp: 0 }] }), context);
-    const command = (command: string, args: unknown, hubId?: string) => dispatchRaw({ version: 1, id: "test", command, args, ...(hubId ? { hubId } : {}) }, { runtime: f.runtime });
+    const command = (command: string, args: unknown, hubId?: string) => dispatchRaw({ version: 1, id: "test", command, args, ...(hubId ? { hubId } : {}) }, { runtime: f.runtime, caller: { kind: "hub" } });
     const ui = new TuiSession(command, String(task.id), f.runtime.hubId, join(f.directory, "drafts"));
     const snapshot = await ui.handle({ version: 1, id: "1", action: "poll" });
     assert.equal(snapshot.agentRune, metadata.agentRune); assert.equal(snapshot.agentName, metadata.agentName); assert.equal(snapshot.title, "Title remains separate");

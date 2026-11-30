@@ -86,10 +86,10 @@ test("brief creation is exact, idempotent, idle, centrally retained and keeps ti
     const listing = await runtime.listChats({ includeObservations: true });
     assert.equal(listing.items.find(i => i.chatId === String(task.id))?.activity, "idle");
     assert.equal(listing.items.find(i => i.chatId === String(task.id))?.rexState, "unallocated");
-    assert.deepEqual((await dispatch({ version: 1, id: "status", command: "status", args: { chatId: String(task.id) } }, { runtime }) as any).binding.brief, brief);
-    assert.deepEqual(await dispatch({ version: 1, id: "create", command: "create_task", args: { title: "Title", machineId: worker, cwd: "/remote path", requestId: "new", ...brief } }, { runtime }), { chatId: String(task.id), brief });
-    assert.deepEqual(await dispatch({ version: 1, id: "create", command: "create_task", args: { title: "Old", ...options.binding, requestId: "old" } }, { runtime }), { chatId: String(old.id) });
-    await assert.rejects(dispatchRaw({ version: 1, id: "create", command: "create_task", args: { title: "Old", ...options.binding, requestId: "old", problem: { notBrief: true } } }, { runtime }), { code: "invalid" });
+    assert.deepEqual((await dispatch({ version: 1, id: "status", command: "status", args: { chatId: String(task.id) } }, { runtime, caller: { kind: "hub" } }) as any).binding.brief, brief);
+    assert.deepEqual(await dispatch({ version: 1, id: "create", command: "create_task", args: { title: "Title", machineId: worker, cwd: "/remote path", requestId: "new", ...brief } }, { runtime, caller: { kind: "hub" } }), { chatId: String(task.id), brief });
+    assert.deepEqual(await dispatch({ version: 1, id: "create", command: "create_task", args: { title: "Old", ...options.binding, requestId: "old" } }, { runtime, caller: { kind: "hub" } }), { chatId: String(old.id) });
+    await assert.rejects(dispatchRaw({ version: 1, id: "create", command: "create_task", args: { title: "Old", ...options.binding, requestId: "old", problem: { notBrief: true } } }, { runtime, caller: { kind: "hub" } }), { code: "invalid" });
     await runtime.close(); runtime = await DeckRuntime.open(join(directory, "pi.sqlite"), options);
     assert.equal((await runtime.createTask("Title", { machineId: worker, cwd: "/remote path" }, "new", undefined, brief)).id, task.id);
     assert.equal((await runtime.listChats()).items.length, 4);

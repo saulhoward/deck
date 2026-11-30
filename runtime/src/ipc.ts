@@ -12,17 +12,15 @@ import { briefFields } from "./task-brief.js";
 import type { Login } from "./login.js";
 import { encodeFrame, FrameDecoder, FrameSizeError, PROTOCOL_VERSION } from "./protocol.js";
 import { responseFrame } from "./responses.js";
-import { parseRequest, subagentReadArgs } from "./command-semantics.js";
+import { parseRequest, permitted, subagentReadArgs, type Caller } from "./command-semantics.js";
 import { validRequestEnvelope, type CommandArgs, type CommandResult, type HubCommand, type HubRequest, type ResponseEnvelope, type ToolInventory } from "./generated/contracts.js";
 
-export type Session = { runtime: DeckRuntime; login?: Login | undefined; taskClient?: boolean; pinnedTaskId?: string | undefined };
+export type Session = { runtime: DeckRuntime; login?: Login | undefined; caller: Caller };
 type Context = Session & { id: string; hubId?: string | undefined };
 // Pi hands back readonly arrays; a result never needs mutating after dispatch.
 type Result<T> = T extends readonly (infer U)[] ? readonly Result<U>[] : T extends object ? { readonly [P in keyof T]: Result<T[P]> } : T;
 type Handlers = { readonly [K in HubCommand]: (args: CommandArgs[K], ctx: Context) => Promise<Result<CommandResult[K]>> };
 const loginRequired = (login: Login | undefined) => { if (!login) throw new DeckError("invalid", "Login unsupported in this mode"); return login; };
-const refuseTaskClient = ({ taskClient }: Context, message: string) => { if (taskClient) throw new DeckError("invalid", message); };
-const pinned = ({ taskClient, pinnedTaskId }: Context, chatId: string, message: string) => { if (taskClient && (!pinnedTaskId || chatId !== pinnedTaskId)) throw new DeckError("invalid", message); };
 
 const handlers: Handlers = {
   async login_start({ requestId }, { login }) {
@@ -36,16 +34,17 @@ const handlers: Handlers = {
     return subagentView(ctx.runtime, args, (command, chatId) => {
       const nested = parseRequest({ version: 1, id: ctx.id, ...(ctx.hubId === undefined ? {} : { hubId: ctx.hubId }), command, args: subagentReadArgs(args, chatId) });
       if (!nested) throw new DeckError("invalid", "Invalid subagent read options");
-      return dispatch(nested, { runtime: ctx.runtime, taskClient: true });
+      return dispatch(nested, { runtime: ctx.runtime, caller: { kind: "subagent" } });
     });
   },
-  async status(args, { runtime, taskClient = false, pinnedTaskId }) {
+  async status(args, { runtime, caller }) {
+    const taskClient = caller.kind !== "hub";
     const chat = args.chatId === undefined ? runtime.main : await runtime.chat(args.chatId);
     const saved = await runtime.harness.snapshot(ChatDoc, chat.id, context);
     const model = (await chat.agent(context)).model;
     const savedAgent = await runtime.harness.snapshot(AgentDoc, chat.id, context);
     const record = await runtime.harness.commit(tx => tx.conversation(chat.id), context);
-    const managed = (!taskClient || pinnedTaskId === String(chat.id)) && independentDeckChat(record, saved, runtime.main.id);
+    const managed = (caller.kind === "hub" || ("chatId" in caller && caller.chatId === String(chat.id))) && independentDeckChat(record, saved, runtime.main.id);
     let inventory: { toolInventory?: ToolInventory; toolInventoryStatus: "ready" | "unavailable" };
     try { inventory = { toolInventory: await runtime.toolInventory(String(chat.id)), toolInventoryStatus: "ready" }; }
     catch { inventory = { toolInventoryStatus: "unavailable" }; } // No stale/partial projection or diagnostic payload.
@@ -57,47 +56,27 @@ const handlers: Handlers = {
   },
   async model_settings({ chatId }, { runtime }) { return runtime.modelSettings(chatId); },
   async set_model_settings(args, { runtime }) { return runtime.setModelSettings(args); },
-  async rex_adopt(args, ctx) {
-    refuseTaskClient(ctx, "Bootstrap adoption requires the hub control surface");
-    return ctx.runtime.adoptTerminal(args);
-  },
-  async rex_open(args, ctx) {
-    refuseTaskClient(ctx, "Rex open requires the hub control surface");
-    return ctx.runtime.openTerminal(args);
-  },
+  async rex_adopt(args, { runtime }) { return runtime.adoptTerminal(args); },
+  async rex_open(args, { runtime }) { return runtime.openTerminal(args); },
   async rex_status({ chatId }, { runtime }) { return runtime.terminalStatus(chatId); },
   async rex_inspect({ chatId }, { runtime }) { return runtime.inspectTerminal(chatId); },
   async rex_startup({ chatId, allocationId, blockId }, { runtime }) { return runtime.registerTerminalStartup(chatId, allocationId, blockId); },
   async activity(args, { runtime }) { return runtime.activity(args.chatId ?? String(runtime.main.id), args.includeAgentStatus === true, args.includeSubagents === true, args.includeChildren === true); },
   async progress(args, { runtime }) { return runtime.progress(args.chatId ?? String(runtime.main.id)); },
-  async mcp_catalog(_args, ctx) {
-    refuseTaskClient(ctx, "MCP configuration requires the hub control surface");
-    return ctx.runtime.mcpCatalog();
-  },
-  async tool_profiles({ chatId }, ctx) {
-    refuseTaskClient(ctx, "MCP configuration requires the hub control surface");
-    return ctx.runtime.toolProfiles(chatId);
-  },
-  async set_tool_profiles(args, ctx) {
-    refuseTaskClient(ctx, "MCP configuration requires the hub control surface");
-    return ctx.runtime.setToolProfiles(args);
-  },
+  async mcp_catalog(_args, { runtime }) { return runtime.mcpCatalog(); },
+  async tool_profiles({ chatId }, { runtime }) { return runtime.toolProfiles(chatId); },
+  async set_tool_profiles(args, { runtime }) { return runtime.setToolProfiles(args); },
   async list_hosts(_args, { runtime }) { return runtime.hosts(); },
   async list_chats(args, { runtime }) { return runtime.listChats(args); },
-  async create_managed_child(args, ctx) {
-    pinned(ctx, args.parentChatId, "Managed child creation requires the pinned parent");
+  async create_managed_child(args, { runtime }) {
     const brief = briefFields(args);
-    const chat = await ctx.runtime.createManagedChild(args.parentChatId, args.title, args.requestId, brief);
+    const chat = await runtime.createManagedChild(args.parentChatId, args.title, args.requestId, brief);
     return { chatId: String(chat.id), parentChatId: args.parentChatId, brief };
   },
-  async open_managed_child(args, ctx) {
-    pinned(ctx, args.chatId, "Managed child open requires the pinned parent");
-    return ctx.runtime.openManagedChild(args);
-  },
-  async create_task(args, ctx) {
-    refuseTaskClient(ctx, "Task creation requires the hub control surface");
+  async open_managed_child(args, { runtime }) { return runtime.openManagedChild(args); },
+  async create_task(args, { runtime }) {
     const brief = briefFields(args);
-    const chat = await ctx.runtime.createTask(args.title, { machineId: args.machineId, cwd: args.cwd }, args.requestId, undefined, brief);
+    const chat = await runtime.createTask(args.title, { machineId: args.machineId, cwd: args.cwd }, args.requestId, undefined, brief);
     return { chatId: String(chat.id), ...(Object.keys(brief).length ? { brief } : {}) };
   },
   async import_instructions(args, { runtime }) {
@@ -126,10 +105,10 @@ const handlers: Handlers = {
     }
     return combined;
   },
-  async stop({ chatId }, { runtime, taskClient }) {
+  async stop({ chatId }, { runtime, caller }) {
     // Remote scope is checked again inside admission. Keep trusted-local stop
     // independent of other admission requests; neither path waits for drainage.
-    if (taskClient) await runtime.requestStop(chatId);
+    if (caller.kind !== "hub") await runtime.requestStop(chatId);
     else {
       const chat = await runtime.chat(chatId);
       void chat.abort(context).catch(() => { process.stderr.write("deck runtime: stop failed; inspect activity\n"); });
@@ -141,6 +120,7 @@ const handlers: Handlers = {
 // Requests arrive parsed: the table checked the args and the hub-ID rule.
 export function dispatch<K extends HubCommand>(request: HubRequest<K>, session: Session): Promise<Result<CommandResult[K]>> {
   if (request.hubId !== undefined && request.hubId !== session.runtime.hubId) return Promise.reject(new DeckError("conflict", "Hub identity changed; reconnect to the intended hub. No command applied"));
+  if (!permitted(request, session.caller)) return Promise.reject(new DeckError("invalid", `${request.command} is not available to this caller`));
   return handlers[request.command](request.args, { ...session, id: request.id, hubId: request.hubId });
 }
 
@@ -171,7 +151,7 @@ export async function serveIpc(runtime: DeckRuntime, input: Readable, output: Wr
       }
       const job = (async () => {
         let response: ResponseEnvelope;
-        try { response = { version: 1, id: request.id, ok: true, result: await dispatch(request, { runtime, login }) }; }
+        try { response = { version: 1, id: request.id, ok: true, result: await dispatch(request, { runtime, login, caller: { kind: "hub" } }) }; }
         catch (error) { response = { version: 1, id: request.id, ok: false, error: { code: error instanceof DeckError ? error.code : "runtime_failed", message: error instanceof DeckError ? error.message : "Runtime command failed" } }; }
         await send(response, request);
       })();

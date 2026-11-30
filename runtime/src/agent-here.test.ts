@@ -27,7 +27,7 @@ async function fixture(remote: boolean) {
     const chunks = []; for await (const chunk of req) chunks.push(chunk);
     const request = JSON.parse(Buffer.concat(chunks).toString()); calls.push(request);
     let reply: ResponseEnvelope;
-    try { reply = { version: 1, id: request.id, ok: true, result: await dispatchRaw(request, { runtime }) }; }
+    try { reply = { version: 1, id: request.id, ok: true, result: await dispatchRaw(request, { runtime, caller: { kind: "hub" } }) }; }
     catch { reply = { version: 1, id: request.id, ok: false, error: { code: "invalid", message: "Refused" } }; }
     if (lost && request.command === "create_task") { lost = false; res.destroy(); return; }
     res.end(responseFrame(reply, request).subarray(4));

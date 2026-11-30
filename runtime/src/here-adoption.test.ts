@@ -78,7 +78,7 @@ async function fixture(remote = false, fresh = false) {
   process.env.REX_SESSION = record.binding!.sessionId; process.env.REX_BLOCK = record.binding!.blockId;
   const read = async (command: string, selected: string) => {
     const request = { version: 1 as const, id: randomUUID(), hubId: runtime.hubId, command, args: { chatId: selected } };
-    if (!remote) return dispatchRaw(request, { runtime });
+    if (!remote) return dispatchRaw(request, { runtime, caller: { kind: "hub" } });
     const result = await send({ version: 1, id: randomUUID(), command: "launch_task", args: { chatId: selected, body: JSON.stringify(request) } });
     const reply = JSON.parse(result.body); if (!reply.ok) throw new Error(reply.error.code); return reply.result;
   };
@@ -246,7 +246,7 @@ for (const drift of [false, true]) test(`HERE creation TUI uses exact allocation
   const server = createServer(async (request, response) => {
     const bytes: Buffer[] = []; for await (const chunk of request) bytes.push(chunk);
     const raw = JSON.parse(Buffer.concat(bytes).toString()); calls.push(raw.command);
-    try { response.end(responseFrame({ version: 1, id: raw.id, ok: true, result: await dispatchRaw(raw, { runtime: f.runtime }) }, raw).subarray(4)); }
+    try { response.end(responseFrame({ version: 1, id: raw.id, ok: true, result: await dispatchRaw(raw, { runtime: f.runtime, caller: { kind: "hub" } }) }, raw).subarray(4)); }
     catch { response.end(JSON.stringify({ version: 1, id: raw.id, ok: false, error: { code: "conflict", message: "Refused" } })); }
   });
   try {

@@ -62,6 +62,20 @@ export function validArgs<K extends HubCommand>(command: K, x: unknown): x is Co
 function refined<K extends HubCommand>(request: HubRequest<K>): boolean {
   return semantics[request.command].refine(request.args);
 }
+// Who sent a request. A task link names its pinned chat and whether that chat's
+// Rex startup was observed; an attachment names its chat; subagent reads come
+// from inside an already-authorized subagent_view.
+export type Caller = { kind: "hub" } | { kind: "task"; chatId: string; started: boolean } | { kind: "attachment"; chatId: string } | { kind: "subagent" };
+// The table's task, attachment, subagent and scope columns are the whole access rule.
+export function permitted<K extends HubCommand>(request: HubRequest<K>, caller: Caller): boolean {
+  const info = commands[request.command];
+  switch (caller.kind) {
+    case "hub": return true;
+    case "subagent": return info.subagent;
+    case "attachment": return info.attachment && info.scope?.(request.args) === caller.chatId;
+    case "task": return (info.task === "any" || (info.task === "started" && caller.started)) && info.scope?.(request.args) === caller.chatId;
+  }
+}
 // The one request parse for every TypeScript boundary. It checks and never
 // copies, so durable request hashes see the caller's exact fields.
 export function parseRequest(x: unknown): HubRequest | undefined {
