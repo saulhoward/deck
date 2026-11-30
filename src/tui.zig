@@ -16,12 +16,14 @@ const Theme = @import("tui_theme.zig");
 const Markdown = @import("tui_markdown.zig");
 const Filter = @import("tui_filter.zig");
 const Completion = @import("tui_completion.zig");
+const Commands = @import("tui_commands.zig");
 const Scrollback = @import("tui_scrollback.zig");
 const Action = @FieldType(wire.TuiRequest, "action");
 var stopping: std.atomic.Value(bool) = .init(false);
 fn signal(_: std.posix.SIG) callconv(.c) void {
     stopping.store(true, .monotonic);
 }
+// Key lines, then one generated line per command, then standing notes.
 const help =
     \\DECK · local client / Vim-style editing
     \\
@@ -31,15 +33,13 @@ const help =
     \\Chat j/k, gg/G        scroll / oldest loaded / latest
     \\Ctrl-U/D, Ctrl-B/F    half / full page (Normal mode)
     \\Ctrl-P / Ctrl-N       select message: older / newer; newest → prompt
-    \\Click message        select on release; dragging does not select
-    \\Selected v / l       full message in nvim / Leaf (read-only copy)
-    \\Selected Esc         return to Normal prompt, keep scroll position
-    \\Mouse wheel          scroll chat in any editing mode
-    \\Shift-drag           terminal selection; use terminal Copy/Paste
-    \\:mouse-toggle        opt out of wheel reporting for native selection
+    \\Click message         select on release; dragging does not select
+    \\Selected v / l        full message in nvim / Leaf (read-only copy)
+    \\Selected Esc          return to Normal prompt, keep scroll position
+    \\Mouse wheel           scroll chat in any editing mode
+    \\Shift-drag            terminal selection; use terminal Copy/Paste
     \\Scroll to chat top    fetch older history without moving your view
     \\Scroll to chat bottom return to live messages automatically
-    \\:older, :latest       previous page / return to live messages
     \\
     \\Prompt i a I A o O    enter Insert mode; Esc returns to Normal
     \\h j k l, w b e W B E  grapheme / line / word motions
@@ -50,35 +50,15 @@ const help =
     \\V, u, Ctrl-R          linewise visual selection, undo / redo
     \\Space t / m / n       tasks / models / new task (Normal mode)
     \\Enter                 send (waits for request slot); Esc cancels wait
-    \\Shift-Enter/Ctrl-J     newline in Insert mode
-    \\:sidebar-toggle       override responsive right sidebar visibility
-    \\:tools                full tool inventory and loaded context; j/k to scroll
-    \\:agentsmd             load ~/.codex/AGENTS.md from this chat's machine
-    \\
-    \\:new                  hub only: JSON task-brief composer (Ctrl-S creates)
-    \\:new-child PROBLEM    create/open child of this chat (1..2048 UTF-8 bytes)
-    \\:child-open ID        explicitly open a direct child in this Rex session
-    \\:hosts                registered hosts; Enter selects host for new task
-    \\:brief                inspect saved creation brief (read only)
-    \\:cancel               clear an unsubmitted task form, not admitted work
-    \\:tasks                hub only: inspect tasks read-only
-    \\:task TITLE           hub only: create task and open Rex
-    \\:task-at JSON         hub only: {machineId,cwd,title} target
-    \\:select ID :hub       hub only: inspect task / return to hub
-    \\:subagent NAME        read a direct child chat (case-insensitive)
-    \\:parent               return from child inspection
-    \\Task clients are Rex-bound and locked; use :rex open to participate.
-    \\:rex                  selected task Rex status; i inspect, o open
-    \\:rex open             explicit best-effort open; no automatic retry
-    \\:model                type to filter; arrows/Ctrl-N/P, Enter, Esc
-    \\Picker Ctrl-U         clear query; task Ctrl-F/R next/first page
+    \\Shift-Enter/Ctrl-J    newline in Insert mode
     \\Shift-Tab             cycle supported thinking levels (idle chat)
-    \\Ctrl-S or :send       explicitly submit (steer); save before send
-    \\:retry / :discard     resolve saved input; no automatic replay
-    \\:stop                 explicit stop request, not effect drainage
-    \\:q or Ctrl-C          detach, never stop; :q! drops unsent text
-    \\:help or F1           this help; Esc closes
+    \\Picker Ctrl-U         clear query; task Ctrl-F/R next/first page
+    \\Dialogs j/k, g/G      scroll; Ctrl-U/D, PgUp/PgDn; q or Esc closes
     \\
+    \\
+++ Commands.help ++
+    \\
+    \\Task clients are Rex-bound and locked; use :rex open to participate.
     \\Saved requests are locked; retry uses original bytes, not preview.
     \\Starts in Insert mode; Esc then : enters a footer command.
     \\Unsubmitted text stays local. $EDITOR uses a temporary private file.
@@ -1575,51 +1555,68 @@ const Model = struct {
             self.note("Command limit exceeded; Backspace to correct or Esc to cancel. Nothing submitted.");
             return;
         }
-        const cmd = self.command.items;
-        if (self.selected_message != null and !std.mem.eql(u8, cmd, "q") and !std.mem.eql(u8, cmd, "quit") and !std.mem.eql(u8, cmd, "q!") and !std.mem.eql(u8, cmd, "older") and !std.mem.eql(u8, cmd, "latest") and !std.mem.eql(u8, cmd, "help")) {
-            self.note("Message selected: Esc returns to the prompt; only history, help and detach commands are available.");
+        defer {
             self.command_mode = false;
             self.command.clearRetainingCapacity();
-            return;
         }
-        if (std.mem.eql(u8, cmd, "sidebar-toggle")) {
-            self.sidebar_override = !self.sidebar_visible;
-        } else if (std.mem.eql(u8, cmd, "tools")) {
-            self.show(.tools);
-        } else if (std.mem.eql(u8, cmd, "new-child")) {
-            try self.newChild("");
-        } else if (std.mem.startsWith(u8, cmd, "new-child ")) {
-            try self.newChild(cmd[10..]);
-        } else if (std.mem.startsWith(u8, cmd, "child-open ")) {
-            try self.openChild(std.mem.trim(u8, cmd[11..], " "));
-        } else if (std.mem.eql(u8, cmd, "new")) try self.beginTaskForm(null) else if (std.mem.eql(u8, cmd, "hosts")) try self.issue(.hosts) else if (std.mem.eql(u8, cmd, "brief")) {
-            self.show(.brief);
-        } else if (std.mem.eql(u8, cmd, "cancel") and self.task_form) {
-            if (self.locked() or self.bridge.pending != null) self.note("Resolve the creation request with :retry or :discard first.") else {
+        const parsed = Commands.parse(self.command.items);
+        if (self.selected_message != null and !(if (parsed) |command| Commands.get(command.id).selected else false)) {
+            return self.note("Message selected: Esc returns to the prompt; only history, help and detach commands are available.");
+        }
+        const command = parsed orelse return self.note("Unknown command. :help shows the supported Vim and client commands.");
+        const arg = command.arg;
+        switch (command.id) {
+            .sidebar_toggle => self.sidebar_override = !self.sidebar_visible,
+            .tools => self.show(.tools),
+            .new_child => try self.newChild(arg),
+            .child_open => try self.openChild(std.mem.trim(u8, arg, " ")),
+            .new => try self.beginTaskForm(null),
+            .hosts => try self.issue(.hosts),
+            .brief => self.show(.brief),
+            .cancel => if (!self.task_form) {
+                self.note("No unsubmitted task form to clear.");
+            } else if (self.locked() or self.bridge.pending != null) {
+                self.note("Resolve the creation request with :retry or :discard first.");
+            } else {
                 try self.editor.set("");
                 self.task_form = false;
                 self.note("Unsubmitted task form cleared; no task requested.");
-            }
-        } else if (std.mem.eql(u8, cmd, "mouse-toggle")) {
-            self.mouse_tracking = !self.mouse_tracking;
-            if (self.terminal_status) |status| try status.vx.setMouseMode(status.writer, self.mouse_tracking);
-            self.note(if (self.mouse_tracking) "Mouse wheel reporting enabled; use terminal selection override (usually Shift-drag) to copy." else "Terminal mouse selection enabled; drag and use your terminal's Copy action. Ctrl-U/D scrolls history.");
-        } else if (std.mem.eql(u8, cmd, "parent")) try self.inspectChild(null) else if (std.mem.eql(u8, cmd, "subagent")) {
-            self.note("Use :subagent NAME, for example :subagent DS001.");
-        } else if (std.mem.startsWith(u8, cmd, "subagent ")) {
-            const name = std.mem.trim(u8, cmd[9..], " ");
-            if (!wire.validAgentNameQuery(.{ .string = name })) self.note("Use :subagent NAME (case-insensitive).") else try self.inspectChild(name);
-        } else if (std.mem.eql(u8, cmd, "tasks")) try self.taskPage(null) else if (std.mem.startsWith(u8, cmd, "task-at ")) try self.createAt(cmd[8..]) else if (std.mem.startsWith(u8, cmd, "task ")) try self.createTask(std.mem.trim(u8, cmd[5..], " "), null) else if (std.mem.startsWith(u8, cmd, "select ")) {
-            const id = std.mem.trim(u8, cmd[7..], " ");
-            if (!wire.validPiId(.{ .string = id })) self.note("Use :select with a positive chat ID from :tasks.") else try self.selectChat(id);
-        } else if (std.mem.eql(u8, cmd, "hub") or std.mem.eql(u8, cmd, "main")) {
-            if (self.state()) |s| try self.selectChat(s.hubChatId);
-        } else if (std.mem.eql(u8, cmd, "rex") or std.mem.eql(u8, cmd, "rex status")) try self.issue(.rexStatus) else if (std.mem.eql(u8, cmd, "rex inspect")) try self.issue(.rexInspect) else if (std.mem.eql(u8, cmd, "rex open") or std.mem.eql(u8, cmd, "rex reopen")) try self.issue(.rexOpen) else if (std.mem.eql(u8, cmd, "model")) try self.issue(.models) else if (std.mem.eql(u8, cmd, "q") or std.mem.eql(u8, cmd, "quit")) self.quit(ctx, false) else if (std.mem.eql(u8, cmd, "q!")) self.quit(ctx, true) else if (std.mem.eql(u8, cmd, "help")) self.show(.help) else {
-            const action: ?Action = if (std.mem.eql(u8, cmd, "send")) .send else if (std.mem.eql(u8, cmd, "agentsmd")) .agentsmd else if (std.mem.eql(u8, cmd, "retry")) .retry else if (std.mem.eql(u8, cmd, "discard")) .discard else if (std.mem.eql(u8, cmd, "stop")) .stop else if (std.mem.eql(u8, cmd, "older")) .older else if (std.mem.eql(u8, cmd, "latest")) .latest else null;
-            if (action) |a| try self.issue(a) else self.note("Unknown command. :help shows the supported Vim and client commands.");
+            },
+            .mouse_toggle => {
+                self.mouse_tracking = !self.mouse_tracking;
+                if (self.terminal_status) |status| try status.vx.setMouseMode(status.writer, self.mouse_tracking);
+                self.note(if (self.mouse_tracking) "Mouse wheel reporting enabled; use terminal selection override (usually Shift-drag) to copy." else "Terminal mouse selection enabled; drag and use your terminal's Copy action. Ctrl-U/D scrolls history.");
+            },
+            .parent => try self.inspectChild(null),
+            .subagent => if (arg.len == 0) {
+                self.note("Use :subagent NAME, for example :subagent DS001.");
+            } else {
+                const name = std.mem.trim(u8, arg, " ");
+                if (!wire.validAgentNameQuery(.{ .string = name })) self.note("Use :subagent NAME (case-insensitive).") else try self.inspectChild(name);
+            },
+            .tasks => try self.taskPage(null),
+            .task_at => try self.createAt(arg),
+            .task => try self.createTask(std.mem.trim(u8, arg, " "), null),
+            .select => {
+                const id = std.mem.trim(u8, arg, " ");
+                if (!wire.validPiId(.{ .string = id })) self.note("Use :select with a positive chat ID from :tasks.") else try self.selectChat(id);
+            },
+            .hub => if (self.state()) |s| try self.selectChat(s.hubChatId),
+            .rex_status => try self.issue(.rexStatus),
+            .rex_inspect => try self.issue(.rexInspect),
+            .rex_open => try self.issue(.rexOpen),
+            .model => try self.issue(.models),
+            .quit => self.quit(ctx, false),
+            .quit_force => self.quit(ctx, true),
+            .help => self.show(.help),
+            .send => try self.issue(.send),
+            .agentsmd => try self.issue(.agentsmd),
+            .retry => try self.issue(.retry),
+            .discard => try self.issue(.discard),
+            .stop => try self.issue(.stop),
+            .older => try self.issue(.older),
+            .latest => try self.issue(.latest),
         }
-        self.command_mode = false;
-        self.command.clearRetainingCapacity();
     }
     fn viewKey(self: *Model, key: vaxis.Key) !void {
         if (key.matches(vaxis.Key.escape, .{}) or (self.view.paged() and key.matches('q', .{}))) return self.show(.chat);
