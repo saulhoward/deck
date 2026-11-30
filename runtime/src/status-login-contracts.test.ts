@@ -81,11 +81,11 @@ test("status/login IPC validates before dispatch, projects metadata without rewr
       if (["main", "selected"].includes(request.id)) {
         assert.ok(reply.ok); assert.ok(validFixtureReply(request, reply.result));
         assert.equal(reply.result.implementation, runtime.implementation);
-        assert.deepEqual(reply.result.activity, await runtime.harness.inspect(context));
+        assert.deepEqual(reply.result.activity, await runtime.testHarness.inspect(context));
       } else assert.equal(reply.error.code, request.id === "after-start" ? "invalid_response" : "invalid");
     }
     assert.doesNotMatch(JSON.stringify(replies), /PRIVATE/);
-    assert.equal((await runtime.harness.snapshot(ChatDoc, task.id, context) as any).private, "PRIVATE");
+    assert.equal((await runtime.testHarness.snapshot(ChatDoc, task.id, context) as any).private, "PRIVATE");
     assert.deepEqual((await runtime.history(String(task.id))).items, []);
   } finally { await runtime.close(); await rm(root, { recursive: true, force: true }); }
 });

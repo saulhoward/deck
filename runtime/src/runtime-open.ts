@@ -73,7 +73,7 @@ export async function openRuntime(path: string, options: RuntimeOptions, bind: (
     return runtime;
   };
   registry.install(taskTools(current));
-  const control = taskControl(current);
+  const control = taskControl(current, () => harness);
   registry.install(control);
   registry.install(foregroundSubagent(control));
   if (options.hostFiles) registry.install(nativeFiles(options.hostFiles, options.binding.machineId));

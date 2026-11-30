@@ -41,7 +41,7 @@ try {
     assert.equal((await files.call(binding, "9001", "write", { path: "fair.txt", content: "file I/O proceeds" })).ok, true);
     const before = Date.now(); await runtime.stop(id); assert.ok(Date.now() - before < 4000);
   }
-  const settled = await runtime.harness.waitForTask(task, context);
+  const settled = await runtime.testHarness.waitForTask(task, context);
   assert.equal(settled.state.outcome.status, "completed"); if (settled.state.outcome.status !== "completed") throw new Error("No result");
   const result: RexResult = settled.state.outcome.result;
   const expected = mode === "cancel" ? "aborted" : ["offline", ...REX_REJECTED_API_MODES, "wrong_server", "bad_client"].includes(mode ?? "") ? "not_allocated" : mode && !REX_COMPATIBLE_API_MODES.includes(mode) ? "uncertain" : "allocated";

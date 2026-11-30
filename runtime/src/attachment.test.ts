@@ -210,7 +210,7 @@ test("forged managed relationship and task metadata cannot grant attachment auth
       saved.kind = "task"; saved.managedParentChatId = String(f.parent.id);
       delete saved.parentChatId; delete saved.ownerTaskId;
     }, context);
-    assert.ok((await f.runtime.harness.commit(tx => tx.conversation(owned.id), context))!.owner);
+    assert.ok((await f.runtime.testHarness.commit(tx => tx.conversation(owned.id), context))!.owner);
     const selection = (await f.runtime.modelSettings(f.chatId)).selection;
     for (const [command, args] of [
       ["status", { chatId: captured.chatId }], ["stop", { chatId: captured.chatId }],
@@ -237,7 +237,7 @@ test("attached managed parent grants only exact parent-scoped child creation/ope
     assert.ok(validLauncherTaskReply(response.result));
     const created = JSON.parse(response.result.body); assert.ok(created.ok, JSON.stringify(created)); assert.equal(created.result.parentChatId, f.chatId);
     const childId = created.result.chatId;
-    assert.equal((await f.runtime.harness.snapshot(ChatDoc, (await f.runtime.chat(childId)).id, context))!.managedParentChatId, f.chatId);
+    assert.equal((await f.runtime.testHarness.snapshot(ChatDoc, (await f.runtime.chat(childId)).id, context))!.managedParentChatId, f.chatId);
     assert.equal(validLaunchRequest(f.request("create_managed_child", { ...args, parentChatId: String(f.parent.id) })), false);
     for (const extra of [{ chatId: f.chatId }, { machineId: machine }, { cwd: "/override" }]) assert.equal(validLaunchRequest(f.request("create_managed_child", { ...args, ...extra })), false);
     const open = f.request("open_managed_child", { chatId: f.chatId, childId, requestId: randomUUID(), port: 52800 }); assert.ok(validLaunchRequest(open));

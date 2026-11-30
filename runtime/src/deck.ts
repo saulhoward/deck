@@ -5,7 +5,7 @@ import { clampThinkingLevel, getSupportedThinkingLevels } from "@earendil-works/
 import { validPiId } from "./generated/contracts.js";
 import { sameSelection } from "./model-settings-contracts.js";
 import { validSetModelSettingsArgs, type ModelSelection, type ModelSettingsSnapshot, type ModelSettingsAck, type SetModelSettingsArgs } from "./generated/contracts.js";
-import { AgentDoc, configure as configureAgent, defineDocFamily, type Harness, type ConversationId, type Conversation, type AgentChange, type TaskId } from "@earendil-works/pi-durable";
+import { AgentDoc, configure as configureAgent, defineDocFamily, type Harness, type ConversationId, type Conversation, type AgentChange, type EntryId, type TaskId } from "@earendil-works/pi-durable";
 import { instructionSnapshot, projectInstructionTask } from "./instructions-view.js";
 import { configurationIdle, importingInstructions, instructionHash, IMPORT_KIND, InstructionRequest, InstructionSourceDoc, type InstructionImportResult } from "./instruction-import.js";
 import { RexTerminals } from "./rex-terminals.js";
@@ -26,7 +26,8 @@ import { validManagedChildProblem } from "./mutation-contracts.js";
 import { validChain, type MessageChain } from "./message-causality.js";
 import { validMachineIdentity, type ChatListItem, type TaskBrief, type HostInventory } from "./generated/contracts.js";
 import { ManagedChildRequest, managedAgentSnapshot, independentDeckChat, assertManagedMessageRelation } from "./managed-child.js";
-import { assignAgentName, agentNameFields } from "./agent-names.js";
+import { assignAgentName, agentNameFields, lookupAgentName } from "./agent-names.js";
+import type { Caller } from "./command-semantics.js";
 // A reservation is not an ACK. A crash between this commit and submit is repaired by retrying
 // the same Pi request ID. Pi 1.4.0 has no public submit(tx, draft) API.
 const Admission = defineDocFamily<{ hash: string; capture: string }, { hash: string; capture: string }>({
@@ -85,7 +86,7 @@ export class DeckRuntime {
   private readonly terminals: RexTerminals;
   private readonly views: Views;
   private constructor(
-    readonly harness: Harness, readonly main: Conversation,
+    private readonly harness: Harness, readonly main: Conversation,
     private readonly storage: import("@earendil-works/pi-durable").Storage,
     private readonly config: RuntimeConfig, private readonly extensions: InstalledExtensions,
   ) {
@@ -105,6 +106,11 @@ export class DeckRuntime {
     return !!this.rexClient && !!this.config.host && (machineId === this.localMachineId || !!this.config.host.rexClientFor?.(machineId));
   }
   get authentication() { return this.config.authentication; }
+  // Settles when the Pi store closes, with the reason.
+  get closed() { return this.harness.closed; }
+  // Tests only, for Pi state that no runtime method exposes. The test-harness
+  // rule in scripts/check-shared-helpers.mjs fails any other use.
+  get testHarness(): Harness { return this.harness; }
 
   static open(path: string, options: RuntimeOptions): Promise<DeckRuntime> {
     return openRuntime(path, options, (...parts) => new DeckRuntime(...parts));
@@ -127,6 +133,41 @@ export class DeckRuntime {
     if (!chat) throw new DeckError("not_found", "Unknown conversation");
     return chat;
   }
+
+  // Saved Pi and Deck state of one chat, read without creating documents.
+  async savedChat(id: ConversationId) {
+    const record = await this.harness.commit(tx => tx.conversation(id), context);
+    const [binding, agent] = await Promise.all([this.harness.snapshot(ChatDoc, id, context), this.harness.snapshot(AgentDoc, id, context)]);
+    return { record, binding, agent };
+  }
+  // Launcher and worker-link scope: an ownerless task saved on machineId
+  // whose agent runs in the saved cwd.
+  async machineTask(id: ConversationId, machineId: string) {
+    const { record, binding, agent } = await this.savedChat(id);
+    return record && !record.owner && binding?.kind === "task" && binding.machineId === machineId && agent?.cwd === binding.cwd ? binding : undefined;
+  }
+  // The machine's tasks within one ascending scan of 25 conversations. As in
+  // listChats, next is the last scanned ID.
+  async machineTasks(machineId: string, after?: string) {
+    const page = await this.harness.commit(tx => tx.scanConversations({ order: "ascending" }, 25, after ? { after: Number(after) as ConversationId, order: "ascending" } : undefined), context);
+    const items = [];
+    for (const record of page.items) {
+      if (record.owner || record.id === this.main.id) continue;
+      const binding = await this.machineTask(record.id, machineId);
+      if (binding) items.push({ chatId: String(record.id), binding });
+    }
+    return { items, ...(page.next ? { next: String(page.items.at(-1)!.id) } : {}) };
+  }
+  // The Pi owner of id when the owner record and its task both belong to parentId.
+  ownedBy(id: ConversationId, parentId: ConversationId) {
+    return this.harness.commit(async tx => {
+      const owner = (await tx.conversation(id))?.owner;
+      return owner?.conversationId === parentId && (await tx.task(owner.taskId))?.conversationId === parentId ? owner : undefined;
+    }, context);
+  }
+  agentNamed(name: string) { return lookupAgentName(this.harness, name, context); }
+  // One retained entry by its global ID. The caller scopes it to a chat.
+  entry(id: EntryId) { return this.harness.commit(tx => tx.entry(id), context); }
 
   async listChats({ limit = 50, after, includeObservations = false }: { limit?: number; after?: string; includeObservations?: boolean } = {}): Promise<ChatListPage> {
     if (!Number.isInteger(limit) || limit < 1 || limit > 100) throw new DeckError("invalid", "Chat page limit must be an integer from 1 to 100");
@@ -410,6 +451,7 @@ export class DeckRuntime {
   terminalBinding(id: string) { return this.terminals.terminalBinding(id); }
   registerTerminalStartup(id: string, allocationId: string, blockId: string) { return this.terminals.registerTerminalStartup(id, allocationId, blockId); }
   terminalStartup(id: string) { return this.terminals.terminalStartup(id); }
+  terminalAttempt(id: ConversationId) { return this.terminals.terminalAttempt(id); }
 
   async instructionSource(id: string) {
     const chat = await this.chat(id);
@@ -489,6 +531,7 @@ export class DeckRuntime {
   // Read projections live in views.ts.
   progress(id: string) { return this.views.progress(id); }
   activity(...args: Parameters<Views["activity"]>) { return this.views.activity(...args); }
+  status(chatId: string | undefined, caller: Caller) { return this.views.status(chatId, caller); }
 
   async history(id: string, { limit = 100, before, after }: { limit?: number; before?: string; after?: string } = {}) {
     if (!Number.isInteger(limit) || limit < 1 || limit > 100) throw new DeckError("invalid", "History page limit must be an integer from 1 to 100");

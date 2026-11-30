@@ -21,7 +21,7 @@ async function fixture(host: HostFiles, run: (runtime: DeckRuntime, faux: Return
   try { await run(runtime, faux, options); } finally { cleanup(); await runtime.close(); await rm(directory, { recursive: true, force: true }); }
 }
 async function result(runtime: DeckRuntime, id: TaskId<InstructionImportResult>) {
-  const settled = await within(runtime.harness.waitForTask(id, context));
+  const settled = await within(runtime.testHarness.waitForTask(id, context));
   assert.equal(settled.state.outcome.status, "completed");
   if (settled.state.outcome.status !== "completed") throw new Error("Import did not complete");
   return settled.state.outcome.result;
@@ -201,7 +201,7 @@ test("completed import receipt survives an idle capability/auth change; unavaila
     await assert.rejects(runtime.importInstructions(id, "new"), { code: "offline" });
     assert.equal((await runtime.main.agent(context)).instructions, ORIGINAL); assert.equal(faux.state.callCount, 0);
     for (const requestId of ["", "x".repeat(201)]) await assert.rejects(runtime.importInstructions(id, requestId), { code: "invalid" });
-    const unmanaged = await runtime.harness.createConversation({ ownership: { kind: "ownerless" } }, context);
+    const unmanaged = await runtime.testHarness.createConversation({ ownership: { kind: "ownerless" } }, context);
     await assert.rejects(runtime.importInstructions(String(unmanaged.id), "unmanaged"), { code: "invalid" });
   } finally { await runtime.close(); await rm(directory, { recursive: true, force: true }); }
 });
@@ -220,8 +220,8 @@ test("import uses authoritative parked/background work rather than idle activity
   await fixture({ call: async () => { throw new Error("No read expected"); } }, async (runtime) => {
     const id = String(runtime.main.id); const controller = new AbortController(); controller.abort();
     await assert.rejects(runtime.importInstructions(id, "cancelled", controller.signal), { name: "AbortError" });
-    assert.equal(await runtime.harness.snapshot(InstructionRequest, runtime.main.id, "cancelled", context), undefined);
-    assert.equal((await runtime.harness.commit((tx) => tx.scanTasks({ kind: IMPORT_KIND }, 1), context)).items.length, 0);
+    assert.equal(await runtime.testHarness.snapshot(InstructionRequest, runtime.main.id, "cancelled", context), undefined);
+    assert.equal((await runtime.testHarness.commit((tx) => tx.scanTasks({ kind: IMPORT_KIND }, 1), context)).items.length, 0);
     const pending = defineTask<{}, { phase: "parked" }, null>({ name: "test.uninstalled", version: 1, initial: () => ({ phase: "parked" }), phases: { parked: async () => {} }, abort: async () => {} });
     await runtime.main.commit((tx) => tx.createTask(pending, {}, { ownership: { kind: "conversation" }, background: true }), context);
     assert.equal((await runtime.activity(id)).busy, false);

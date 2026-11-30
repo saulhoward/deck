@@ -3,9 +3,7 @@
 // machine, client executable, MCP grant or general hub command. Adoption names a
 // target only to match an existing native-owned bootstrap record; it cannot
 // select an arbitrary process or create a replacement terminal.
-import { BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
-import { AgentDoc, type ConversationId } from "@earendil-works/pi-durable";
-import { ChatDoc } from "./chat-doc.js";
+import type { ConversationId } from "@earendil-works/pi-durable";
 import { DeckError } from "./deck-error.js";
 import type { DeckRuntime } from "./deck.js";
 import { briefFields } from "./task-brief.js";
@@ -25,11 +23,7 @@ export async function launcherResponse(runtime: DeckRuntime, machineId: string, 
   const refused=()=>{throw new DeckError("conflict","Launcher scope unavailable; earlier requests may have applied");};
   const task=async(id:string)=>{
     if(!validPiId(id) || id===String(runtime.main.id)) return refused();
-    const cid=Number(id) as ConversationId;
-    const record=await runtime.harness.commit(tx=>tx.conversation(cid),context);
-    const binding=await runtime.harness.snapshot(ChatDoc,cid,context),agent=await runtime.harness.snapshot(AgentDoc,cid,context);
-    if(!record || record.owner || binding?.kind!=="task" || binding.machineId!==machineId || agent?.cwd!==binding.cwd)return refused();
-    return binding;
+    return await runtime.machineTask(Number(id) as ConversationId,machineId) ?? refused();
   };
   const guard=async()=>{
     if(!approved || frame.launcher?.hubId!==runtime.hubId)refused();
@@ -53,14 +47,9 @@ export async function launcherResponse(runtime: DeckRuntime, machineId: string, 
           return { ...identity, chatId: request.args.chatId, body: responseFrame(reply, inner).subarray(4).toString("utf8") };
         }
         case "launch_list": {
-          const page=await runtime.harness.commit(tx=>tx.scanConversations({order:"ascending"},25,request.args.after?{after:Number(request.args.after) as ConversationId,order:"ascending"}:undefined),context);
-          const items:LauncherList["items"]=[];
-          for(const record of page.items) {
-            if(record.owner || record.id===runtime.main.id)continue;
-            const binding=await runtime.harness.snapshot(ChatDoc,record.id,context),agent=await runtime.harness.snapshot(AgentDoc,record.id,context);
-            if(binding?.kind==="task" && binding.machineId===machineId && agent?.cwd===binding.cwd)items.push({...agentNameFields(binding),chatId:String(record.id),title:prefixUnits(binding.title,200)||"Untitled task",cwd:binding.cwd,...(binding.managedParentChatId ? {managedParentChatId:binding.managedParentChatId}: {})});
-          }
-          return {...identity,items,...(page.next?{next:String(page.items.at(-1)!.id)}:{})};
+          const page=await runtime.machineTasks(machineId,request.args.after);
+          const items:LauncherList["items"]=page.items.map(({chatId,binding})=>({...agentNameFields(binding),chatId,title:prefixUnits(binding.title,200)||"Untitled task",cwd:binding.cwd,...(binding.managedParentChatId ? {managedParentChatId:binding.managedParentChatId}: {})}));
+          return {...identity,items,...(page.next?{next:page.next}:{})};
         }
         case "launch_create": {
           const a=request.args,brief=briefFields(a);

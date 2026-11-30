@@ -15,7 +15,7 @@ const binding = { machineId: "worker", cwd: "/saved" };
 function gate() { let release!: () => void; const promise = new Promise<void>((resolve) => { release = resolve; }); return { promise, release }; }
 function allocated(plan: RexPlan) { return { ok: true, code: "allocated", output: JSON.stringify({ version: 1, allocationId: plan.allocationId, server: plan.server, hostId: plan.hostId, instanceId: plan.instanceId, chatId: plan.chatId, hubId: plan.hubId, sessionId: `session:${uuid}`, windowId: `window:${uuid}`, blockId: `block:${uuid}`, readiness: "not_checked", private: "PRIVATE_NATIVE_DETAILS" }) }; }
 async function result(runtime: DeckRuntime, id: TaskId<RexResult>) {
-  const task = await runtime.harness.waitForTask(id, context); assert.equal(task.state.outcome.status, "completed");
+  const task = await runtime.testHarness.waitForTask(id, context); assert.equal(task.state.outcome.status, "completed");
   if (task.state.outcome.status !== "completed") throw new Error("Expected normal result"); return task.state.outcome.result;
 }
 async function setup(host?: HostFiles) {
@@ -39,7 +39,7 @@ test("Rex admission/task/result/binding are Pi-owned and retries do not allocate
     await assert.rejects(runtime.allocateTerminal(id, "open", { ...target, port: 52801 }), { code: "conflict" });
     await assert.rejects(runtime.allocateTerminal(id, "another", target), { code: "conflict" });
     await assert.rejects(runtime.allocateTerminal(id, "open", target, undefined, { ...binding, cwd: "/other" }), { code: "conflict" });
-    assert.equal((await runtime.harness.commit((tx) => tx.scanTasks({ kind: REX_KIND }, 10), context)).items.length, 1);
+    assert.equal((await runtime.testHarness.commit((tx) => tx.scanTasks({ kind: REX_KIND }, 10), context)).items.length, 1);
     // Existing receipts survive raw settings drift; a binding is creation provenance,
     // not a current health check. Forks/independent tasks do not acquire it.
     await chat.commit(async (tx) => { (await tx.doc(ChatDoc, chat.id)).cwd = "/drift"; }, context);
@@ -52,7 +52,7 @@ test("Rex allocation refuses main/owned/unmanaged/incoherent/no-native targets b
   let calls = 0; const local = await setup({ call: async () => { calls++; throw new Error("No effects"); } }); const { runtime } = local;
   try {
     await assert.rejects(runtime.allocateTerminal(String(runtime.main.id), "main", target), { code: "invalid" });
-    const unmanaged = await runtime.harness.createConversation({ ownership: { kind: "ownerless" } }, context);
+    const unmanaged = await runtime.testHarness.createConversation({ ownership: { kind: "ownerless" } }, context);
     await assert.rejects(runtime.allocateTerminal(String(unmanaged.id), "unmanaged", target), { code: "invalid" });
     const parked = defineTask<{}, { phase: "hold" }, null>({ name: "test.rex-owner", version: 1, initial: () => ({ phase: "hold" }), phases: { hold: async () => {} }, abort: async () => {} });
     const owned = await runtime.main.commit(async (tx) => {
@@ -70,7 +70,7 @@ test("Rex allocation refuses main/owned/unmanaged/incoherent/no-native targets b
     for (const change of [{ server: "http://127.0.0.1:1" }, { server: "unix:///tmp/a?secret" }, { client: "deck" }, { port: 0 }, { hostId: "short" }]) await assert.rejects(runtime.allocateTerminal(String(valid.id), "invalid", { ...target, ...change }), { code: "invalid" });
     await assert.rejects(runtime.allocateTerminal(String(valid.id), "binding", target, undefined, { ...binding, machineId: "other" }), { code: "settings_changed" });
     const abort = new AbortController(); abort.abort(); await assert.rejects(runtime.allocateTerminal(String(valid.id), "abort", target, abort.signal), { name: "AbortError" });
-    assert.equal(calls, 0); assert.equal(await runtime.harness.snapshot(RexDoc, valid.id, context), undefined);
+    assert.equal(calls, 0); assert.equal(await runtime.testHarness.snapshot(RexDoc, valid.id, context), undefined);
   } finally { await local.close(); }
   const offline = await setup();
   try { const chat = await offline.runtime.createTask("Offline", binding); await assert.rejects(offline.runtime.allocateTerminal(String(chat.id), "offline", target), { code: "offline" }); }

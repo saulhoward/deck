@@ -55,7 +55,7 @@ test("foreground child inherits agent/binding without widening selections, retur
     const child = await runtime.chat(item.chatId); const agent = await child.agent(context);
     assert.deepEqual(agent.model, options.model); assert.equal(agent.instructions, "PARENT_INSTRUCTIONS");
     assert.deepEqual(agent.tools.map((tool) => tool.name), ["read", "edit", "bash", "loadSkill"]);
-    const record = await runtime.harness.commit(async (tx) => (await tx.scanConversations({}, 10)).items.find((chat) => chat.id === child.id), context);
+    const record = await runtime.testHarness.commit(async (tx) => (await tx.scanConversations({}, 10)).items.find((chat) => chat.id === child.id), context);
     assert.equal(String(record!.owner!.taskId), item.ownerTaskId); assert.equal(record!.owner!.conversationId, runtime.main.id);
     await assert.rejects(runtime.admit(item.chatId, { requestId: "external", text: "Do not enqueue this", mode: "followUp" }), /owning tool/);
     const inputs = (await runtime.history(item.chatId)).items.filter((entry) => entry.kind === "deck.input");

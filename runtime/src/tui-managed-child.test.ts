@@ -11,7 +11,7 @@ import { join } from "node:path";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
 import { AgentDoc, defineDoc, type TaskId } from "@earendil-works/pi-durable";
 import { ChatDoc } from "./chat-doc.js";
-import { agentNameAlgorithms, lookupAgentName } from "./agent-names.js";
+import { agentNameAlgorithms } from "./agent-names.js";
 import { ManagedChildRequest } from "./managed-child.js";
 import { briefInstructions } from "./task-brief.js";
 import { attachedSend } from "./attached-client.js";
@@ -48,7 +48,7 @@ async function fixture(remote: boolean, managed = false, allocated = true) {
   const runtime = await f.open(join(root, "pi.sqlite"));
   const outer = await runtime.createTask("Root parent", binding);
   const parent = managed ? await runtime.createManagedChild(String(outer.id), "Managed parent", randomUUID()) : outer, parentId = String(parent.id);
-  const settle = (taskId: string) => runtime.harness.waitForTask(Number(taskId) as TaskId, context);
+  const settle = (taskId: string) => runtime.testHarness.waitForTask(Number(taskId) as TaskId, context);
   if (allocated) await settle((await runtime.openTerminal({ chatId: parentId, requestId: randomUUID(), port: 52800, target })).taskId);
   const store = new DraftStore(runtime.hubId, join(root, "drafts"));
   const flags = { loseCreateOnce: false, malformedCreateOnce: false, loseOpenOnce: false, hideManagedCapability: false, driftParentWorkspace: false };
@@ -84,7 +84,7 @@ async function fixture(remote: boolean, managed = false, allocated = true) {
   });
   await new Promise<void>(resolve => server.listen(client.socket, resolve)); await chmod(client.socket, 0o600);
   const session = async (id = parentId) => {
-    const doc = await runtime.harness.snapshot(RexDoc, (await runtime.chat(id)).id, context);
+    const doc = await runtime.testHarness.snapshot(RexDoc, (await runtime.chat(id)).id, context);
     const scope = doc?.binding ? taskScope(runtime.hubId, id, doc.allocationId, doc.binding.blockId) : undefined;
     const send = remote ? taskSend(client.socket, scope!) : attachedSend({ hubId: runtime.hubId, machineId: machine, socket: client.socket }, id);
     const command: Call = (name, args, hubId) => call(send, name, args, hubId);
@@ -104,24 +104,24 @@ async function fixture(remote: boolean, managed = false, allocated = true) {
 for (const remote of [false, true]) for (const managed of [false, true]) test(`${remote ? "remote allocation" : "local attachment"} guarded TUI: ${managed ? "managed" : "ordinary"} parent creates/opens its own child and nested child, without input or parent mutation`, async () => {
   const f = await fixture(remote, managed);
   try {
-    const parent = await f.session(), before = await f.runtime.harness.snapshot(RexDoc, f.parent.id, context);
-    const meta = await f.runtime.harness.snapshot(ChatDoc, f.parent.id, context), agent = await f.runtime.harness.snapshot(AgentDoc, f.parent.id, context);
+    const parent = await f.session(), before = await f.runtime.testHarness.snapshot(RexDoc, f.parent.id, context);
+    const meta = await f.runtime.testHarness.snapshot(ChatDoc, f.parent.id, context), agent = await f.runtime.testHarness.snapshot(AgentDoc, f.parent.id, context);
     const form = { title: "Own child", managedParentChatId: f.parentId, problem: " exact 日本語\n", description: "trailing spaces  " };
     const created = await parent.act("create", { taskForm: form });
     assert.equal(created.chatId, f.parentId); assert.equal(created.clientMode, "task"); assert.equal(created.draft, null); assert.match(created.notice, /Child \d+ created\. Child TUI opening/);
     const ack = f.replies.find(r => r.command === "open_managed_child"); assert.equal(ack.ok, true); await f.settle(ack.result.ack.taskId);
     const childId = ack.result.childId, child = await f.runtime.chat(childId);
-    const childMeta = await f.runtime.harness.snapshot(ChatDoc, child.id, context);
+    const childMeta = await f.runtime.testHarness.snapshot(ChatDoc, child.id, context);
     assert.equal(childMeta!.managedParentChatId, f.parentId); assert.equal(childMeta!.machineId, meta!.machineId); assert.equal(childMeta!.cwd, meta!.cwd);
     assert.deepEqual(childMeta!.brief, { problem: form.problem, description: form.description });
     assert.equal(childMeta!.title, form.title);
     const creation = f.requests.find(r => r.command === "create_managed_child");
-    assert.deepEqual(await f.runtime.harness.snapshot(ManagedChildRequest, creation.args.requestId, context), { hash: digest(["deck.managed-child-create.v1", f.parentId, form.title, { problem: form.problem, description: form.description }]), chatId: child.id });
+    assert.deepEqual(await f.runtime.testHarness.snapshot(ManagedChildRequest, creation.args.requestId, context), { hash: digest(["deck.managed-child-create.v1", f.parentId, form.title, { problem: form.problem, description: form.description }]), chatId: child.id });
     assert.equal(f.plans[1]!.sessionId, before!.binding!.sessionId); assert.equal(f.plans[1]!.chatId, childId); assert.notEqual(f.plans[1]!.allocationId, before!.allocationId);
     assert.equal(f.plans[1]!.workerSocket, remote ? join(f.root, "client.sock") : undefined);
-    assert.deepEqual(await f.runtime.harness.snapshot(RexDoc, f.parent.id, context), before);
-    assert.deepEqual(await f.runtime.harness.snapshot(ChatDoc, f.parent.id, context), meta);
-    assert.deepEqual(await f.runtime.harness.snapshot(AgentDoc, f.parent.id, context), agent);
+    assert.deepEqual(await f.runtime.testHarness.snapshot(RexDoc, f.parent.id, context), before);
+    assert.deepEqual(await f.runtime.testHarness.snapshot(ChatDoc, f.parent.id, context), meta);
+    assert.deepEqual(await f.runtime.testHarness.snapshot(AgentDoc, f.parent.id, context), agent);
     for (let i = 0; i < 3; i++) assert.equal((await parent.act("poll")).chatId, f.parentId);
     await assert.rejects(parent.act("retry"), /No pending draft/);
     // Child TUI has its own terminal authority but only its own parent pin.
@@ -193,8 +193,8 @@ for (const remote of [false, true]) test(`${remote ? "remote" : "local"} guarded
     const other = await f.runtime.createTask("Other root", { machineId: "b".repeat(32), cwd: "/exact saved 日本語 workspace" });
     const foreign = await f.runtime.createManagedChild(String(other.id), "Other parent's child", randomUUID());
     const captured = (await namedChildren(f.runtime, f.parentId))[0]!;
-    const capturedMeta = (await f.runtime.harness.snapshot(ChatDoc, (await f.runtime.chat(captured.chatId)).id, context))!;
-    await f.runtime.harness.abortTask(Number(capturedMeta.ownerTaskId) as TaskId, context);
+    const capturedMeta = (await f.runtime.testHarness.snapshot(ChatDoc, (await f.runtime.chat(captured.chatId)).id, context))!;
+    await f.runtime.testHarness.abortTask(Number(capturedMeta.ownerTaskId) as TaskId, context);
     await f.settle(capturedMeta.ownerTaskId!);
     const before = f.requests.length;
     await assert.rejects(parent.act("create", { taskForm: { title: "Spoof", managedParentChatId: mainId } }), /locked/);
@@ -242,45 +242,45 @@ for (const remote of [false, true]) for (const managed of [false, true]) test(`$
   const f = await fixture(remote, managed);
   try {
     await f.runtime.configure(f.parentId, { thinkingLevel: "high", instructions: "PRIVATE PARENT INSTRUCTIONS" });
-    const parent = await f.session(), before = await f.runtime.harness.snapshot(RexDoc, f.parent.id, context);
-    const meta = await f.runtime.harness.snapshot(ChatDoc, f.parent.id, context), agent = await f.runtime.harness.snapshot(AgentDoc, f.parent.id, context);
-    const parentAgent = await f.parent.agent(context), cursor = (await f.runtime.harness.snapshot(NameCursor, context))!;
+    const parent = await f.session(), before = await f.runtime.testHarness.snapshot(RexDoc, f.parent.id, context);
+    const meta = await f.runtime.testHarness.snapshot(ChatDoc, f.parent.id, context), agent = await f.runtime.testHarness.snapshot(AgentDoc, f.parent.id, context);
+    const parentAgent = await f.parent.agent(context), cursor = (await f.runtime.testHarness.snapshot(NameCursor, context))!;
     const problem = " \tOwn problem 日本語 🧪\nKeep leading and trailing whitespace  \n";
     const created = await parent.act("newChild", { text: problem });
     assert.equal(created.chatId, f.parentId); assert.equal(created.draft, null); assert.match(created.notice, /Child \d+ created\. Child TUI opening/);
     const opened = f.replies.find(r => r.command === "open_managed_child"); assert.equal(opened.ok, true); await f.settle(opened.result.ack.taskId);
-    const childId = opened.result.childId, child = await f.runtime.chat(childId), saved = (await f.runtime.harness.snapshot(ChatDoc, child.id, context))!;
+    const childId = opened.result.childId, child = await f.runtime.chat(childId), saved = (await f.runtime.testHarness.snapshot(ChatDoc, child.id, context))!;
     assert.equal(saved.title, saved.agentName); assert.equal(saved.agentNameAlgorithm, "wintermute-v1");
     assert.equal(saved.agentName, agentNameAlgorithms["wintermute-v1"]!.candidate(cursor.order![cursor.next]!));
-    assert.equal(await lookupAgentName(f.runtime.harness, saved.title, context), child.id);
+    assert.equal(await f.runtime.agentNamed(saved.title), child.id);
     assert.equal(saved.managedParentChatId, f.parentId); assert.equal(saved.machineId, meta!.machineId); assert.equal(saved.cwd, meta!.cwd);
     assert.deepEqual(saved.brief, { problem, description: "" });
-    assert.equal((await f.runtime.harness.commit(tx => tx.conversation(child.id), context))!.owner, undefined);
+    assert.equal((await f.runtime.testHarness.commit(tx => tx.conversation(child.id), context))!.owner, undefined);
     const childAgent = await child.agent(context);
     assert.equal(childAgent.instructions, briefInstructions(saved.title, { problem, description: "" }));
     assert.doesNotMatch(childAgent.instructions!, /PRIVATE PARENT/);
-    assert.equal((await f.runtime.harness.snapshot(AgentDoc, child.id, context))!.instructions, childAgent.instructions);
+    assert.equal((await f.runtime.testHarness.snapshot(AgentDoc, child.id, context))!.instructions, childAgent.instructions);
     assert.deepEqual(childAgent.model, parentAgent.model); assert.equal(childAgent.thinkingLevel, "high"); assert.equal(childAgent.cwd, parentAgent.cwd);
     for (const kind of ["tools", "callable", "deferred", "extensions"] as const) assert.deepEqual(childAgent[kind].map(t => t.name), parentAgent[kind].map(t => t.name));
     const request = f.requests.find(r => r.command === "create_managed_child");
     assert.deepEqual(request.args, { requestId: request.args.requestId, parentChatId: f.parentId, problem, description: "" });
     assert.deepEqual(f.draftsAtCreate[0]!.map((s: any) => s.request), [{ kind: "task", chatId: f.parentId, requestId: request.args.requestId, managedParentChatId: f.parentId, problem, description: "" }]);
-    assert.deepEqual(await f.runtime.harness.snapshot(ManagedChildRequest, request.args.requestId, context), { hash: digest(["deck.managed-child-create.problem.v1", f.parentId, { problem, description: "" }]), chatId: child.id });
+    assert.deepEqual(await f.runtime.testHarness.snapshot(ManagedChildRequest, request.args.requestId, context), { hash: digest(["deck.managed-child-create.problem.v1", f.parentId, { problem, description: "" }]), chatId: child.id });
     assert.equal(f.plans[1]!.sessionId, before!.binding!.sessionId); assert.equal((await f.runtime.terminalStatus(childId)).binding!.cwd, meta!.cwd);
     assert.equal(f.plans[1]!.workerSocket, remote ? f.client.socket : undefined);
     const nested = await f.session(childId), nestedProblem = "\u3000Nested independent instructions\n  ";
     const grandchild = await nested.act("newChild", { text: nestedProblem }); assert.equal(grandchild.chatId, childId);
     const last = f.replies.filter(r => r.command === "open_managed_child").at(-1)!; await f.settle(last.result.ack.taskId);
-    const grand = await f.runtime.chat(last.result.childId), grandMeta = (await f.runtime.harness.snapshot(ChatDoc, grand.id, context))!;
+    const grand = await f.runtime.chat(last.result.childId), grandMeta = (await f.runtime.testHarness.snapshot(ChatDoc, grand.id, context))!;
     assert.equal(grandMeta.managedParentChatId, childId); assert.equal(grandMeta.title, grandMeta.agentName); assert.equal(grandMeta.agentNameAlgorithm, "wintermute-v1");
     assert.equal((await grand.agent(context)).instructions, briefInstructions(grandMeta.title, { problem: nestedProblem, description: "" }));
     assert.deepEqual(f.requests.filter(r => r.command === "create_managed_child").map(r => r.args.parentChatId), [f.parentId, childId]);
     assert.deepEqual(f.requests.filter(r => r.command === "open_managed_child").map(r => r.args.chatId), [f.parentId, childId]);
     assert.equal(f.plans[2]!.sessionId, before!.binding!.sessionId); assert.notEqual(f.plans[2]!.allocationId, f.plans[1]!.allocationId);
-    assert.equal((await f.runtime.harness.snapshot(NameCursor, context))!.next, cursor.next + 2);
-    assert.deepEqual(await f.runtime.harness.snapshot(RexDoc, f.parent.id, context), before);
-    assert.deepEqual(await f.runtime.harness.snapshot(ChatDoc, f.parent.id, context), meta);
-    assert.deepEqual(await f.runtime.harness.snapshot(AgentDoc, f.parent.id, context), agent);
+    assert.equal((await f.runtime.testHarness.snapshot(NameCursor, context))!.next, cursor.next + 2);
+    assert.deepEqual(await f.runtime.testHarness.snapshot(RexDoc, f.parent.id, context), before);
+    assert.deepEqual(await f.runtime.testHarness.snapshot(ChatDoc, f.parent.id, context), meta);
+    assert.deepEqual(await f.runtime.testHarness.snapshot(AgentDoc, f.parent.id, context), agent);
     for (let i = 0; i < 3; i++) assert.equal((await parent.act("poll")).chatId, f.parentId);
     assert.deepEqual(f.draftsAtOpen, [[], []]); assert.deepEqual(await f.store.list(), []);
     assert.ok(!f.requests.some(r => ["rex_open", "admit", "create_task", "import_instructions"].includes(r.command)));
@@ -292,17 +292,17 @@ for (const remote of [false, true]) for (const managed of [false, true]) test(`$
 for (const remote of [false, true]) for (const malformed of [false, true]) test(`${remote ? "remote" : "local"} :new-child ${malformed ? "malformed" : "lost"} creation ACK: restart/retry preserves auto identity, brief, bytes, child and permanent claim`, async () => {
   const f = await fixture(remote, true); f.flags.loseCreateOnce = !malformed; f.flags.malformedCreateOnce = malformed;
   try {
-    const parent = await f.session(), problem = "  Exact 日本語 🧪\n  ", cursor = (await f.runtime.harness.snapshot(NameCursor, context))!;
+    const parent = await f.session(), problem = "  Exact 日本語 🧪\n  ", cursor = (await f.runtime.testHarness.snapshot(NameCursor, context))!;
     const chats = (await f.runtime.listChats()).items.length;
     await assert.rejects(parent.act("newChild", { text: problem }));
     const summary = (await f.store.list())[0]!, path = join(f.store.directory, `${summary.requestId}.json`), bytes = await readFile(path);
     const expected = { kind: "task", chatId: f.parentId, requestId: summary.requestId, managedParentChatId: f.parentId, problem, description: "" };
     assert.deepEqual((await f.store.load(summary.requestId)).request, expected);
     assert.equal(Object.hasOwn(JSON.parse(bytes.toString()).request, "title"), false);
-    const receipt = (await f.runtime.harness.snapshot(ManagedChildRequest, summary.requestId, context))!;
-    const child = await f.runtime.chat(String(receipt.chatId)), saved = await f.runtime.harness.snapshot(ChatDoc, child.id, context), agent = await f.runtime.harness.snapshot(AgentDoc, child.id, context);
+    const receipt = (await f.runtime.testHarness.snapshot(ManagedChildRequest, summary.requestId, context))!;
+    const child = await f.runtime.chat(String(receipt.chatId)), saved = await f.runtime.testHarness.snapshot(ChatDoc, child.id, context), agent = await f.runtime.testHarness.snapshot(AgentDoc, child.id, context);
     assert.equal(saved!.title, saved!.agentName); assert.equal(saved!.agentNameAlgorithm, "wintermute-v1");
-    const allocated = await f.runtime.harness.snapshot(NameCursor, context); assert.equal(allocated!.next, cursor.next + 1);
+    const allocated = await f.runtime.testHarness.snapshot(NameCursor, context); assert.equal(allocated!.next, cursor.next + 1);
     const recovered = await f.session();
     for (let i = 0; i < 3; i++) assert.equal((await recovered.act("poll")).draft!.requestId, summary.requestId);
     await assert.rejects(recovered.act("newChild", { text: "Must not replace the saved problem" }), /Resolve saved/);
@@ -316,11 +316,11 @@ for (const remote of [false, true]) for (const malformed of [false, true]) test(
     assert.deepEqual(f.draftsAtCreate.map(ds => ds.map((s: any) => s.request)), Array(3).fill([expected]));
     const open = f.replies.find(r => r.command === "open_managed_child"); assert.equal(open.result.childId, String(child.id)); await f.settle(open.result.ack.taskId);
     assert.equal((await f.runtime.listChats()).items.length, chats + 1);
-    assert.deepEqual(await f.runtime.harness.snapshot(NameCursor, context), allocated);
-    assert.deepEqual(await f.runtime.harness.snapshot(ManagedChildRequest, summary.requestId, context), receipt);
-    assert.deepEqual(await f.runtime.harness.snapshot(ChatDoc, child.id, context), saved);
-    assert.deepEqual(await f.runtime.harness.snapshot(AgentDoc, child.id, context), agent);
-    assert.equal(await lookupAgentName(f.runtime.harness, saved!.title, context), child.id);
+    assert.deepEqual(await f.runtime.testHarness.snapshot(NameCursor, context), allocated);
+    assert.deepEqual(await f.runtime.testHarness.snapshot(ManagedChildRequest, summary.requestId, context), receipt);
+    assert.deepEqual(await f.runtime.testHarness.snapshot(ChatDoc, child.id, context), saved);
+    assert.deepEqual(await f.runtime.testHarness.snapshot(AgentDoc, child.id, context), agent);
+    assert.equal(await f.runtime.agentNamed(saved!.title), child.id);
     assert.equal(f.requests.filter(r => r.command === "rex_status").length, 1, "retry is not a new-form preflight");
     assert.deepEqual(f.draftsAtOpen, [[]]); assert.deepEqual(await f.store.list(), []); assert.equal(f.plans.length, 2); assert.equal(f.faux.state.callCount, 0);
   } finally { await f.close(); }
@@ -332,14 +332,14 @@ for (const remote of [false, true]) test(`${remote ? "remote" : "local"} :new-ch
     const parent = await f.session(), created = await parent.act("newChild", { text: "An independently named child" });
     assert.equal(created.chatId, f.parentId); assert.equal(created.draft, null); assert.match(created.notice, /created; same-session Rex open unconfirmed/);
     const open = f.replies.find(r => r.command === "open_managed_child"); await f.settle(open.result.ack.taskId);
-    const cursor = await f.runtime.harness.snapshot(NameCursor, context), recovered = await f.session();
+    const cursor = await f.runtime.testHarness.snapshot(NameCursor, context), recovered = await f.session();
     for (let i = 0; i < 3; i++) assert.equal((await recovered.act("poll")).draft, null);
     await assert.rejects(recovered.act("retry"), /No pending draft/);
     assert.equal(f.requests.filter(r => r.command === "open_managed_child").length, 1);
     const opened = await recovered.act("childOpen", { chatId: open.result.childId }); assert.equal(opened.chatId, f.parentId); assert.match(opened.notice, /TUI reused/);
     const opens = f.requests.filter(r => r.command === "open_managed_child"); assert.equal(opens.length, 2); assert.notEqual(opens[0].args.requestId, opens[1].args.requestId);
     assert.equal(f.requests.filter(r => r.command === "create_managed_child").length, 1);
-    assert.deepEqual(await f.runtime.harness.snapshot(NameCursor, context), cursor); assert.equal(f.plans.length, 2);
+    assert.deepEqual(await f.runtime.testHarness.snapshot(NameCursor, context), cursor); assert.equal(f.plans.length, 2);
     assert.deepEqual(await f.store.list(), []); assert.deepEqual(f.draftsAtOpen, [[], []]);
     assert.ok(!f.requests.some(r => ["admit", "rex_open"].includes(r.command))); assert.equal(f.faux.state.callCount, 0);
   } finally { await f.close(); }
@@ -348,7 +348,7 @@ for (const remote of [false, true]) test(`${remote ? "remote" : "local"} :new-ch
 for (const remote of [false, true]) test(`${remote ? "remote" : "local"} :new-child missing capability refuses before draft and cannot clear a recovered auto draft`, async () => {
   const f = await fixture(remote); f.flags.hideManagedCapability = true;
   try {
-    const parent = await f.session(), cursor = await f.runtime.harness.snapshot(NameCursor, context), count = (await f.runtime.listChats()).items.length;
+    const parent = await f.session(), cursor = await f.runtime.testHarness.snapshot(NameCursor, context), count = (await f.runtime.listChats()).items.length;
     await assert.rejects(parent.act("newChild", { text: "Requires a capable hub" }), TuiRequestNotSent);
     assert.equal((await parent.act("poll")).draft, null); assert.deepEqual(await f.store.list(), []);
     const draft = { kind: "task" as const, chatId: f.parentId, requestId: randomUUID(), managedParentChatId: f.parentId, problem: "  Saved before upgrade  ", description: "" as const };
@@ -357,7 +357,7 @@ for (const remote of [false, true]) test(`${remote ? "remote" : "local"} :new-ch
     await assert.rejects(recovered.act("newChild", { text: "Do not replace" }), error => error instanceof Error && !(error instanceof TuiRequestNotSent));
     await assert.rejects(recovered.act("retry"), /Hub lacks scoped managed children/);
     assert.equal((await recovered.act("poll")).draft!.requestId, draft.requestId); assert.deepEqual(await readFile(path), bytes);
-    assert.equal((await f.runtime.listChats()).items.length, count); assert.deepEqual(await f.runtime.harness.snapshot(NameCursor, context), cursor);
+    assert.equal((await f.runtime.listChats()).items.length, count); assert.deepEqual(await f.runtime.testHarness.snapshot(NameCursor, context), cursor);
     assert.ok(!f.requests.some(r => ["rex_status", "create_managed_child", "open_managed_child", "rex_open", "admit"].includes(r.command)));
   } finally { await f.close(); }
 });
@@ -365,14 +365,14 @@ for (const remote of [false, true]) test(`${remote ? "remote" : "local"} :new-ch
 test(":new-child unallocated attachment refuses before saving; an existing pending draft is not dismissed", async () => {
   const f = await fixture(false, false, false);
   try {
-    const parent = await f.session(), before = await f.runtime.harness.snapshot(NameCursor, context);
+    const parent = await f.session(), before = await f.runtime.testHarness.snapshot(NameCursor, context);
     await assert.rejects(parent.act("newChild", { text: "No parent terminal" }), error => error instanceof TuiRequestNotSent && /Parent has no confirmed Rex allocation/.test(error.message));
     assert.equal((await parent.act("poll")).draft, null); assert.deepEqual(await f.store.list(), []);
     const draft = { kind: "task" as const, chatId: f.parentId, requestId: randomUUID(), managedParentChatId: f.parentId, problem: "Original unresolved child", description: "" as const };
     await f.store.save(draft); const path = join(f.store.directory, `${draft.requestId}.json`), bytes = await readFile(path), recovered = await f.session();
     await assert.rejects(recovered.act("newChild", { text: "Do not dismiss original" }), error => error instanceof Error && !(error instanceof TuiRequestNotSent) && /Resolve saved/.test(error.message));
     assert.deepEqual(await readFile(path), bytes); assert.equal((await recovered.act("poll")).draft!.requestId, draft.requestId);
-    assert.deepEqual(await f.runtime.harness.snapshot(NameCursor, context), before); assert.deepEqual(f.plans, []);
+    assert.deepEqual(await f.runtime.testHarness.snapshot(NameCursor, context), before); assert.deepEqual(f.plans, []);
     assert.ok(!f.requests.some(r => r.command.startsWith("create_") || ["open_managed_child", "rex_open", "admit"].includes(r.command)));
   } finally { await f.close(); }
 });
@@ -393,7 +393,7 @@ test(":new-child accepts only text: nonblank well-formed Unicode, bounded by UTF
     const boundary = "🧪".repeat(512); await parent.act("newChild", { text: boundary });
     const ack = f.replies.find(r => r.command === "open_managed_child"); await f.settle(ack.result.ack.taskId);
     const child = await f.runtime.chat(ack.result.childId);
-    assert.deepEqual((await f.runtime.harness.snapshot(ChatDoc, child.id, context))!.brief, { problem: boundary, description: "" });
+    assert.deepEqual((await f.runtime.testHarness.snapshot(ChatDoc, child.id, context))!.brief, { problem: boundary, description: "" });
   } finally { await f.close(); }
 });
 
@@ -428,15 +428,15 @@ test("a restarted allocation TUI resumes an auto draft with retry, reusing its c
   try {
     const parent = await f.session(), problem = "  TUI problem to restarted recovery 日本語\n  ";
     await assert.rejects(parent.act("newChild", { text: problem }));
-    const draft = (await f.store.list())[0]!, receipt = (await f.runtime.harness.snapshot(ManagedChildRequest, draft.requestId, context))!;
-    const child = await f.runtime.chat(String(receipt.chatId)), saved = await f.runtime.harness.snapshot(ChatDoc, child.id, context), cursor = await f.runtime.harness.snapshot(NameCursor, context);
+    const draft = (await f.store.list())[0]!, receipt = (await f.runtime.testHarness.snapshot(ManagedChildRequest, draft.requestId, context))!;
+    const child = await f.runtime.chat(String(receipt.chatId)), saved = await f.runtime.testHarness.snapshot(ChatDoc, child.id, context), cursor = await f.runtime.testHarness.snapshot(NameCursor, context);
     const recovered = await f.session();
     assert.equal((await recovered.act("poll")).draft!.requestId, draft.requestId);
     const created = await recovered.act("retry"); assert.equal(created.chatId, f.parentId); assert.equal(created.draft, null); assert.match(created.notice, /Child TUI opening/);
     const creates = f.requests.filter(r => r.command === "create_managed_child"); assert.equal(creates.length, 2); assert.deepEqual(creates[1].args, creates[0].args);
     assert.deepEqual(creates[1].args, { requestId: draft.requestId, parentChatId: f.parentId, problem, description: "" });
     const open = f.replies.find(r => r.command === "open_managed_child"); await f.settle(open.result.ack.taskId); assert.equal(open.result.childId, String(child.id));
-    assert.deepEqual(await f.runtime.harness.snapshot(NameCursor, context), cursor); assert.deepEqual(await f.runtime.harness.snapshot(ChatDoc, child.id, context), saved);
+    assert.deepEqual(await f.runtime.testHarness.snapshot(NameCursor, context), cursor); assert.deepEqual(await f.runtime.testHarness.snapshot(ChatDoc, child.id, context), saved);
     assert.deepEqual(await f.store.list(), []); assert.deepEqual(f.draftsAtOpen, [[]]); assert.equal(f.plans.length, 2); assert.equal(f.faux.state.callCount, 0);
     assert.ok(!f.requests.some(r => ["admit", "rex_open", "create_task"].includes(r.command)));
   } finally { await f.close(); }
@@ -445,11 +445,11 @@ test("a restarted allocation TUI resumes an auto draft with retry, reusing its c
 for (const remote of [false, true]) test(`${remote ? "remote" : "local"} new-child rereads the pinned parent before reserving a fresh identity`, async () => {
   const f = await fixture(remote);
   try {
-    const parent = await f.session(), cursor = await f.runtime.harness.snapshot(NameCursor, context);
+    const parent = await f.session(), cursor = await f.runtime.testHarness.snapshot(NameCursor, context);
     const refused = async (reason: RegExp) => {
       await assert.rejects(parent.act("newChild", { text: "Parent changed after attachment" }), error => error instanceof TuiRequestNotSent && reason.test(error.message));
       assert.deepEqual(await f.store.list(), []);
-      assert.deepEqual(await f.runtime.harness.snapshot(NameCursor, context), cursor);
+      assert.deepEqual(await f.runtime.testHarness.snapshot(NameCursor, context), cursor);
       assert.ok(!f.requests.some(r => ["rex_status", "create_managed_child", "open_managed_child"].includes(r.command)));
     };
     f.flags.driftParentWorkspace = true; await refused(/Parent identity\/workspace changed/);
@@ -460,7 +460,7 @@ for (const remote of [false, true]) test(`${remote ? "remote" : "local"} new-chi
     assert.equal(result.draft, null); assert.equal(result.chatId, f.parentId);
     const open = f.replies.find(r => r.command === "open_managed_child"); await f.settle(open.result.ack.taskId);
     assert.equal(f.requests.filter(r => r.command === "create_managed_child").length, 1);
-    assert.equal((await f.runtime.harness.snapshot(ChatDoc, (await f.runtime.chat(open.result.childId)).id, context))!.brief!.problem, "Parent confirmed again");
+    assert.equal((await f.runtime.testHarness.snapshot(ChatDoc, (await f.runtime.chat(open.result.childId)).id, context))!.brief!.problem, "Parent confirmed again");
     assert.deepEqual(await f.store.list(), []); assert.equal(f.faux.state.callCount, 0);
   } finally { await f.close(); }
 });

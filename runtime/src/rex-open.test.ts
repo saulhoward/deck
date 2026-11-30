@@ -67,16 +67,16 @@ test("public open reuses running clients, replaces exited/missing ones, and expl
     if (failed) return { ok: false, code: "effect_uncertain", output: "PRIVATE" };
     return { ok: true, code: "allocated", output: JSON.stringify({ version: 1, ...plan, sessionId: plan.sessionId ?? `session:${randomUUID()}`, windowId: `window:${randomUUID()}`, blockId: `block:${randomUUID()}`, readiness: "not_checked" }) };
   } } });
-  const settled = async (taskId: string) => runtime.harness.waitForTask(Number(taskId) as TaskId<RexResult>, context);
+  const settled = async (taskId: string) => runtime.testHarness.waitForTask(Number(taskId) as TaskId<RexResult>, context);
   try {
     const chat = await runtime.createTask("Rex", binding); const chatId = String(chat.id);
     const openArgs = (first = false) => ({ chatId, requestId: randomUUID(), port: 52800, ...(first ? { target } : {}) });
     assert.equal((await runtime.terminalStatus(chatId)).status, "unallocated");
-    assert.equal(await runtime.harness.snapshot(RexDoc, chat.id, context), undefined);
+    assert.equal(await runtime.testHarness.snapshot(RexDoc, chat.id, context), undefined);
     const request = { ...openArgs(), target: { server: target.server } };
     await assert.rejects(runtime.openTerminal({ ...request, chatId: String(runtime.main.id) }), { code: "invalid" }); assert.equal(resolveCalls, 0);
     await assert.rejects(runtime.openTerminal(request), { code: "invalid_response" }); assert.equal(plans.length, 0);
-    assert.equal(await runtime.harness.snapshot(RexDoc, chat.id, context), undefined);
+    assert.equal(await runtime.testHarness.snapshot(RexDoc, chat.id, context), undefined);
     resolved = { ...target, hostId: "bad" }; await assert.rejects(runtime.openTerminal(request), { code: "invalid_response" });
     resolved = { ...target, server: "unix:///wrong.sock" }; await assert.rejects(runtime.openTerminal(request), { code: "invalid_response" });
     resolved = target;
@@ -97,10 +97,10 @@ test("public open reuses running clients, replaces exited/missing ones, and expl
     const known = status.binding!; state = "exited"; failed = true;
     const lost = await runtime.openTerminal(openArgs()); await settled(lost.taskId);
     status = await runtime.terminalStatus(chatId); assert.equal(status.status, "uncertain"); assert.equal(status.binding, null); assert.deepEqual(status.previousBinding, known);
-    const oldTask = await runtime.harness.getTask(Number(lost.taskId) as TaskId, context);
+    const oldTask = await runtime.testHarness.getTask(Number(lost.taskId) as TaskId, context);
     failed = false; const retry = await runtime.openTerminal(openArgs()); await settled(retry.taskId);
     assert.notEqual(retry.taskId, lost.taskId); assert.equal(plans.at(-1)!.sessionId, undefined); // Do not adopt unknown creation or destroy any old object.
-    assert.deepEqual(await runtime.harness.getTask(Number(lost.taskId) as TaskId, context), oldTask);
+    assert.deepEqual(await runtime.testHarness.getTask(Number(lost.taskId) as TaskId, context), oldTask);
     assert.deepEqual((await settled(first.taskId)).state.outcome, { status: "completed", result: { status: "allocated", binding: original } });
     await assert.rejects(runtime.openTerminal({ ...openArgs(true), target: { ...target, instanceId: randomUUID() } }), { code: "conflict" });
     assert.deepEqual((await runtime.history(chatId)).items, []);

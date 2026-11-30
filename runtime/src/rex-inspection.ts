@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { nativeReadId } from "./native-read-id.js";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
-import { AgentDoc, type TaskId } from "@earendil-works/pi-durable";
+import { AgentDoc, type Harness, type TaskId } from "@earendil-works/pi-durable";
 import { ChatDoc } from "./chat-doc.js";
 import { DeckError } from "./deck-error.js";
 import type { DeckRuntime } from "./deck.js";
@@ -16,7 +16,7 @@ import { RECONCILE_KIND, reconciledBinding } from "./rex-reconciliation.js";
 // In-flight read bookkeeping only; no health cache, task, receipt or replay queue.
 export class RexInspector {
   private readonly active = new Set<string>();
-  constructor(private readonly runtime: DeckRuntime, private readonly host?: HostFiles) {}
+  constructor(private readonly runtime: DeckRuntime, private readonly harness: Harness, private readonly host?: HostFiles) {}
   private readId(): string {
     return nativeReadId();
   }
@@ -45,7 +45,7 @@ export class RexInspector {
     this.active.add(id);
     const startedAtMs = Math.max(0, Date.now()); const requestId = randomUUID();
     let taskId: string | null = null; let changed = false;
-    const unsubscribe = runtime.harness.subscribeCommits((publication) => {
+    const unsubscribe = this.harness.subscribeCommits((publication) => {
       for (const change of publication.changes) {
         if (change.type === "conversation" && change.value.id === chat.id) changed = true;
         if (change.type === "task" && change.value.conversationId === chat.id && [REX_KIND, RECONCILE_KIND].includes(change.value.kind)) changed = true;
@@ -60,12 +60,12 @@ export class RexInspector {
     // Snapshots create no absent documents. The commit reads a table record only;
     // it uses no tx.doc(), admission, task creation, model call or scheduler API.
     const capture = async () => {
-      const record = await runtime.harness.commit((tx) => tx.conversation(chat.id), context);
-      const metadata = await runtime.harness.snapshot(ChatDoc, chat.id, context);
-      const agent = await runtime.harness.snapshot(AgentDoc, chat.id, context);
-      const doc = await runtime.harness.snapshot(RexDoc, chat.id, context);
-      const task = Number.isSafeInteger(doc?.taskId) && doc!.taskId > 0 ? await runtime.harness.getTask(doc!.taskId as TaskId, context) : undefined;
-      const reconciliation = Number.isSafeInteger(doc?.reconciliationTaskId) && doc!.reconciliationTaskId! > 0 ? await runtime.harness.getTask(doc!.reconciliationTaskId as TaskId, context) : undefined;
+      const record = await this.harness.commit((tx) => tx.conversation(chat.id), context);
+      const metadata = await this.harness.snapshot(ChatDoc, chat.id, context);
+      const agent = await this.harness.snapshot(AgentDoc, chat.id, context);
+      const doc = await this.harness.snapshot(RexDoc, chat.id, context);
+      const task = Number.isSafeInteger(doc?.taskId) && doc!.taskId > 0 ? await this.harness.getTask(doc!.taskId as TaskId, context) : undefined;
+      const reconciliation = Number.isSafeInteger(doc?.reconciliationTaskId) && doc!.reconciliationTaskId! > 0 ? await this.harness.getTask(doc!.reconciliationTaskId as TaskId, context) : undefined;
       return { record, metadata, agentCwd: agent?.cwd, doc, task, reconciliation };
     };
     try {

@@ -336,7 +336,7 @@ try {
         assert.equal((await within((await runtime.admit(chat, { requestId: id, text: "Check context", mode: "followUp" })).wait(context))).status, "done");
       };
       const settled = async (id: TaskId<InstructionImportResult>) => {
-        const task = await within(runtime.harness.waitForTask(id, context));
+        const task = await within(runtime.testHarness.waitForTask(id, context));
         assert.equal(task.state.outcome.status, "completed");
         if (task.state.outcome.status !== "completed") throw new Error("Import did not complete");
         return task.state.outcome.result;
@@ -359,7 +359,7 @@ try {
       assert.deepEqual(await settled(await load("invalid-refresh")), { status: "rejected", reason: "read_failed" });
       assert.equal(reads, 4); assert.equal(faux.state.callCount, 1);
       assert.equal((await runtime.toolInventory(chat)).agentsMdLoaded, true);
-      assert.equal((await runtime.harness.snapshot(ChatDoc, runtime.main.id, context))?.userAgentsMdHash, sha(second));
+      assert.equal((await runtime.testHarness.snapshot(ChatDoc, runtime.main.id, context))?.userAgentsMdHash, sha(second));
       assert.equal((await runtime.main.agent(context)).instructions, ORIGINAL);
       assert.equal(await runtime.instructionSource(chat), undefined, "Personal source must not replace project provenance");
       await runtime.close(); runtime = await DeckRuntime.open(args[0]!, options);

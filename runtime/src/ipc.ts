@@ -1,24 +1,20 @@
 import { messageContent } from "./message-content.js";
 import { subagentView } from "./subagent-view.js";
-import { AgentDoc } from "@earendil-works/pi-durable";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
 import type { Readable, Writable } from "node:stream";
-import { ChatDoc } from "./chat-doc.js";
 import { DeckError } from "./deck-error.js";
 import type { DeckRuntime } from "./deck.js";
-import { independentDeckChat } from "./managed-child.js";
-import { agentNameFields } from "./agent-names.js";
 import { briefFields } from "./task-brief.js";
 import type { Login } from "./login.js";
 import { encodeFrame, FrameDecoder, FrameSizeError, PROTOCOL_VERSION } from "./protocol.js";
 import { responseFrame } from "./responses.js";
 import { parseRequest, permitted, subagentReadArgs, type Caller } from "./command-semantics.js";
-import { validRequestEnvelope, type CommandArgs, type CommandResult, type HubCommand, type HubRequest, type ResponseEnvelope, type ToolInventory } from "./generated/contracts.js";
+import { validRequestEnvelope, type CommandArgs, type CommandResult, type HubCommand, type HubRequest, type ResponseEnvelope } from "./generated/contracts.js";
 
 export type Session = { runtime: DeckRuntime; login?: Login | undefined; caller: Caller };
 type Context = Session & { id: string; hubId?: string | undefined };
 // Pi hands back readonly arrays; a result never needs mutating after dispatch.
-type Result<T> = T extends readonly (infer U)[] ? readonly Result<U>[] : T extends object ? { readonly [P in keyof T]: Result<T[P]> } : T;
+export type Result<T> = T extends readonly (infer U)[] ? readonly Result<U>[] : T extends object ? { readonly [P in keyof T]: Result<T[P]> } : T;
 type Handlers = { readonly [K in HubCommand]: (args: CommandArgs[K], ctx: Context) => Promise<Result<CommandResult[K]>> };
 const loginRequired = (login: Login | undefined) => { if (!login) throw new DeckError("invalid", "Login unsupported in this mode"); return login; };
 
@@ -37,23 +33,7 @@ const handlers: Handlers = {
       return dispatch(nested, { runtime: ctx.runtime, caller: { kind: "subagent" } });
     });
   },
-  async status(args, { runtime, caller }) {
-    const taskClient = caller.kind !== "hub";
-    const chat = args.chatId === undefined ? runtime.main : await runtime.chat(args.chatId);
-    const saved = await runtime.harness.snapshot(ChatDoc, chat.id, context);
-    const model = (await chat.agent(context)).model;
-    const savedAgent = await runtime.harness.snapshot(AgentDoc, chat.id, context);
-    const record = await runtime.harness.commit(tx => tx.conversation(chat.id), context);
-    const managed = (caller.kind === "hub" || ("chatId" in caller && caller.chatId === String(chat.id))) && independentDeckChat(record, saved, runtime.main.id);
-    let inventory: { toolInventory?: ToolInventory; toolInventoryStatus: "ready" | "unavailable" };
-    try { inventory = { toolInventory: await runtime.toolInventory(String(chat.id)), toolInventoryStatus: "ready" }; }
-    catch { inventory = { toolInventoryStatus: "unavailable" }; } // No stale/partial projection or diagnostic payload.
-
-    // Project Deck metadata without rewriting retained documents. Pi model
-    // parameters and global inspection records remain compatible opaque data.
-    const binding = saved && { ...agentNameFields(saved), machineId: saved.machineId, cwd: saved.cwd, kind: saved.kind, title: saved.title, ...(saved.parentChatId === undefined ? {} : { parentChatId: saved.parentChatId }), ...(saved.ownerTaskId === undefined ? {} : { ownerTaskId: saved.ownerTaskId }), ...(saved.managedParentChatId === undefined ? {} : { managedParentChatId: saved.managedParentChatId }), ...(saved.brief ? { brief: saved.brief } : {}) };
-    return { ...inventory, ...(runtime.authentication ? { authentication: runtime.authentication } : {}), ...(!taskClient && runtime.localMachineId ? { machineId: runtime.localMachineId } : {}), implementation: runtime.implementation, hubId: runtime.hubId, ...(managed && saved?.kind === "task" && savedAgent?.cwd === saved.cwd && runtime.supportsHereAdoption(saved.machineId) ? { rexHereAdopt: 1 } : {}), ...(managed ? { managedChildren: 1 } : {}), ...(taskClient ? {} : { hostInventory: 1, rexAdopt: 1 }), rexOpen: runtime.rexClient && runtime.localFiles ? 1 : 0, mainChatId: String(runtime.main.id), chatId: String(chat.id), ...(binding ? { binding } : {}), ...(taskClient ? {} : { activity: await runtime.harness.inspect(context) }), ...(model ? { provider: model.provider, model: taskClient ? { provider: model.provider, modelId: model.modelId } : model } : {}), tools: runtime.localFiles ? "native-files + bash" : "offline" };
-  },
+  async status(args, { runtime, caller }) { return runtime.status(args.chatId, caller); },
   async model_settings({ chatId }, { runtime }) { return runtime.modelSettings(chatId); },
   async set_model_settings(args, { runtime }) { return runtime.setModelSettings(args); },
   async rex_adopt(args, { runtime }) { return runtime.adoptTerminal(args); },

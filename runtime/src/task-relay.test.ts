@@ -44,8 +44,8 @@ async function fixture(managed = false) {
   const open = async (id = chatId) => {
     const selected = await runtime.chat(id);
     const ack = await runtime.openTerminal({ chatId: id, requestId: randomUUID(), port: 52800 });
-    await runtime.harness.waitForTask(Number(ack.taskId) as TaskId, context);
-    const doc = (await runtime.harness.snapshot(RexDoc, selected.id, context))!;
+    await runtime.testHarness.waitForTask(Number(ack.taskId) as TaskId, context);
+    const doc = (await runtime.testHarness.snapshot(RexDoc, selected.id, context))!;
     return taskScope(runtime.hubId, id, doc.allocationId, doc.binding!.blockId);
   };
   const scope = await open();
@@ -269,11 +269,11 @@ test("forged managed relationship cannot grant Rex authority when Pi canonical o
       saved.kind = "task"; saved.managedParentChatId = String(f.parent.id);
       delete saved.parentChatId; delete saved.ownerTaskId;
     }, context);
-    assert.ok((await f.runtime.harness.commit(tx => tx.conversation(owned.id), context))!.owner);
+    assert.ok((await f.runtime.testHarness.commit(tx => tx.conversation(owned.id), context))!.owner);
     const discoveries = f.discoveries(), allocations = f.plans.length;
     await assert.rejects(dispatch({ version: 1, id: randomUUID(), command: "rex_open", hubId: f.runtime.hubId, args: { chatId: captured.chatId, requestId: randomUUID(), port: 52800 } }, { runtime: f.runtime, caller: { kind: "hub" } }), { code: "invalid" });
     assert.equal(f.discoveries(), discoveries); assert.equal(f.plans.length, allocations);
-    assert.equal(await f.runtime.harness.snapshot(RexDoc, owned.id, context), undefined);
+    assert.equal(await f.runtime.testHarness.snapshot(RexDoc, owned.id, context), undefined);
     const forgedScope = { ...f.scope, chatId: captured.chatId };
     for (const command of ["status", "model_settings", "stop"]) assert.equal((await f.direct(command, { chatId: captured.chatId }, forgedScope)).ok, false);
     assert.equal((await f.direct("rex_startup", { chatId: captured.chatId, allocationId: forgedScope.allocationId, blockId: forgedScope.blockId }, forgedScope)).ok, false);
@@ -296,7 +296,7 @@ test("parent-pinned real task socket creates/opens a managed child in the same s
   await new Promise<void>(resolve => server.listen(f.client.socket, resolve)); await chmod(f.client.socket, 0o600);
   const relay = <K extends HubCommand>(command: K, args: CommandArgs[K]) => call(taskSend(f.client.socket, f.scope), command, args, f.runtime.hubId);
   try {
-    const parentRex = await f.runtime.harness.snapshot(RexDoc, f.chat.id, context);
+    const parentRex = await f.runtime.testHarness.snapshot(RexDoc, f.chat.id, context);
     const args = { parentChatId: f.chatId, title: "Socket child", requestId: randomUUID() };
     assert.equal((await f.direct("create_managed_child", args)).ok, false, "startup still required");
     await relay("rex_startup", { chatId: f.chatId, allocationId: f.scope.allocationId, blockId: f.scope.blockId });
@@ -310,7 +310,7 @@ test("parent-pinned real task socket creates/opens a managed child in the same s
     await relay("status", { chatId: f.chatId });
     assert.equal(requests.filter(r => r.command === "open_managed_child").length, 1);
     const recovered = await relay("open_managed_child", open);
-    await f.runtime.harness.waitForTask(Number(recovered.ack.taskId) as TaskId, context);
+    await f.runtime.testHarness.waitForTask(Number(recovered.ack.taskId) as TaskId, context);
     assert.equal(recovered.ack.chatId, child.chatId); assert.equal(f.plans.length, 2);
     assert.equal(f.plans[1]!.sessionId, parentRex!.binding!.sessionId); assert.notEqual(f.plans[1]!.allocationId, parentRex!.allocationId);
     assert.equal((await f.runtime.terminalStatus(f.chatId)).binding!.taskId, parentRex!.binding!.taskId);

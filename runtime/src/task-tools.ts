@@ -2,9 +2,7 @@ import { Type } from "@earendil-works/pi-ai";
 import { groupedTasks } from "./task-groups.js";
 import { validMessageChain, validPiId, type MessageChain } from "./generated/contracts.js";
 import { defineExtension, defineTool } from "@earendil-works/pi-durable";
-import { ChatDoc } from "./chat-doc.js";
 import type { DeckRuntime } from "./deck.js";
-import type { Context } from "@earendil-works/chord";
 
 const id = Type.String({ pattern: "^[1-9][0-9]*$", maxLength: 16 });
 const outputLimits = { maxBytes: 64 * 1024, maxLines: 1 };
@@ -60,9 +58,9 @@ export function inspectionEntry(raw: unknown) {
 }
 
 export function taskTools(runtime: () => DeckRuntime) {
-  const managed = async (chatId: string, context: Context) => {
+  const managed = async (chatId: string) => {
     const source = runtime(); const chat = await source.chat(chatId);
-    if (!await source.harness.snapshot(ChatDoc, chat.id, context)) throw new Error("Not a Deck chat");
+    if (!(await source.savedChat(chat.id)).binding) throw new Error("Not a Deck chat");
     return source;
   };
   return defineExtension({ name: "deck.task-inspection", tools: [
@@ -94,7 +92,7 @@ export function taskTools(runtime: () => DeckRuntime) {
       parameters: Type.Object({ chatId: id, limit: Type.Optional(Type.Integer({ minimum: 1, maximum: 20 })), before: Type.Optional(id) }),
       execute: async (args, _api, context) => {
         context.abortSignal?.throwIfAborted();
-        const source = await managed(args.chatId, context);
+        const source = await managed(args.chatId);
         const page = await source.history(args.chatId, { limit: args.limit ?? 5, ...(args.before === undefined ? {} : { before: args.before }) });
         context.abortSignal?.throwIfAborted();
         return result({ chatId: args.chatId, order: "descending", items: page.items.map(inspectionEntry), ...(page.next ? { next: page.next } : {}) });
@@ -106,7 +104,7 @@ export function taskTools(runtime: () => DeckRuntime) {
       parameters: Type.Object({ chatId: id }),
       execute: async (args, _api, context) => {
         context.abortSignal?.throwIfAborted();
-        const source = await managed(args.chatId, context); const activity = await source.activity(args.chatId);
+        const source = await managed(args.chatId); const activity = await source.activity(args.chatId);
         context.abortSignal?.throwIfAborted(); return result(activity);
       },
     }),

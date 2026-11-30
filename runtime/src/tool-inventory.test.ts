@@ -96,7 +96,7 @@ test("missing or changed catalog revisions remain unavailable saved grants witho
       // Removing grants without removing a selected alias is also unavailable,
       // never enabled merely because a matching extension exists.
       await runtime.setToolProfiles({ chatId: id, expectedRevision: 1, profiles: [profileGrant({ ...local, revision: "2".repeat(64) })] });
-      await runtime.harness.commit(async tx => { (await tx.doc(McpGrantsDoc, runtime.main.id)).profiles = []; }, context);
+      await runtime.testHarness.commit(async tx => { (await tx.doc(McpGrantsDoc, runtime.main.id)).profiles = []; }, context);
       assert.equal((await runtime.toolInventory(id)).mcp[0]!.state, "unavailable");
     } finally { await runtime.close(); }
   } finally { await rm(f.root, { recursive: true, force: true }); }

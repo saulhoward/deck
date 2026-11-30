@@ -56,7 +56,7 @@ async function main() {
     });
     // A failed Harness closes itself. Do not leave a live command process/listener
     // around a dead store. Never echo the failure payload (it can contain input).
-    void runtime.harness.closed.then((end) => {
+    void runtime.closed.then((end) => {
       if (end.reason === "failed") {
         process.stderr.write("deck runtime: store failed; stopping writer\n");
         // The store has already closed. Do not wait on unrelated admission guards.

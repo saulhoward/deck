@@ -31,16 +31,16 @@ test("startup before or after native binding joins by saved intent + native bloc
     const local = await setup(); const { runtime, id, allocation, task } = local;
     try {
       assert.equal((await runtime.terminalStartup(id)).observation, "not_observed");
-      if (!early) { local.release(); await runtime.harness.waitForTask(task, context); }
+      if (!early) { local.release(); await runtime.testHarness.waitForTask(task, context); }
       const ack = await runtime.registerTerminalStartup(id, allocation, block);
       assert.equal(ack.registered, true); assert.equal(ack.observation, early ? "unbound" : "matched"); assert.equal(ack.taskId, String(task)); assert.equal(ack.historical, true); assert.equal(ack.live, "not_checked");
-      if (early) { assert.equal(await runtime.terminalBinding(id), undefined); local.release(); await runtime.harness.waitForTask(task, context); }
+      if (early) { assert.equal(await runtime.terminalBinding(id), undefined); local.release(); await runtime.testHarness.waitForTask(task, context); }
       assert.equal((await runtime.terminalStartup(id)).observation, "matched");
       assert.equal((await runtime.registerTerminalStartup(id, allocation, block)).observation, "matched");
       assert.equal((await runtime.terminalBinding(id))?.readiness, "not_checked"); // Immutable creation outcome is not rewritten to "healthy".
       assert.deepEqual((await runtime.history(id)).items, []); assert.equal(local.calls(), 1);
       await assert.rejects(runtime.allocateTerminal(id, "another", target), { code: "conflict" });
-      const tasks = await runtime.harness.commit((tx) => tx.scanTasks({ conversationId: local.chat.id }, 100), context); assert.equal(tasks.items.length, 1);
+      const tasks = await runtime.testHarness.commit((tx) => tx.scanTasks({ conversationId: local.chat.id }, 100), context); assert.equal(tasks.items.length, 1);
     } finally { await local.close(); }
   }
 });
@@ -52,11 +52,11 @@ test("unbound/late-after-stop startup observations never reconcile uncertainty, 
       local.uncertain();
       let stopping: Promise<void> | undefined;
       if (stop) stopping = runtime.stop(id);
-      local.release(); await stopping; const settled = await runtime.harness.waitForTask(task, context);
+      local.release(); await stopping; const settled = await runtime.testHarness.waitForTask(task, context);
       assert.equal(settled.state.outcome.status, "completed");
       const ack = await runtime.registerTerminalStartup(id, allocation, block); assert.equal(ack.observation, "unbound");
       assert.equal(await runtime.terminalBinding(id), undefined); assert.equal(local.calls(), 1);
-      assert.deepEqual(await runtime.harness.getTask(task, context), settled);
+      assert.deepEqual(await runtime.testHarness.getTask(task, context), settled);
       await assert.rejects(runtime.allocateTerminal(id, "replacement", target), { code: "conflict" });
       assert.deepEqual((await runtime.history(id)).items, []);
     } finally { await local.close(); }
@@ -71,9 +71,9 @@ test("conflicting blocks and absent/wrong/legacy intent refuse; early conflicts 
     await assert.rejects(runtime.registerTerminalStartup(id, allocation, "block:short"), { code: "invalid" });
     const otherChat = await runtime.createTask("Other", binding);
     await assert.rejects(runtime.registerTerminalStartup(String(otherChat.id), allocation, block), { code: "conflict" });
-    assert.equal(await runtime.harness.snapshot(RexDoc, otherChat.id, context), undefined);
+    assert.equal(await runtime.testHarness.snapshot(RexDoc, otherChat.id, context), undefined);
     await runtime.registerTerminalStartup(id, allocation, other); // Arrives before authoritative native result.
-    local.release(); await runtime.harness.waitForTask(task, context);
+    local.release(); await runtime.testHarness.waitForTask(task, context);
     assert.equal((await runtime.terminalBinding(id))?.blockId, block); assert.equal((await runtime.terminalStartup(id)).observation, "conflict");
     await assert.rejects(runtime.registerTerminalStartup(id, allocation, block), { code: "conflict" });
     await assert.rejects(runtime.registerTerminalStartup(id, allocation, other), { code: "conflict" });

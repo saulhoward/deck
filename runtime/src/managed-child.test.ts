@@ -31,13 +31,13 @@ test("managed children atomically create ownerless idle task snapshots, deduplic
     const brief = { problem: "own problem", description: "own description" }, title = "Own child";
     const children = await Promise.all(Array.from({ length: 3 }, () => runtime.createManagedChild(parentId, title, "same", brief)));
     const child = children[0]!, id = String(child.id); assert.ok(children.every(c => c.id === child.id));
-    const metadata = (await runtime.harness.snapshot(ChatDoc, child.id, context))!;
+    const metadata = (await runtime.testHarness.snapshot(ChatDoc, child.id, context))!;
     assert.equal(metadata.kind, "task"); assert.equal(metadata.managedParentChatId, parentId);
     assert.equal(metadata.parentChatId, undefined); assert.equal(metadata.ownerTaskId, undefined);
     assert.equal(metadata.machineId, "offline"); assert.equal(metadata.cwd, "/parent exact 🧪");
     assert.equal(metadata.userAgentsMdHash, undefined); assert.equal(metadata.loadedSkills, undefined);
     assert.equal(metadata.agentNameAlgorithm, "wintermute-v1"); assert.ok(metadata.agentRune); assert.notEqual(metadata.agentRune, "Δ");
-    assert.equal((await runtime.harness.commit(tx => tx.conversation(child.id), context))!.owner, undefined);
+    assert.equal((await runtime.testHarness.commit(tx => tx.conversation(child.id), context))!.owner, undefined);
     assert.equal((await runtime.history(id)).items.length, 0); assert.equal((await runtime.activity(id)).busy, false);
     assert.equal((await runtime.terminalStatus(id)).status, "unallocated"); assert.equal(f.faux.state.callCount, calls);
     const snapshot = await child.agent(context), original = await parent.agent(context);
@@ -50,7 +50,7 @@ test("managed children atomically create ownerless idle task snapshots, deduplic
     assert.equal(listed.managedParentChatId, parentId); assert.equal(listed.parentChatId, undefined);
     assert.deepEqual(groupedTasks([{ chatId: "8" }, { chatId: "9", managedParentChatId: "2" }, { chatId: "2" }]).map(c => c.chatId), ["2", "9", "8"]);
     const mainChild = await runtime.createManagedChild(String(runtime.main.id), "Main helper", "main-child");
-    assert.equal((await runtime.harness.snapshot(ChatDoc, mainChild.id, context))!.managedParentChatId, String(runtime.main.id));
+    assert.equal((await runtime.testHarness.snapshot(ChatDoc, mainChild.id, context))!.managedParentChatId, String(runtime.main.id));
     for (const args of [[parentId, "Changed", brief], [String(runtime.main.id), title, brief], [parentId, title, { problem: "changed" }]] as const) await assert.rejects(runtime.createManagedChild(args[0], args[1], "same", args[2]), { code: "conflict" });
     // The ordinary create namespace may reuse the exact request ID.
     assert.notEqual((await runtime.createTask(title, f.options.binding, "same")).id, child.id);
@@ -62,7 +62,7 @@ test("managed children atomically create ownerless idle task snapshots, deduplic
     assert.equal((await runtime.createManagedChild(parentId, title, "same", brief)).id, child.id);
     await runtime.close(); runtime = await f.open(path);
     assert.equal((await runtime.createManagedChild(parentId, title, "same", brief)).id, child.id);
-    assert.equal((await runtime.harness.snapshot(ChatDoc, child.id, context))!.agentName, metadata.agentName);
+    assert.equal((await runtime.testHarness.snapshot(ChatDoc, child.id, context))!.agentName, metadata.agentName);
     assert.equal((await (await runtime.chat(id)).agent(context)).thinkingLevel, "low");
     assert.equal((await runtime.history(id)).items.length, 0);
     f.faux.setResponses([fauxAssistantMessage(fauxToolCall("task_list", { query: title }), { stopReason: "toolUse" }), request => {
@@ -93,7 +93,7 @@ test("managed inheritance freezes explicit enabled and offered restrictions plus
     assert.deepEqual(inherited.tools.map(t => t.name), parent.tools.map(t => t.name));
     assert.deepEqual(inherited.callable.map(t => t.name), parent.callable.map(t => t.name));
     assert.deepEqual(inherited.deferred.map(t => t.name), parent.deferred.map(t => t.name));
-    assert.deepEqual((await runtime.harness.snapshot(AgentDoc, child.id, context))!.tools, ["read", "task_message", "parent_message", "subagent", alias]);
+    assert.deepEqual((await runtime.testHarness.snapshot(AgentDoc, child.id, context))!.tools, ["read", "task_message", "parent_message", "subagent", alias]);
     assert.deepEqual((await runtime.toolProfiles(String(child.id))).profiles, [profileGrant(profile)]);
     await runtime.setToolProfiles({ chatId: parentId, expectedRevision: 1, profiles: [] });
     assert.deepEqual((await runtime.toolProfiles(String(child.id))).profiles, [profileGrant(profile)]);
@@ -128,27 +128,27 @@ test("creation permits nested managed parents but rejects owned/unmanaged/forged
     const captured = (await namedChildren(runtime, mainId))[0]!;
     // Even forged metadata cannot override canonical Pi ownership.
     await (await runtime.chat(captured.chatId)).commit(async tx => { (await tx.doc(ChatDoc, Number(captured.chatId) as typeof child.id)).kind = "task"; }, context);
-    const unmanaged = await runtime.harness.createConversation({ ownership: { kind: "ownerless" } }, context);
+    const unmanaged = await runtime.testHarness.createConversation({ ownership: { kind: "ownerless" } }, context);
     const forgedMain = await runtime.createTask("Forged main", f.options.binding);
     await forgedMain.commit(async tx => { (await tx.doc(ChatDoc, forgedMain.id)).kind = "main"; }, context);
     const grandchild = await runtime.createManagedChild(String(child.id), "Nested", "nested");
-    assert.equal((await runtime.harness.snapshot(ChatDoc, grandchild.id, context))!.managedParentChatId, String(child.id));
+    assert.equal((await runtime.testHarness.snapshot(ChatDoc, grandchild.id, context))!.managedParentChatId, String(child.id));
     for (const parent of [captured.chatId, String(unmanaged.id), String(forgedMain.id)]) await assert.rejects(runtime.createManagedChild(parent, "Rejected", `invalid-${parent}`), { code: "invalid" });
-    assert.equal(await runtime.harness.snapshot(ChatDoc, unmanaged.id, context), undefined);
+    assert.equal(await runtime.testHarness.snapshot(ChatDoc, unmanaged.id, context), undefined);
     await runtime.pauseWorker(f.options.binding.machineId, "maintenance");
     await assert.rejects(runtime.createManagedChild(mainId, "Paused", "paused"), { code: "busy" });
     await runtime.resumeWorker(f.options.binding.machineId, "maintenance");
     const controller = new AbortController(); controller.abort();
     await assert.rejects(runtime.createManagedChild(mainId, "Cancelled", "cancelled", {}, controller.signal), { name: "AbortError" });
-    for (const key of ["paused", "cancelled"]) assert.equal(await runtime.harness.snapshot(ManagedChildRequest, key, context), undefined);
+    for (const key of ["paused", "cancelled"]) assert.equal(await runtime.testHarness.snapshot(ManagedChildRequest, key, context), undefined);
     const count = (await runtime.listChats()).items.length;
-    const commit = runtime.harness.commit.bind(runtime.harness);
-    runtime.harness.commit = (fn, ctx) => commit(tx => fn(new Proxy(tx, { get(target, property) {
+    const commit = runtime.testHarness.commit.bind(runtime.testHarness);
+    runtime.testHarness.commit = (fn, ctx) => commit(tx => fn(new Proxy(tx, { get(target, property) {
       if (property === "createConversation") return async (...args: Parameters<typeof tx.createConversation>) => { await tx.createConversation(...args); throw new Error("Injected creation failure"); };
       const value = Reflect.get(target, property, target); return typeof value === "function" ? value.bind(target) : value;
     } })), ctx);
-    try { await assert.rejects(runtime.createManagedChild(mainId, "Rollback", "rollback"), /Injected/); } finally { runtime.harness.commit = commit; }
-    assert.equal((await runtime.listChats()).items.length, count); assert.equal(await runtime.harness.snapshot(ManagedChildRequest, "rollback", context), undefined);
+    try { await assert.rejects(runtime.createManagedChild(mainId, "Rollback", "rollback"), /Injected/); } finally { runtime.testHarness.commit = commit; }
+    assert.equal((await runtime.listChats()).items.length, count); assert.equal(await runtime.testHarness.snapshot(ManagedChildRequest, "rollback", context), undefined);
     assert.ok(await runtime.createManagedChild(mainId, "Rollback", "rollback"));
     assert.equal(f.faux.state.callCount, 0);
   } finally { await runtime.close(); await rm(root, { recursive: true, force: true }); }

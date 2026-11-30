@@ -73,8 +73,8 @@ test("actual Pi/faux streaming exposes provisional text, then clears during tool
     const entries = (await runtime.history(id)).items.map((entry) => entry.id);
     for (let index = 0; index < 10; index++) assert.doesNotMatch(JSON.stringify(await runtime.progress(id)), /PRIVATE_/);
     assert.deepEqual((await runtime.history(id)).items.map((entry) => entry.id), entries);
-    const unmanaged = await runtime.harness.createConversation({ ownership: { kind: "ownerless" } }, context);
-    await runtime.progress(String(unmanaged.id)); assert.equal(await runtime.harness.snapshot(ChatDoc, unmanaged.id, context), undefined);
+    const unmanaged = await runtime.testHarness.createConversation({ ownership: { kind: "ownerless" } }, context);
+    await runtime.progress(String(unmanaged.id)); assert.equal(await runtime.testHarness.snapshot(ChatDoc, unmanaged.id, context), undefined);
     release.release(); assert.equal((await submission.wait(context)).status, "done");
     assert.equal("generation" in await runtime.progress(id), false);
     const history = JSON.stringify((await runtime.history(id)).items); assert.ok(history.includes(text)); assert.match(history, /FINAL_ANSWER/);

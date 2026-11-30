@@ -9,7 +9,7 @@ import { createModels } from "@earendil-works/pi-ai/models";
 import { fauxProvider, fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-ai/providers/faux";
 import { defineDoc, defineDocFamily, type ConversationId } from "@earendil-works/pi-durable";
 import { ChatDoc, DeckRuntime } from "./deck.js";
-import { agentNameAlgorithms, agentRunes, assignAgentName, assignSubagentName, lookupAgentName, shuffledNameOrder, subagentNameAlgorithm, subagentNamePrefix } from "./agent-names.js";
+import { agentNameAlgorithms, agentRunes, assignAgentName, assignSubagentName, shuffledNameOrder, subagentNameAlgorithm, subagentNamePrefix } from "./agent-names.js";
 import { validAgentName, validStatusBinding, validChatListItem, validTuiSnapshot } from "./generated/contracts.js";
 import { dispatchCall } from "./hub-request.test.support.js";
 import { TuiSession } from "./tui-session.js";
@@ -58,19 +58,19 @@ async function fixture(native = false) {
 test("names are atomic, unique across versions, stable on retry/restart, and not derived from titles", async () => {
   const f = await fixture();
   try {
-    const main = await f.runtime.harness.snapshot(ChatDoc, f.runtime.main.id, context);
+    const main = await f.runtime.testHarness.snapshot(ChatDoc, f.runtime.main.id, context);
     assert.equal(main!.agentName, "hub"); assert.equal(main!.agentNameAlgorithm, "hub-v1"); assert.equal(main!.agentRune, "Δ");
     const bindingOnly = await f.runtime.createTask("Binding only", main!);
-    assert.notEqual((await f.runtime.harness.snapshot(ChatDoc, bindingOnly.id, context))!.agentName, main!.agentName);
-    await assert.rejects(f.runtime.harness.createConversation({ ownership: { kind: "ownerless" }, init: async (tx, id) => {
+    assert.notEqual((await f.runtime.testHarness.snapshot(ChatDoc, bindingOnly.id, context))!.agentName, main!.agentName);
+    await assert.rejects(f.runtime.testHarness.createConversation({ ownership: { kind: "ownerless" }, init: async (tx, id) => {
       const metadata = await tx.doc(ChatDoc, id); Object.assign(metadata, main);
       await assignAgentName(tx, id, metadata);
     } }, context), /already belongs|Invalid saved agent rune/);
     const tasks = await Promise.all(Array.from({ length: 110 }, (_, i) => f.runtime.createTask("Same title", f.options.binding, `request-${i}`)));
-    const saved = await Promise.all(tasks.map(t => f.runtime.harness.snapshot(ChatDoc, t.id, context)));
+    const saved = await Promise.all(tasks.map(t => f.runtime.testHarness.snapshot(ChatDoc, t.id, context)));
     assert.equal(new Set([main, ...saved].map(s => s!.agentName)).size, 111);
     assert.ok(saved.every(s => s!.agentNameAlgorithm === v1.id));
-    const firstName = (await f.runtime.harness.snapshot(ChatDoc, bindingOnly.id, context))!.agentName!;
+    const firstName = (await f.runtime.testHarness.snapshot(ChatDoc, bindingOnly.id, context))!.agentName!;
     assert.deepEqual(new Set([firstName, ...saved.slice(0, 99).map(s => s!.agentName!)]), new Set(Array.from({ length: 100 }, (_, i) => v1.candidate(i))));
     assert.ok(saved.slice(99).every(s => s!.agentName!.endsWith("-2")));
     assert.equal(new Set(saved.slice(0, 86).map(s => s!.agentRune)).size, 86);
@@ -79,30 +79,30 @@ test("names are atomic, unique across versions, stable on retry/restart, and not
     assert.equal((await f.runtime.createTask("Same title", f.options.binding, "request-0")).id, tasks[0]!.id);
     await assert.rejects(f.runtime.createTask("Changed request", f.options.binding, "request-0"), /different arguments/);
     let rolledBackName: string | undefined, rolledBackRune: string | undefined;
-    await assert.rejects(f.runtime.harness.createConversation({ ownership: { kind: "ownerless" }, init: async (tx, id) => {
+    await assert.rejects(f.runtime.testHarness.createConversation({ ownership: { kind: "ownerless" }, init: async (tx, id) => {
       const metadata = await tx.doc(ChatDoc, id); await assignAgentName(tx, id, metadata); rolledBackName = metadata.agentName; rolledBackRune = metadata.agentRune;
       throw new Error("Roll back creation");
     } }, context), /Roll back creation/);
     const next = await f.runtime.createTask("After rollback", f.options.binding);
-    assert.equal((await f.runtime.harness.snapshot(ChatDoc, next.id, context))!.agentName, rolledBackName);
-    assert.equal((await f.runtime.harness.snapshot(ChatDoc, next.id, context))!.agentRune, rolledBackRune);
+    assert.equal((await f.runtime.testHarness.snapshot(ChatDoc, next.id, context))!.agentName, rolledBackName);
+    assert.equal((await f.runtime.testHarness.snapshot(ChatDoc, next.id, context))!.agentRune, rolledBackRune);
     // Reservations are shared across versions, regardless of shuffled order.
     let attempts = 0;
-    const future = await f.runtime.harness.createConversation({ ownership: { kind: "ownerless" }, init: async (tx, id) => {
+    const future = await f.runtime.testHarness.createConversation({ ownership: { kind: "ownerless" }, init: async (tx, id) => {
       const metadata = await tx.doc(ChatDoc, id);
       await assignAgentName(tx, id, metadata, { id: "test-v2", candidate: () => ++attempts === 1 ? firstName : "future-name" });
     } }, context);
-    const futureSaved = await f.runtime.harness.snapshot(ChatDoc, future.id, context);
+    const futureSaved = await f.runtime.testHarness.snapshot(ChatDoc, future.id, context);
     assert.equal(futureSaved!.agentNameAlgorithm, "test-v2");
     assert.equal(attempts, 2); assert.equal(futureSaved!.agentName, "future-name");
     const afterFuture = await f.runtime.createTask("Collision after version change", f.options.binding);
-    const afterSaved = await f.runtime.harness.snapshot(ChatDoc, afterFuture.id, context);
+    const afterSaved = await f.runtime.testHarness.snapshot(ChatDoc, afterFuture.id, context);
     assert.notEqual(afterSaved!.agentName, futureSaved!.agentName);
     assert.ok(validAgentName(afterSaved!.agentName));
     await tasks[0]!.commit(async tx => { (await tx.doc(ChatDoc, tasks[0]!.id)).title = "Renamed title"; }, context);
     await f.restart();
-    assert.equal((await f.runtime.harness.snapshot(ChatDoc, tasks[0]!.id, context))!.agentName, saved[0]!.agentName);
-    assert.deepEqual(await f.runtime.harness.snapshot(ChatDoc, future.id, context), futureSaved);
+    assert.equal((await f.runtime.testHarness.snapshot(ChatDoc, tasks[0]!.id, context))!.agentName, saved[0]!.agentName);
+    assert.deepEqual(await f.runtime.testHarness.snapshot(ChatDoc, future.id, context), futureSaved);
     assert.equal(f.faux.state.callCount, 0);
     const page = await f.runtime.listChats({ limit: 100 });
     assert.ok(page.items.every(item => item.agentName && validChatListItem(item)));
@@ -115,7 +115,7 @@ test("legacy sequential cursors acquire a persisted shuffle without renaming or 
   try {
     const old: Array<{ id: ConversationId; name: string }> = [];
     for (let i = 0; i < 7; i++) {
-      const task = await f.runtime.harness.createConversation({ ownership: { kind: "ownerless" }, init: async (tx, id) => {
+      const task = await f.runtime.testHarness.createConversation({ ownership: { kind: "ownerless" }, init: async (tx, id) => {
         const metadata = await tx.doc(ChatDoc, id);
         Object.assign(metadata, { kind: "task", title: "Legacy", ...f.options.binding });
         await assignAgentName(tx, id, metadata, { id: v1.id, candidate: () => v1.candidate(i) });
@@ -127,15 +127,15 @@ test("legacy sequential cursors acquire a persisted shuffle without renaming or 
     const names = new Set(old.map(task => task.name));
     for (let i = 0; i < 103; i++) {
       const task = await f.runtime.createTask("New", f.options.binding);
-      const saved = (await f.runtime.harness.snapshot(ChatDoc, task.id, context))!;
+      const saved = (await f.runtime.testHarness.snapshot(ChatDoc, task.id, context))!;
       assert.ok(!names.has(saved.agentName!)); names.add(saved.agentName!);
     }
-    const cursor = await f.runtime.harness.snapshot(Cursor, context);
+    const cursor = await f.runtime.testHarness.snapshot(Cursor, context);
     assert.equal(cursor!.order!.length, 100);
     assert.ok(cursor!.next >= 110);
     await f.restart();
-    assert.deepEqual(await f.runtime.harness.snapshot(Cursor, context), cursor);
-    for (const task of old) assert.equal((await f.runtime.harness.snapshot(ChatDoc, task.id, context))!.agentName, task.name);
+    assert.deepEqual(await f.runtime.testHarness.snapshot(Cursor, context), cursor);
+    for (const task of old) assert.equal((await f.runtime.testHarness.snapshot(ChatDoc, task.id, context))!.agentName, task.name);
   } finally { await f.close(); }
 });
 
@@ -143,7 +143,7 @@ test("TUI receives saved names through status and task pages while assistant rol
   const f = await fixture();
   try {
     const task = await f.runtime.createTask("Title remains separate", f.options.binding);
-    const metadata = (await f.runtime.harness.snapshot(ChatDoc, task.id, context))!;
+    const metadata = (await f.runtime.testHarness.snapshot(ChatDoc, task.id, context))!;
     await task.commit(tx => tx.appendEntry(task.id, { kind: "pi.assistant", data: {}, model: [{ role: "assistant", content: [{ type: "text", text: "Retained answer" }], api: "test", provider: "test", model: "test", usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } }, stopReason: "stop", timestamp: 0 }] }), context);
     const command = dispatchCall({ runtime: f.runtime, caller: { kind: "hub" } });
     const ui = new TuiSession(command, String(task.id), f.runtime.hubId, join(f.directory, "drafts"));
@@ -168,7 +168,7 @@ test("child prefixes use both frozen compound components, with deterministic hub
 });
 
 async function namedParent(f: Awaited<ReturnType<typeof fixture>>, name: string) {
-  return f.runtime.harness.createConversation({ ownership: { kind: "ownerless" }, agent: { model: f.options.model, cwd: f.options.binding.cwd }, init: async (tx, id) => {
+  return f.runtime.testHarness.createConversation({ ownership: { kind: "ownerless" }, agent: { model: f.options.model, cwd: f.options.binding.cwd }, init: async (tx, id) => {
     const metadata = await tx.doc(ChatDoc, id);
     Object.assign(metadata, { kind: "task", title: "Parent", ...f.options.binding });
     await assignAgentName(tx, id, metadata, { id: v1.id, candidate: () => name });
@@ -183,9 +183,9 @@ async function namedDelegation(f: Awaited<ReturnType<typeof fixture>>, parentId 
   ]);
   const settled = await (await f.runtime.admit(String(parentId), { requestId, text: "Delegate", mode: "followUp" })).wait(context);
   assert.equal(settled.status, "done");
-  const record = await f.runtime.harness.commit(async tx => (await tx.scanConversations({ ownerConversationId: parentId, order: "descending" }, 1)).items[0], context);
+  const record = await f.runtime.testHarness.commit(async tx => (await tx.scanConversations({ ownerConversationId: parentId, order: "descending" }, 1)).items[0], context);
   assert.ok(record, "delegation must create a canonical Pi-owned child");
-  const metadata = (await f.runtime.harness.snapshot(ChatDoc, record.id, context))!;
+  const metadata = (await f.runtime.testHarness.snapshot(ChatDoc, record.id, context))!;
   assert.equal(metadata.kind, "subagent"); assert.equal(metadata.agentRune, undefined);
   return { record, metadata, requestId };
 }
@@ -199,8 +199,8 @@ test("real children get task briefs and initials, share prefix sequences, and co
   try {
     const dust = await namedParent(f, "dustspill"); const winter = await namedParent(f, "wintermute");
     const watch = await namedParent(f, "winterwatch"); const wire = await namedParent(f, "winterwire");
-    const ordinaryCursor = await f.runtime.harness.snapshot(OrdinaryCursor, context);
-    const runeCursor = await f.runtime.harness.snapshot(TestRuneCursor, context);
+    const ordinaryCursor = await f.runtime.testHarness.snapshot(OrdinaryCursor, context);
+    const runeCursor = await f.runtime.testHarness.snapshot(TestRuneCursor, context);
     const hubChild = await namedDelegation(f);
     const dustChild = await namedDelegation(f, dust.id, "Actual task title");
     const winterChild = await namedDelegation(f, winter.id);
@@ -211,18 +211,18 @@ test("real children get task briefs and initials, share prefix sequences, and co
     assert.equal(dustChild.metadata.agentNameAlgorithm, subagentNameAlgorithm);
     assert.deepEqual(dustChild.metadata.brief, { problem: "Actual task title", description: "Full task\n  with exact details" });
     assert.deepEqual(hubChild.metadata.brief, { problem: "Full task", description: "Full task\n  with exact details" });
-    assert.deepEqual(await f.runtime.harness.snapshot(OrdinaryCursor, context), ordinaryCursor);
-    assert.deepEqual(await f.runtime.harness.snapshot(TestRuneCursor, context), runeCursor);
+    assert.deepEqual(await f.runtime.testHarness.snapshot(OrdinaryCursor, context), ordinaryCursor);
+    assert.deepEqual(await f.runtime.testHarness.snapshot(TestRuneCursor, context), runeCursor);
     // Admission retry reuses the same parent submission/tool task, not a new child.
     assert.equal((await (await f.runtime.admit(String(dust.id), { requestId: dustChild.requestId, text: "Delegate", mode: "followUp" })).wait(context)).status, "done");
-    assert.equal((await f.runtime.harness.commit(tx => tx.scanConversations({ ownerConversationId: dust.id }, 10), context)).items.length, 1);
+    assert.equal((await f.runtime.testHarness.commit(tx => tx.scanConversations({ ownerConversationId: dust.id }, 10), context)).items.length, 1);
     await f.restart();
     for (const child of [hubChild, dustChild, winterChild, watchChild, wireChild]) {
-      assert.deepEqual(await f.runtime.harness.snapshot(ChatDoc, child.record.id, context), child.metadata);
-      assert.equal(await lookupAgentName(f.runtime.harness, child.metadata.agentName!.toLowerCase(), context), child.record.id);
+      assert.deepEqual(await f.runtime.testHarness.snapshot(ChatDoc, child.record.id, context), child.metadata);
+      assert.equal(await f.runtime.agentNamed(child.metadata.agentName!.toLowerCase()), child.record.id);
     }
     assert.equal((await namedDelegation(f, watch.id)).metadata.agentName, "WW003");
-    assert.deepEqual(await f.runtime.harness.snapshot(TestRuneCursor, context), runeCursor);
+    assert.deepEqual(await f.runtime.testHarness.snapshot(TestRuneCursor, context), runeCursor);
   } finally { await f.close(); }
 });
 
@@ -233,11 +233,11 @@ test("child claims are global and case-insensitive, grow beyond 999, and roll ba
     const reserved = await namedParent(f, "ds001"); // Legacy/future algorithms share the same claim bank.
     const first = await namedDelegation(f, dust.id);
     assert.equal(first.metadata.agentName, "DS002");
-    assert.equal(await lookupAgentName(f.runtime.harness, "DS001", context), reserved.id);
-    const cursor = await f.runtime.harness.snapshot(ChildCursor, "DS", context);
-    const runeCursor = await f.runtime.harness.snapshot(TestRuneCursor, context);
+    assert.equal(await f.runtime.agentNamed("DS001"), reserved.id);
+    const cursor = await f.runtime.testHarness.snapshot(ChildCursor, "DS", context);
+    const runeCursor = await f.runtime.testHarness.snapshot(TestRuneCursor, context);
     let rolledBackName: string | undefined;
-    await assert.rejects(f.runtime.harness.commit(async tx => {
+    await assert.rejects(f.runtime.testHarness.commit(async tx => {
       const metadata = await tx.doc(ChatDoc, first.record.id);
       delete metadata.agentName; delete metadata.agentNameAlgorithm;
       await assignSubagentName(tx, first.record.id, metadata, { agentName: "dustspill" });
@@ -245,17 +245,17 @@ test("child claims are global and case-insensitive, grow beyond 999, and roll ba
       throw new Error("Roll back child identity");
     }, context), /Roll back child identity/);
     assert.equal(rolledBackName, "DS003");
-    assert.equal(await lookupAgentName(f.runtime.harness, rolledBackName!, context), undefined);
-    assert.deepEqual(await f.runtime.harness.snapshot(ChildCursor, "DS", context), cursor);
-    assert.deepEqual(await f.runtime.harness.snapshot(ChatDoc, first.record.id, context), first.metadata);
+    assert.equal(await f.runtime.agentNamed(rolledBackName!), undefined);
+    assert.deepEqual(await f.runtime.testHarness.snapshot(ChildCursor, "DS", context), cursor);
+    assert.deepEqual(await f.runtime.testHarness.snapshot(ChatDoc, first.record.id, context), first.metadata);
     assert.equal((await namedDelegation(f, dust.id)).metadata.agentName, rolledBackName);
     await f.runtime.main.commit(async tx => { (await tx.doc(ChildCursor, "DS", null)).next = 999; }, context);
     assert.equal((await namedDelegation(f, dust.id)).metadata.agentName, "DS999");
     const thousand = await namedDelegation(f, dust.id);
     assert.equal(thousand.metadata.agentName, "DS1000");
-    assert.deepEqual(await f.runtime.harness.snapshot(TestRuneCursor, context), runeCursor);
+    assert.deepEqual(await f.runtime.testHarness.snapshot(TestRuneCursor, context), runeCursor);
     await f.restart();
-    assert.deepEqual(await f.runtime.harness.snapshot(ChatDoc, thousand.record.id, context), thousand.metadata);
+    assert.deepEqual(await f.runtime.testHarness.snapshot(ChatDoc, thousand.record.id, context), thousand.metadata);
     assert.equal((await namedDelegation(f, dust.id)).metadata.agentName, "DS1001");
   } finally { await f.close(); }
 });
@@ -275,10 +275,10 @@ test("global name lookup is strictly read-only on hits, misses and invalid input
   try {
     const parent = await namedParent(f, "dustspill"); const child = await namedDelegation(f, parent.id);
     const before = nameStorage(join(f.directory, "pi.sqlite"));
-    for (const name of ["hub", "HUB", "Hub"]) assert.equal(await lookupAgentName(f.runtime.harness, name, context), f.runtime.main.id);
-    for (const name of ["dustspill", "DUSTSPILL", "DustSpill"]) assert.equal(await lookupAgentName(f.runtime.harness, name, context), parent.id);
-    for (const name of ["DS001", "ds001", "Ds001"]) assert.equal(await lookupAgentName(f.runtime.harness, name, context), child.record.id);
-    for (const name of ["missing", "ZZ999999", "", " DS001", "DS001\n", "x".repeat(65), "\x1b[31mhub"]) assert.equal(await lookupAgentName(f.runtime.harness, name, context), undefined);
+    for (const name of ["hub", "HUB", "Hub"]) assert.equal(await f.runtime.agentNamed(name), f.runtime.main.id);
+    for (const name of ["dustspill", "DUSTSPILL", "DustSpill"]) assert.equal(await f.runtime.agentNamed(name), parent.id);
+    for (const name of ["DS001", "ds001", "Ds001"]) assert.equal(await f.runtime.agentNamed(name), child.record.id);
+    for (const name of ["missing", "ZZ999999", "", " DS001", "DS001\n", "x".repeat(65), "\x1b[31mhub"]) assert.equal(await f.runtime.agentNamed(name), undefined);
     assert.deepEqual(nameStorage(join(f.directory, "pi.sqlite")), before);
   } finally { await f.close(); }
 });

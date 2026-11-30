@@ -113,7 +113,7 @@ test("owned delegation inherits only parent's grants; active work blocks grant c
     assert.equal(calls,1);const child=(await runtime.listChats()).items.find(c=>c.parentChatId===id)!;assert.ok(child);
     assert.deepEqual((await runtime.toolProfiles(child.chatId)).profiles,[profileGrant(profile)]);
     await assert.rejects(runtime.setToolProfiles({chatId:child.chatId,expectedRevision:1,profiles:[]}),/independent/);
-    assert.deepEqual((await runtime.harness.snapshot(McpGrantsDoc,(await runtime.chat(child.chatId)).id,context))?.profiles,[profileGrant(profile)]);
+    assert.deepEqual((await runtime.testHarness.snapshot(McpGrantsDoc,(await runtime.chat(child.chatId)).id,context))?.profiles,[profileGrant(profile)]);
   }finally{release.resolve();await runtime.close();await rm(root,{recursive:true,force:true});}
 });
 

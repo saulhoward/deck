@@ -22,7 +22,7 @@ async function setup(read: HostFiles["call"]) {
     return { ok: true, code: "allocated", output: JSON.stringify({ version: 1, ...plan, sessionId: `session:${uuid}`, windowId: `window:${uuid}`, blockId: `block:${uuid}`, readiness: "not_checked" }) };
   } } });
   const chat = await runtime.createTask("Inspect", binding, "task"); const id = String(chat.id);
-  const taskId = await runtime.allocateTerminal(id, "allocation", target); await runtime.harness.waitForTask(taskId, context);
+  const taskId = await runtime.allocateTerminal(id, "allocation", target); await runtime.testHarness.waitForTask(taskId, context);
   return { runtime, id, chat, calls: () => calls, close: async () => { await runtime.close(); await rm(root, { recursive: true, force: true }); } };
 }
 function observation(args: Parameters<HostFiles["call"]>[3], state = "running", patch = {}): FileResult {
@@ -34,12 +34,12 @@ test("fresh internal inspection preserves provenance/history and writes no Pi re
   const local = await setup(async (_binding, _id, _operation, args) => observation(args));
   try {
     const binding = await local.runtime.terminalBinding(local.id); const history = await local.runtime.history(local.id);
-    let writes = 0; const unsubscribe = local.runtime.harness.subscribeCommits((publication) => { writes += publication.changes.length; });
+    let writes = 0; const unsubscribe = local.runtime.testHarness.subscribeCommits((publication) => { writes += publication.changes.length; });
     const first = await local.runtime.inspectTerminal(local.id); const second = await local.runtime.inspectTerminal(local.id);
     assert.equal(first.status, "sampled"); assert.equal(first.observation?.state, "running"); assert.notEqual(first.requestId, second.requestId); assert.equal(local.calls(), 2);
     assert.deepEqual(await local.runtime.terminalBinding(local.id), binding); assert.deepEqual(await local.runtime.history(local.id), history);
     assert.equal((await local.runtime.terminalStartup(local.id)).observation, "not_observed"); assert.equal(writes, 0); unsubscribe();
-    assert.equal((await local.runtime.harness.inspect(context)).tasks.length, 0);
+    assert.equal((await local.runtime.testHarness.inspect(context)).tasks.length, 0);
     assert.equal((await local.runtime.inspectTerminal(String(local.runtime.main.id))).status, "unbound");
     assert.equal(local.calls(), 2); // No label lookup/adoption for absent bindings.
   } finally { await local.close(); }
@@ -88,7 +88,7 @@ test("inspection caps active reads at four and suppresses a late result after ca
   const local = await setup(async (_binding, id, _op, args) => { assert.ok(!ids.has(id)); ids.add(id); if (ids.size === 4) entered.release(); await release.promise; return observation(args, "missing_session"); });
   try {
     const chats = [local.id];
-    for (let i = 0; i < 4; i++) { const chat = await local.runtime.createTask(`Task ${i}`, binding, `task-${i}`); const id = String(chat.id); const task = await local.runtime.allocateTerminal(id, `allocate-${i}`, target); await local.runtime.harness.waitForTask(task, context); chats.push(id); }
+    for (let i = 0; i < 4; i++) { const chat = await local.runtime.createTask(`Task ${i}`, binding, `task-${i}`); const id = String(chat.id); const task = await local.runtime.allocateTerminal(id, `allocate-${i}`, target); await local.runtime.testHarness.waitForTask(task, context); chats.push(id); }
     const abort = new AbortController(); const reads = chats.slice(0, 4).map((id, index) => local.runtime.inspectTerminal(id, index === 0 ? abort.signal : undefined));
     await entered.promise; await assert.rejects(local.runtime.inspectTerminal(chats[4]!), { code: "busy" });
     abort.abort(); release.release(); const results = await Promise.all(reads);

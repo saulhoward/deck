@@ -79,7 +79,7 @@ test("brief creation is exact, idempotent, idle, centrally retained and keeps ti
     assert.equal((await runtime.createTask("Title", { machineId: worker, cwd: "/remote path" }, "new", undefined, brief)).id, task.id);
     await assert.rejects(runtime.createTask("Title", { machineId: worker, cwd: "/remote path" }, "new", undefined, { ...brief, problem: brief.problem.trim() }), { code: "conflict" });
     await assert.rejects(runtime.createTask("Old", options.binding, "old", undefined, { problem: "" }), { code: "conflict" });
-    assert.deepEqual((await runtime.harness.snapshot(ChatDoc, task.id, context))?.brief, brief);
+    assert.deepEqual((await runtime.testHarness.snapshot(ChatDoc, task.id, context))?.brief, brief);
     assert.match((await task.agent(context)).instructions!, /Problem 日本語/);
     assert.equal((await runtime.history(String(task.id))).items.length, 0); assert.equal(faux.state.callCount, 0);
     const listing = await runtime.listChats({ includeObservations: true });
@@ -127,7 +127,7 @@ test("hub model explicitly chooses registered host and brief, then task reports 
     assert.equal((await inputs(runtime, String(runtime.main.id))).length, before);
     await assert.rejects(runtime.admit(String(runtime.main.id), { ...report, origin: { ...report.origin!, chatId: String(runtime.main.id) } }), { code: "conflict" });
     assert.equal((await runtime.listChats()).items.length, 2);
-    assert.equal((await runtime.harness.snapshot(ChatDoc, (await runtime.chat(taskId)).id, context))?.machineId, worker);
+    assert.equal((await runtime.testHarness.snapshot(ChatDoc, (await runtime.chat(taskId)).id, context))?.machineId, worker);
   } finally { await runtime.close(); await rm(directory, { recursive: true, force: true }); }
 });
 
@@ -220,10 +220,10 @@ test("host selection is hub-only and explicit registration is not enrollment or 
       assert.equal((await (await runtime.admit(String(chat.id), { requestId: args.title, text: "Try", mode: "followUp" })).wait(context)).status, "done");
     }
     assert.equal((await runtime.listChats()).items.length, 2);
-    assert.equal((await runtime.harness.snapshot(ChatDoc, task.id, context))?.machineId, local);
+    assert.equal((await runtime.testHarness.snapshot(ChatDoc, task.id, context))?.machineId, local);
     assert.deepEqual((await runtime.hosts()).items.map(i => i.machineId), [local, worker]);
     const before = (await inputs(runtime, String(runtime.main.id))).length;
-    await runtime.harness.commit(async tx => { (await tx.doc(ChatDoc, runtime.main.id)).kind = "task"; }, context); // Labels cannot turn the canonical hub into a task target.
+    await runtime.testHarness.commit(async tx => { (await tx.doc(ChatDoc, runtime.main.id)).kind = "task"; }, context); // Labels cannot turn the canonical hub into a task target.
     faux.setResponses([fauxAssistantMessage(fauxToolCall("task_message", { chatId: String(runtime.main.id), text: "NOT_A_TASK_TARGET" }), { stopReason: "toolUse" }), request => {
       assert.equal(request.messages.at(-1)?.role, "toolResult"); assert.match(text(request.messages.at(-1)), /not main/i); return fauxAssistantMessage("Canonical hub refused");
     }]);

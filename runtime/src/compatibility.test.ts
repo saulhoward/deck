@@ -61,7 +61,7 @@ test("idle upgrades retain identity, bindings, creation/admission receipts and i
     const oldImplementation = runtime.implementation; await runtime.close();
     runtime = await DeckRuntime.open(path, { ...options, implementation: B, admissionGuard: async () => { throw new Error("Auth unavailable"); } });
     assert.equal(runtime.hubId, hubId); assert.notEqual(runtime.implementation, oldImplementation);
-    assert.equal((await runtime.harness.snapshot(ImplementationDoc, context))!.digest, runtime.implementation);
+    assert.equal((await runtime.testHarness.snapshot(ImplementationDoc, context))!.digest, runtime.implementation);
     assert.equal((await runtime.admit(id, request)).id, first.id);
     assert.equal((await runtime.createTask("Original task", options.binding, "creation")).id, task.id);
     assert.deepEqual((await runtime.history(id)).items.find((entry) => entry.kind === "deck.input")!.data, capture);
@@ -80,9 +80,9 @@ test("global parked/background work blocks upgrade even when main activity is id
     const stamp = runtime.implementation; await runtime.close();
     await assert.rejects(DeckRuntime.open(path, { ...options, implementation: B }), (error: unknown) => error instanceof CompatibilityError && !error.message.includes("Offline work"));
     runtime = await DeckRuntime.open(path, options);
-    assert.equal((await runtime.harness.snapshot(ImplementationDoc, context))!.digest, stamp);
-    assert.ok((await runtime.harness.inspect(context)).tasks.some((task) => task.record.id === taskId));
-    await runtime.harness.abortTask(taskId, context); await runtime.harness.waitForTask(taskId, context);
+    assert.equal((await runtime.testHarness.snapshot(ImplementationDoc, context))!.digest, stamp);
+    assert.ok((await runtime.testHarness.inspect(context)).tasks.some((task) => task.record.id === taskId));
+    await runtime.testHarness.abortTask(taskId, context); await runtime.testHarness.waitForTask(taskId, context);
     await runtime.close(); runtime = await DeckRuntime.open(path, { ...options, implementation: B });
     assert.notEqual(runtime.implementation, stamp); assert.equal(faux.state.callCount, 0);
   } finally { await runtime.close(); await rm(directory, { recursive: true, force: true }); }

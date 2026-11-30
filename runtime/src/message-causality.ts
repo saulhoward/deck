@@ -1,8 +1,7 @@
 // Causality is captured at the generation's committed cutoff, never inferred from
 // model text or the conversation's later inputs. Missing legacy provenance fails closed.
-import { defineDoc, GenerationTask, hook, type ToolExecutionApi, type EntryId, type Cursor } from "@earendil-works/pi-durable";
+import { defineDoc, GenerationTask, hook, type Harness, type ToolExecutionApi, type EntryId, type Cursor } from "@earendil-works/pi-durable";
 import type { Context } from "@earendil-works/chord";
-import type { DeckRuntime } from "./deck.js";
 import { validMessageChain, validPiId, type MessageChain } from "./generated/contracts.js";
 export type { MessageChain } from "./generated/contracts.js";
 export const MAX_MESSAGE_HOPS = 8;
@@ -13,9 +12,10 @@ const request = (v: unknown): v is string => typeof v === "string" && v.length >
 export function validChain(c: unknown): c is MessageChain {
   const v = object(c); return validMessageChain(c) && validPiId(v.rootChatId) && request(v.rootRequestId) && validPiId(v.replyToChatId) && request(v.replyToRequestId) && Number.isInteger(v.hop) && v.hop >= 0 && v.hop <= MAX_MESSAGE_HOPS;
 }
-export function messageCausality(runtime: () => DeckRuntime) {
+// The hook API has no commit, so the runtime lends this hook its harness.
+export function messageCausality(harness: () => Harness) {
   return hook(GenerationTask, { beforeRequest: async (_request, api, context) => {
-    await runtime().harness.commit(async tx => {
+    await harness().commit(async tx => {
       // Null is also durable: unknown origin cannot become a fresh human chain on retry.
       const record = await tx.task(api.taskId); const state = object(record?.state); const checkpoint = object(state.checkpoint);
       if (record?.kind !== GenerationTask.definition.name || checkpoint.phase !== "request" || !Number.isSafeInteger(checkpoint.cutoff)) return;

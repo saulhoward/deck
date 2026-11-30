@@ -35,9 +35,9 @@ const runtime = await DeckRuntime.open(path, {
 });
 try {
   const id = String(runtime.main.id);
-  if (!await runtime.harness.snapshot(InstructionRequest, runtime.main.id, "load", context)) await runtime.configure(id, { instructions: "BEFORE" });
+  if (!await runtime.testHarness.snapshot(InstructionRequest, runtime.main.id, "load", context)) await runtime.configure(id, { instructions: "BEFORE" });
   const taskId = await runtime.importInstructions(id, "load");
-  const settled = await runtime.harness.waitForTask(taskId, context);
+  const settled = await runtime.testHarness.waitForTask(taskId, context);
   assert.equal(settled.state.outcome.status, "completed");
   if (settled.state.outcome.status !== "completed") throw new Error("Import did not complete");
   const result = settled.state.outcome.result;
@@ -53,6 +53,6 @@ try {
     assert.equal((await (await runtime.admit(id, { requestId: "after-import", text: "Hello", mode: "followUp" })).wait(context)).status, "done");
   }
   assert.equal(await runtime.importInstructions(id, "load"), taskId);
-  assert.equal((await runtime.harness.commit((tx) => tx.scanTasks({ kind: IMPORT_KIND }, 10), context)).items.length, 1);
+  assert.equal((await runtime.testHarness.commit((tx) => tx.scanTasks({ kind: IMPORT_KIND }, 10), context)).items.length, 1);
   console.log(JSON.stringify({ taskId: String(taskId), reads, calls: faux.state.callCount, result }));
 } finally { await runtime.close(); await files.close(); }

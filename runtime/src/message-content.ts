@@ -1,5 +1,4 @@
 import { createHash } from "node:crypto";
-import { BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
 import type { EntryId, EntryRecord } from "@earendil-works/pi-durable";
 import type { DeckRuntime } from "./deck.js";
 import { DeckError } from "./deck-error.js";
@@ -49,7 +48,7 @@ export async function messageContent(runtime: DeckRuntime, args: MessageContentA
   const chat = await runtime.chat(args.chatId);
   // Exact immutable ID lookup, never latest/text matching or a nearby row. A
   // global Pi entry read is scoped before any private payload is projected.
-  const entry = await runtime.harness.commit(tx => tx.entry(Number(args.entryId) as EntryId), context);
+  const entry = await runtime.entry(Number(args.entryId) as EntryId);
   if (!entry || entry.conversationId !== chat.id || String(entry.id) !== args.entryId) throw new DeckError("not_found", "Retained message not found in this conversation");
   const bytes = Buffer.from(retainedMessageText(entry));
   if (args.offset > bytes.length || (args.offset < bytes.length && (bytes[args.offset]! & 0xc0) === 0x80)) throw new DeckError("invalid", "Message offset is outside the export or not a UTF-8 boundary");

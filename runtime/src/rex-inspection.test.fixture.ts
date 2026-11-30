@@ -13,7 +13,7 @@ const runtime = await DeckRuntime.open(args[0]!, { models, model, binding, imple
 try {
   const chat = await runtime.createTask("Inspection", binding, "chat"); const id = String(chat.id);
   const taskId = await runtime.allocateTerminal(id, "allocate", { executable: join(root, "fake-rex"), server: "unix:///tmp/deck-rex-fake.sock", hostId: REX_UUID, instanceId: REX_UUID, client: await realpath(process.env.DECK_TEST_BINARY!), port: 52800 });
-  const task = await runtime.harness.waitForTask(taskId, context); assert.equal(task.state.outcome.status, "completed");
+  const task = await runtime.testHarness.waitForTask(taskId, context); assert.equal(task.state.outcome.status, "completed");
   const saved = await runtime.terminalBinding(id); assert.ok(saved);
   const receipts = await readdir(join(root, "worker/operations")); const receipt = await readFile(join(root, "worker/operations", `${taskId}.json`), "utf8");
   const states: Record<string, string> = {};
@@ -41,6 +41,6 @@ try {
   const after = await readdir(join(root, "worker/operations"));
   assert.deepEqual(after.sort(), [...receipts, "9001.json"].sort()); // Read IDs never enter the native journal.
   assert.equal((await readFile(join(root, "created"), "utf8")).trim(), "create");
-  assert.equal((await runtime.harness.inspect(context)).tasks.length, 0);
+  assert.equal((await runtime.testHarness.inspect(context)).tasks.length, 0);
   console.log(JSON.stringify(states));
 } finally { await runtime.close(); await files.close(); }

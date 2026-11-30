@@ -32,7 +32,7 @@ test("public instruction admission/status preserve frozen binding, task identity
     const chatId = String(runtime.main.id); const binding = (await command("status")).result.binding;
     const args = { chatId, requestId: "wire-import", machineId: binding.machineId, cwd: binding.cwd };
     assert.deepEqual((await command("instruction_status")).result, { version: 1, chatId, source: null, import: null });
-    assert.equal(await runtime.harness.snapshot(InstructionSourceDoc, runtime.main.id, context), undefined);
+    assert.equal(await runtime.testHarness.snapshot(InstructionSourceDoc, runtime.main.id, context), undefined);
     assert.equal((await command("import_instructions", { ...args, cwd: "/changed" })).error.code, "settings_changed");
     assert.equal((await command("import_instructions", { ...args, path: "other.md" })).error.code, "invalid");
     const ack = (await command("import_instructions", args)).result;

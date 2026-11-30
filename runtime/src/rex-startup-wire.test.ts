@@ -29,8 +29,8 @@ test("Rex startup wire requires explicit hub and exact intent/block arguments; n
     assert.equal((await runtime.terminalStartup(id)).observation, "not_observed");
     const ack = await send("rex_startup", args, runtime.hubId); assert.equal(ack.ok, true); assert.ok(validRexStartupAck(ack.result)); assert.equal(ack.result.observation, "unbound"); assert.equal(ack.result.live, "not_checked");
     assert.deepEqual(await send("rex_startup", args, runtime.hubId), ack);
-    release.release(); await runtime.harness.waitForTask(task, context);
+    release.release(); await runtime.testHarness.waitForTask(task, context);
     assert.equal((await runtime.terminalStartup(id)).observation, "unbound"); assert.equal(await runtime.terminalBinding(id), undefined); assert.deepEqual((await runtime.history(id)).items, []);
-    const tasks = await runtime.harness.commit((tx) => tx.scanTasks({ conversationId: chat.id }, 100), context); assert.equal(tasks.items.length, 1);
+    const tasks = await runtime.testHarness.commit((tx) => tx.scanTasks({ conversationId: chat.id }, 100), context); assert.equal(tasks.items.length, 1);
   } finally { release.release(); input.end(); await serving; decoder.destroy(); output.destroy(); await runtime.close(); await rm(directory, { recursive: true, force: true }); }
 });

@@ -1,10 +1,13 @@
 // Bounded read projections of committed Pi state. They write nothing.
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
-import { InboxDoc, LiveDoc, type ConversationId, type Harness } from "@earendil-works/pi-durable";
+import { AgentDoc, InboxDoc, LiveDoc, type ConversationId, type Harness } from "@earendil-works/pi-durable";
 import { agentStatus } from "./agent-status.js";
+import { agentNameFields } from "./agent-names.js";
+import type { Caller } from "./command-semantics.js";
+import type { Result } from "./ipc.js";
 import { ChatDoc } from "./chat-doc.js";
 import type { DeckRuntime } from "./deck.js";
-import { validAgentName, validAgentRune, type ActivitySnapshot, type ManagedChildSnapshot, type SubagentSnapshot } from "./generated/contracts.js";
+import { validAgentName, validAgentRune, type ActivitySnapshot, type ManagedChildSnapshot, type StatusSnapshot, type SubagentSnapshot, type ToolInventory } from "./generated/contracts.js";
 import { independentDeckChat } from "./managed-child.js";
 import { projectProgress } from "./progress.js";
 import { prefixUnits } from "./view-text.js";
@@ -108,5 +111,25 @@ export class Views {
       tools: tools.slice(0, 32).map((tool) => ({ callId: prefixUnits(tool.callId, 128), name: prefixUnits(tool.name, 80), status: tool.status, ...(tool.taskId === undefined ? {} : { taskId: String(tool.taskId) }), nested: "parentTaskId" in tool })),
       omittedTools: Math.max(0, primary.length + nested.length - 32), compactions: live?.compactions?.length ?? 0, compactionFailed: !!live?.compactionFailure,
     };
+  }
+
+  // The status command. Task clients see a narrower projection than the hub.
+  async status(chatId: string | undefined, caller: Caller): Promise<Result<StatusSnapshot>> {
+    const runtime = this.runtime;
+    const taskClient = caller.kind !== "hub";
+    const chat = chatId === undefined ? runtime.main : await runtime.chat(chatId);
+    const saved = await this.harness.snapshot(ChatDoc, chat.id, context);
+    const model = (await chat.agent(context)).model;
+    const savedAgent = await this.harness.snapshot(AgentDoc, chat.id, context);
+    const record = await this.harness.commit(tx => tx.conversation(chat.id), context);
+    const managed = (caller.kind === "hub" || ("chatId" in caller && caller.chatId === String(chat.id))) && independentDeckChat(record, saved, runtime.main.id);
+    let inventory: { toolInventory?: ToolInventory; toolInventoryStatus: "ready" | "unavailable" };
+    try { inventory = { toolInventory: await runtime.toolInventory(String(chat.id)), toolInventoryStatus: "ready" }; }
+    catch { inventory = { toolInventoryStatus: "unavailable" }; } // No stale/partial projection or diagnostic payload.
+
+    // Project Deck metadata without rewriting retained documents. Pi model
+    // parameters and global inspection records remain compatible opaque data.
+    const binding = saved && { ...agentNameFields(saved), machineId: saved.machineId, cwd: saved.cwd, kind: saved.kind, title: saved.title, ...(saved.parentChatId === undefined ? {} : { parentChatId: saved.parentChatId }), ...(saved.ownerTaskId === undefined ? {} : { ownerTaskId: saved.ownerTaskId }), ...(saved.managedParentChatId === undefined ? {} : { managedParentChatId: saved.managedParentChatId }), ...(saved.brief ? { brief: saved.brief } : {}) };
+    return { ...inventory, ...(runtime.authentication ? { authentication: runtime.authentication } : {}), ...(!taskClient && runtime.localMachineId ? { machineId: runtime.localMachineId } : {}), implementation: runtime.implementation, hubId: runtime.hubId, ...(managed && saved?.kind === "task" && savedAgent?.cwd === saved.cwd && runtime.supportsHereAdoption(saved.machineId) ? { rexHereAdopt: 1 } : {}), ...(managed ? { managedChildren: 1 } : {}), ...(taskClient ? {} : { hostInventory: 1, rexAdopt: 1 }), rexOpen: runtime.rexClient && runtime.localFiles ? 1 : 0, mainChatId: String(runtime.main.id), chatId: String(chat.id), ...(binding ? { binding } : {}), ...(taskClient ? {} : { activity: await this.harness.inspect(context) }), ...(model ? { provider: model.provider, model: taskClient ? { provider: model.provider, modelId: model.modelId } : model } : {}), tools: runtime.localFiles ? "native-files + bash" : "offline" };
   }
 }

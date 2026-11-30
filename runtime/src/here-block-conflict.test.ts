@@ -39,12 +39,12 @@ async function fixture() {
   const unrelated = await runtime.createTask("No Rex allocation", binding);
   const allocate = async (saved = target, chat = original, replacement?: { priorTaskId: number }) => {
     const id = await runtime.allocateTerminal(String(chat.id), randomUUID(), saved, undefined, undefined, replacement);
-    await runtime.harness.waitForTask(id, context); return id;
+    await runtime.testHarness.waitForTask(id, context); return id;
   };
   const capture = async () => JSON.stringify({
-    tasks: await runtime.harness.commit(tx => tx.scanTasks({ kind: REX_KIND }, 100), context),
+    tasks: await runtime.testHarness.commit(tx => tx.scanTasks({ kind: REX_KIND }, 100), context),
     chats: await Promise.all([original, selected, unrelated].map(async chat => ({
-      chat: await runtime.harness.snapshot(ChatDoc, chat.id, context), agent: await runtime.harness.snapshot(AgentDoc, chat.id, context), rex: await runtime.harness.snapshot(RexDoc, chat.id, context), history: await runtime.history(String(chat.id)),
+      chat: await runtime.testHarness.snapshot(ChatDoc, chat.id, context), agent: await runtime.testHarness.snapshot(AgentDoc, chat.id, context), rex: await runtime.testHarness.snapshot(RexDoc, chat.id, context), history: await runtime.history(String(chat.id)),
     }))),
   });
   const refuse = async (saved = here()) => {
@@ -52,10 +52,10 @@ async function fixture() {
     await assert.rejects(runtime.allocateTerminal(String(selected.id), requestId, saved), { code: "conflict" });
     assert.equal(await capture(), before, "original metadata and outcomes remain byte-for-byte unchanged; no task or chat input added");
     assert.equal(calls.length, count);
-    assert.equal(await runtime.harness.snapshot(RexDoc, selected.id, context), undefined);
-    assert.equal(await runtime.harness.snapshot(RexRequest, selected.id, requestId, context), undefined);
-    assert.equal(await runtime.harness.snapshot(RexHereBlock, blockKey(binding.machineId, saved), context), undefined, "failed admission rolls back the staged global reservation");
-    assert.equal(await runtime.harness.snapshot(RexDoc, unrelated.id, context), undefined);
+    assert.equal(await runtime.testHarness.snapshot(RexDoc, selected.id, context), undefined);
+    assert.equal(await runtime.testHarness.snapshot(RexRequest, selected.id, requestId, context), undefined);
+    assert.equal(await runtime.testHarness.snapshot(RexHereBlock, blockKey(binding.machineId, saved), context), undefined, "failed admission rolls back the staged global reservation");
+    assert.equal(await runtime.testHarness.snapshot(RexDoc, unrelated.id, context), undefined);
   };
   return { runtime, original, selected, unrelated, allocate, capture, refuse, calls,
     uncertain: (value: boolean) => { uncertain = value; }, block: (value: string) => { nextBlock = value; }, hold: (value: () => Promise<void>) => { hold = value; },
@@ -68,7 +68,7 @@ test("HERE refuses confirmed ordinary allocations without a HERE index, includin
   try {
     await f.allocate();
     const saved = here({ server: "unix:///tmp/mock%2Drex.sock" });
-    assert.equal(await f.runtime.harness.snapshot(RexHereBlock, blockKey(binding.machineId, saved), context), undefined);
+    assert.equal(await f.runtime.testHarness.snapshot(RexHereBlock, blockKey(binding.machineId, saved), context), undefined);
     // Current cwd is not physical block identity; use the retained allocation scope.
     await f.original.commit(async tx => { (await tx.doc(ChatDoc, f.original.id)).cwd = "/later/workspace"; }, context);
     await f.refuse(saved);
@@ -81,10 +81,10 @@ for (const state of ["pending", "uncertain"] as const) test(`HERE refuses a lega
     f.uncertain(true);
     if (state === "pending") f.hold(async () => { entered.release(); await release.promise; });
     const id = await f.runtime.allocateTerminal(String(f.original.id), "legacy-wizard", { ...target, bootstrap: { id: randomUUID(), root: "/old/deck-root", blockId } });
-    if (state === "pending") await within(entered.promise); else await f.runtime.harness.waitForTask(id, context);
-    assert.equal((await f.runtime.harness.snapshot(RexDoc, f.original.id, context))?.binding, undefined);
+    if (state === "pending") await within(entered.promise); else await f.runtime.testHarness.waitForTask(id, context);
+    assert.equal((await f.runtime.testHarness.snapshot(RexDoc, f.original.id, context))?.binding, undefined);
     await f.refuse();
-    release.release(); await f.runtime.harness.waitForTask(id, context);
+    release.release(); await f.runtime.testHarness.waitForTask(id, context);
   } finally { release.release(); await f.close(); }
 });
 
@@ -96,7 +96,7 @@ test("HERE retains ordinary historical block conflicts after replacement", async
       f.block(`block:${randomUUID()}`);
       id = await f.allocate(target, f.original, { priorTaskId: id });
     }
-    const doc = await f.runtime.harness.snapshot(RexDoc, f.original.id, context);
+    const doc = await f.runtime.testHarness.snapshot(RexDoc, f.original.id, context);
     assert.notEqual(doc?.binding?.blockId, blockId); assert.notEqual(doc?.previousBinding?.blockId, blockId);
     await f.refuse(); // The immutable allocated result is still a permanent fence.
   } finally { await f.close(); }
@@ -107,7 +107,7 @@ test("HERE refuses reconciled allocations, previous bindings and older reconcili
   try {
     f.uncertain(true); let id = await f.allocate();
     const proof = await f.runtime.reconcileTerminal(String(f.original.id), "retained-native-proof");
-    const settled = await f.runtime.harness.waitForTask(proof, context);
+    const settled = await f.runtime.testHarness.waitForTask(proof, context);
     assert.equal(settled.state.outcome.status, "completed");
     assert.equal(settled.state.outcome.result.status, "reconciled");
     await f.refuse();
@@ -117,9 +117,9 @@ test("HERE refuses reconciled allocations, previous bindings and older reconcili
       id = await f.allocate(target, f.original, { priorTaskId: id });
       await f.refuse();
     }
-    const doc = await f.runtime.harness.snapshot(RexDoc, f.original.id, context);
+    const doc = await f.runtime.testHarness.snapshot(RexDoc, f.original.id, context);
     assert.notEqual(doc?.binding?.blockId, blockId); assert.notEqual(doc?.previousBinding?.blockId, blockId);
-    assert.deepEqual(await f.runtime.harness.getTask(proof, context), settled);
+    assert.deepEqual(await f.runtime.testHarness.getTask(proof, context), settled);
   } finally { await f.close(); }
 });
 
@@ -134,12 +134,12 @@ for (const scope of ["block", "machine", "server", "host", "instance"] as const)
     if (scope === "server") saved = { ...saved, server: "unix:///tmp/other-rex.sock" };
     if (scope === "host") saved = { ...saved, hostId: randomUUID() };
     if (scope === "instance") saved = { ...saved, instanceId: randomUUID() };
-    const before = JSON.stringify(await f.runtime.harness.snapshot(RexDoc, f.original.id, context));
+    const before = JSON.stringify(await f.runtime.testHarness.snapshot(RexDoc, f.original.id, context));
     await f.allocate(saved, chat);
-    const old = await f.runtime.harness.snapshot(RexDoc, f.original.id, context), adopted = await f.runtime.harness.snapshot(RexDoc, chat.id, context);
+    const old = await f.runtime.testHarness.snapshot(RexDoc, f.original.id, context), adopted = await f.runtime.testHarness.snapshot(RexDoc, chat.id, context);
     assert.ok(adopted?.binding); assert.equal(adopted.binding.sessionId, old?.binding?.sessionId, "a shared session is not a block conflict");
     assert.equal(JSON.stringify(old), before); assert.deepEqual((await f.runtime.history(String(chat.id))).items, []);
-    for (const untouched of [f.unrelated, f.runtime.main]) assert.equal(await f.runtime.harness.snapshot(RexDoc, untouched.id, context), undefined);
+    for (const untouched of [f.unrelated, f.runtime.main]) assert.equal(await f.runtime.testHarness.snapshot(RexDoc, untouched.id, context), undefined);
   } finally { await f.close(); }
 });
 
@@ -150,7 +150,7 @@ test("HERE task-only history scan never creates empty RexDocs, even for legacy t
     await f.original.commit(tx => tx.retireDoc(RexDoc, f.original.id), context);
     await f.refuse(); // Historical task proof works without its old current doc.
     await f.allocate(here({ bootstrap: { ...here().bootstrap!, blockId: `block:${randomUUID()}` } }), f.selected);
-    for (const chat of [f.original, f.unrelated, f.runtime.main]) assert.equal(await f.runtime.harness.snapshot(RexDoc, chat.id, context), undefined);
+    for (const chat of [f.original, f.unrelated, f.runtime.main]) assert.equal(await f.runtime.testHarness.snapshot(RexDoc, chat.id, context), undefined);
   } finally { await f.close(); }
 });
 
@@ -164,7 +164,7 @@ test("HERE bounded admission scan rolls back every staged fence; exact receipt r
   try {
     const saved = here(), request = randomUUID();
     const id = await f.runtime.allocateTerminal(String(f.selected.id), request, saved);
-    await f.runtime.harness.waitForTask(id, context);
+    await f.runtime.testHarness.waitForTask(id, context);
     storage.scanTasks = async (query, limit, cursor, ctx) => {
       if (query.kind !== REX_KIND) return scan(query, limit, cursor, ctx);
       assert.equal(limit, 100); scans++;
@@ -176,14 +176,14 @@ test("HERE bounded admission scan rolls back every staged fence; exact receipt r
     const attempt = randomUUID();
     await assert.rejects(f.runtime.allocateTerminal(String(f.original.id), attempt, rejected), { code: "conflict", message: "Rex allocation history exceeds the safe adoption scan limit" });
     assert.equal(scans, 100); assert.equal(f.calls.length, 1);
-    assert.equal(await f.runtime.harness.snapshot(RexDoc, f.original.id, context), undefined);
-    assert.equal(await f.runtime.harness.snapshot(RexRequest, f.original.id, attempt, context), undefined);
-    assert.equal(await f.runtime.harness.snapshot(RexHereBlock, blockKey(binding.machineId, rejected), context), undefined);
+    assert.equal(await f.runtime.testHarness.snapshot(RexDoc, f.original.id, context), undefined);
+    assert.equal(await f.runtime.testHarness.snapshot(RexRequest, f.original.id, attempt, context), undefined);
+    assert.equal(await f.runtime.testHarness.snapshot(RexHereBlock, blockKey(binding.machineId, rejected), context), undefined);
     storage.scanTasks = scan;
-    assert.equal((await f.runtime.harness.commit(tx => tx.scanTasks({ kind: REX_KIND }, 100), context)).items.length, 1);
+    assert.equal((await f.runtime.testHarness.commit(tx => tx.scanTasks({ kind: REX_KIND }, 100), context)).items.length, 1);
     // The same request can succeed when the scan completes: no poisoned receipt.
     const fresh = await f.runtime.allocateTerminal(String(f.original.id), attempt, rejected);
-    await f.runtime.harness.waitForTask(fresh, context);
+    await f.runtime.testHarness.waitForTask(fresh, context);
     assert.deepEqual((await f.runtime.history(String(f.original.id))).items, []);
   } finally { storage.scanTasks = scan; await f.close(); }
 });
@@ -192,7 +192,7 @@ test("HERE canonical scan follows both kind cursors without opening any document
   const f = await fixture();
   try {
     await f.allocate();
-    const record = (await f.runtime.harness.commit(tx => tx.scanTasks({ kind: REX_KIND }, 100), context)).items[0]!;
+    const record = (await f.runtime.testHarness.commit(tx => tx.scanTasks({ kind: REX_KIND }, 100), context)).items[0]!;
     const queries: string[] = [];
     const tx = { scanTasks: async (query, limit, cursor) => {
       assert.equal(limit, 100); queries.push(query.kind!);

@@ -26,7 +26,7 @@ for (const mode of ["killed", "clean exit", "in-flight killed", "active shell ki
       setInterval(()=>{if(existsSync(database+'.exit'))process.exit(0)},20);
       ${mode === "failed harness" ? `const {DeckRuntime}=await import(${JSON.stringify(pathToFileURL(resolve("runtime/dist/deck.js")).href)});
         const open=DeckRuntime.open; DeckRuntime.open=async(...args)=>{const runtime=await open(...args);
-          Object.defineProperty(runtime.harness,'closed',{value:new Promise(resolve=>{setInterval(()=>{if(existsSync(database+'.fail'))resolve({reason:'failed',error:new Error('PRIVATE_FAILURE_SENTINEL')})},20)})});console.error(${JSON.stringify(observerMarker)});return runtime};
+          Object.defineProperty(runtime.testHarness,'closed',{value:new Promise(resolve=>{setInterval(()=>{if(existsSync(database+'.fail'))resolve({reason:'failed',error:new Error('PRIVATE_FAILURE_SENTINEL')})},20)})});console.error(${JSON.stringify(observerMarker)});return runtime};
         await import(${JSON.stringify(pathToFileURL(resolve("runtime/dist/main.js")).href)});` : ""}
       ${mode === "active shell killed" ? `const {PipeFiles}=await import(${JSON.stringify(pathToFileURL(resolve("runtime/dist/host-files.js")).href)});
         const tools=new PipeFiles(Number(args[6]),Number(args[7]),Number(args[8]));

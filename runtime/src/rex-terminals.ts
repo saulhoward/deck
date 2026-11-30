@@ -29,7 +29,7 @@ export class RexTerminals {
   constructor(
     private readonly runtime: DeckRuntime, private readonly harness: Harness, private readonly line: AdmissionLine,
     private readonly config: RuntimeConfig, private readonly extensions: InstalledExtensions,
-  ) { this.inspector = new RexInspector(runtime, config.host); }
+  ) { this.inspector = new RexInspector(runtime, harness, config.host); }
 
   // Legacy internal admission retains its one-attempt rule. Only explicit public
   // open/reopen opts into a new attempt; accepted native operations never replay.
@@ -324,5 +324,11 @@ export class RexTerminals {
   async terminalStartup(id: string) {
     const chat = await this.runtime.chat(id);
     return rexStartup(id, await this.harness.snapshot(RexDoc, chat.id, context));
+  }
+
+  // The saved Rex document and the allocation task it names.
+  async terminalAttempt(id: ConversationId) {
+    const doc = await this.harness.snapshot(RexDoc, id, context);
+    return { doc, task: doc?.taskId ? await this.harness.getTask(doc.taskId as TaskId, context) : undefined };
   }
 }

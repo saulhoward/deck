@@ -1,12 +1,9 @@
 // Hub-only worker-link endpoint. Uses the existing Harness/dispatch and durable
 // admission identities; never a second command store, executor or retry queue.
 import { Socket } from "node:net";
-import { BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
-import { AgentDoc, type TaskId } from "@earendil-works/pi-durable";
-import { ChatDoc } from "./chat-doc.js";
 import { DeckError } from "./deck-error.js";
 import type { DeckRuntime } from "./deck.js";
-import { RexDoc, REX_KIND, type RexInput } from "./rex-allocation.js";
+import { REX_KIND, type RexInput } from "./rex-allocation.js";
 import { dispatch } from "./ipc.js";
 import { launcherResponse } from "./launcher-hub.js";
 import { validWorkerFrame, validRexRegistration } from "./remote-contracts.js";
@@ -28,11 +25,10 @@ export async function taskClientResponse(runtime: DeckRuntime, machineId: string
     try {
       if (scope.hubId !== runtime.hubId || request.hubId !== scope.hubId || !validPiId(scope.chatId) || scope.chatId === String(runtime.main.id)) refuse();
       const chat = await runtime.chat(scope.chatId);
-      const record = await runtime.harness.commit(tx => tx.conversation(chat.id), context);
-      const [binding, agent, doc] = await Promise.all([runtime.harness.snapshot(ChatDoc, chat.id, context), runtime.harness.snapshot(AgentDoc, chat.id, context), runtime.harness.snapshot(RexDoc, chat.id, context)]);
-      const task = doc?.taskId ? await runtime.harness.getTask(doc.taskId as TaskId, context) : undefined;
+      const binding = await runtime.machineTask(chat.id, machineId);
+      const { doc, task } = await runtime.terminalAttempt(chat.id);
       const input = task?.input as RexInput | undefined;
-      if (!record || record.owner || binding?.kind !== "task" || binding.machineId !== machineId || agent?.cwd !== binding.cwd ||
+      if (!binding ||
           !doc || doc.allocationId !== scope.allocationId || task?.kind !== REX_KIND || task.conversationId !== chat.id ||
           input?.binding.machineId !== machineId || input.binding.cwd !== binding.cwd || !validRexAllocationPlan(input.plan) ||
           input.plan.hubId !== scope.hubId || input.plan.chatId !== scope.chatId || input.plan.allocationId !== scope.allocationId ||

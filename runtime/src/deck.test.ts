@@ -37,16 +37,16 @@ function gate() {
 test("chat discovery pages canonical Pi records, preserves offline bindings and resumes after reopen without creating metadata", async () => {
   await fixture(async (runtime, options, path, faux) => {
     const first = await runtime.createTask("First", options.binding, "first-task");
-    const unmanaged = await runtime.harness.createConversation({ ownership: { kind: "ownerless" } }, context);
+    const unmanaged = await runtime.testHarness.createConversation({ ownership: { kind: "ownerless" } }, context);
     const offline = await runtime.createTask("Offline task", { machineId: "offline-worker", cwd: "/saved/work" }, "offline-task");
     const last = await runtime.createTask("Last", options.binding, "last-task");
     const page1 = await runtime.listChats({ limit: 2 });
     assert.deepEqual(page1.items.map((chat) => chat.chatId), [String(runtime.main.id), String(first.id)]);
     assert.equal(page1.next, String(first.id)); assert.equal(validResult("list_chats", { limit: 2 }, page1, undefined), true);
     const page2 = await runtime.listChats({ limit: 2, after: page1.next! });
-    const named = await runtime.harness.snapshot(ChatDoc, offline.id, context);
+    const named = await runtime.testHarness.snapshot(ChatDoc, offline.id, context);
     assert.deepEqual(page2.items, [{ chatId: String(offline.id), kind: "task", title: "Offline task", machineId: "offline-worker", cwd: "/saved/work", agentName: named!.agentName, agentNameAlgorithm: named!.agentNameAlgorithm, agentRune: named!.agentRune }]);
-    assert.equal(await runtime.harness.snapshot(ChatDoc, unmanaged.id, context), undefined);
+    assert.equal(await runtime.testHarness.snapshot(ChatDoc, unmanaged.id, context), undefined);
     assert.equal(validResult("list_chats", { limit: 2, after: page1.next! }, page2, undefined), true);
     const sparse = await runtime.listChats({ limit: 1, after: String(first.id) });
     assert.equal(sparse.items.length, 0); assert.equal(sparse.next, String(unmanaged.id));
@@ -60,7 +60,7 @@ test("chat discovery pages canonical Pi records, preserves offline bindings and 
       assert.deepEqual(page3.items.map((chat) => chat.chatId), [String(last.id)]);
       assert.equal(page3.next, undefined); assert.equal(validResult("list_chats", { limit: 2, after: page2.next! }, page3, undefined), true);
       assert.equal((await reopened.listChats()).items.length, 4);
-      assert.equal(await reopened.harness.snapshot(ChatDoc, unmanaged.id, context), undefined);
+      assert.equal(await reopened.testHarness.snapshot(ChatDoc, unmanaged.id, context), undefined);
       assert.equal(faux.state.callCount, 0);
     } finally { await reopened.close(); }
   });
@@ -235,7 +235,7 @@ test("durable admissions deduplicate concurrent retries, reject conflicts and su
     try {
       assert.equal(reopened.main.id, runtime.main.id);
       assert.equal(reopened.hubId, runtime.hubId);
-      assert.equal((await reopened.harness.snapshot(ChatDoc, reopened.main.id, context))?.machineId, "worker-a");
+      assert.equal((await reopened.testHarness.snapshot(ChatDoc, reopened.main.id, context))?.machineId, "worker-a");
       assert.equal((await reopened.admit(id, input("r1"))).id, first.id);
       assert.equal(faux.state.callCount, 1);
       await assert.rejects(reopened.admit(id, input("new-without-auth")), /Auth unavailable/);
@@ -297,9 +297,9 @@ test("unadmitted reservation refuses settings drift across reopen; restoring cho
 test("agent status projects canonical idle, settled answers and failures without exposing diagnostics or executing work", async () => {
   await fixture(async (runtime, options, path, faux) => {
     const id = String(runtime.main.id);
-    const inboxBefore = await runtime.harness.snapshot(InboxDoc, runtime.main.id, context);
+    const inboxBefore = await runtime.testHarness.snapshot(InboxDoc, runtime.main.id, context);
     assert.deepEqual((await runtime.activity(id, true)).agentStatus, { state: "idle" });
-    assert.deepEqual(await runtime.harness.snapshot(InboxDoc, runtime.main.id, context), inboxBefore);
+    assert.deepEqual(await runtime.testHarness.snapshot(InboxDoc, runtime.main.id, context), inboxBefore);
     assert.equal((await runtime.activity(id)).agentStatus, undefined); // Older clients receive the original view.
     faux.setResponses([fauxAssistantMessage("Answer"), fauxAssistantMessage("", { stopReason: "error", errorMessage: "INVALID_REQUEST_PRIVATE_DIAGNOSTIC" })]);
     await (await runtime.admit(id, input("answer"))).wait(context); await runtime.main.waitForIdle(context);
@@ -368,7 +368,7 @@ test("task context is separate and its host binding and model survive reopen", a
       const chat = await reopened.createTask("Fix parser", { machineId: "offline-worker", cwd: "/project" }, "create-task");
       assert.equal(chat.id, task.id);
       assert.deepEqual((await chat.agent(context)).model, options.model);
-      assert.equal((await reopened.harness.snapshot(ChatDoc, chat.id, context))?.machineId, "offline-worker");
+      assert.equal((await reopened.testHarness.snapshot(ChatDoc, chat.id, context))?.machineId, "offline-worker");
     } finally { await reopened.close(); }
   });
 });

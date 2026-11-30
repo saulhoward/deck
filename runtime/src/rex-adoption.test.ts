@@ -26,7 +26,7 @@ test("bootstrap allocation is a canonical Pi task: exact retries, conflict fence
     const plan: RexPlan = JSON.parse(String(args.plan)); plans.push(plan);
     return { ok: true, code: "allocated", output: JSON.stringify({ version: 1, server: plan.server, hostId: plan.hostId, instanceId: plan.instanceId, sessionId: plan.sessionId ?? sid, windowId: wid, blockId: !wrongBlock && plan.bootstrap ? plan.bootstrap.blockId : `block:${randomUUID()}`, hubId: plan.hubId, chatId: plan.chatId, allocationId: plan.allocationId, readiness: "not_checked" }) };
   } } });
-  const settled = async (id: string) => runtime.harness.waitForTask(Number(id) as TaskId<RexResult>, context);
+  const settled = async (id: string) => runtime.testHarness.waitForTask(Number(id) as TaskId<RexResult>, context);
   try {
     const chatId = String((await runtime.createTask("Exact", binding)).id);
     const args = { chatId, requestId: randomUUID(), port: 52800, target, bootstrap };

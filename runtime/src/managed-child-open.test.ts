@@ -39,12 +39,12 @@ async function fixture(remote = false) {
   const path = join(root, "pi.sqlite"); let runtime = await f.open(path);
   const parent = await runtime.createTask("Parent", binding), parentId = String(parent.id);
   const initial = await runtime.openTerminal({ chatId: parentId, requestId: randomUUID(), port: 52800, target });
-  await runtime.harness.waitForTask(Number(initial.taskId) as TaskId, context);
+  await runtime.testHarness.waitForTask(Number(initial.taskId) as TaskId, context);
   const child = await runtime.createManagedChild(parentId, "Child", randomUUID()), childId = String(child.id);
   const args = { chatId: parentId, childId, requestId: randomUUID(), port: 52800 };
   return { get runtime() { return runtime; }, parent, parentId, child, childId, args, plans, reads, states, faux: f.faux,
     setClient: (next: typeof client) => { client = next; }, fail: (next: boolean) => { failed = next; }, hold: (next?: Promise<void>) => { wait = next; },
-    settle: (id: string) => runtime.harness.waitForTask(Number(id) as TaskId, context),
+    settle: (id: string) => runtime.testHarness.waitForTask(Number(id) as TaskId, context),
     reopen: async () => { await runtime.close(); runtime = await f.open(path); },
     close: async () => { await runtime.close(); await rm(root, { recursive: true, force: true }); },
   };
@@ -53,8 +53,8 @@ async function fixture(remote = false) {
 for (const remote of [false, true]) test(`managed child open uses parent's exact session/cwd with its OWN allocation and ${remote ? "current worker" : "local"} client, never parent input or mutation`, async () => {
   const f = await fixture(remote);
   try {
-    const before = await f.runtime.harness.snapshot(RexDoc, f.parent.id, context);
-    const parentMeta = await f.runtime.harness.snapshot(ChatDoc, f.parent.id, context), parentAgent = await f.runtime.harness.snapshot(AgentDoc, f.parent.id, context);
+    const before = await f.runtime.testHarness.snapshot(RexDoc, f.parent.id, context);
+    const parentMeta = await f.runtime.testHarness.snapshot(ChatDoc, f.parent.id, context), parentAgent = await f.runtime.testHarness.snapshot(AgentDoc, f.parent.id, context);
     f.setClient({ executable: "/upgraded/deck", socket: "/private/new-worker.sock" });
     const request = { version: 1 as const, id: randomUUID(), command: "open_managed_child" as const, args: f.args, hubId: f.runtime.hubId };
     const opened = await dispatch(request, { runtime: f.runtime, caller: { kind: "task", chatId: f.parentId, started: true } });
@@ -66,9 +66,9 @@ for (const remote of [false, true]) test(`managed child open uses parent's exact
     for (const key of ["executable", "server", "hostId", "instanceId"] as const) assert.equal(plan[key], target[key]);
     assert.equal(plan.client, remote ? "/upgraded/deck" : "/local/deck"); assert.equal(plan.workerSocket, remote ? "/private/new-worker.sock" : undefined); assert.equal(plan.bootstrap, undefined);
     assert.equal((await f.runtime.terminalBinding(f.childId))!.cwd, parentMeta!.cwd);
-    assert.deepEqual(await f.runtime.harness.snapshot(RexDoc, f.parent.id, context), before);
-    assert.deepEqual(await f.runtime.harness.snapshot(ChatDoc, f.parent.id, context), parentMeta);
-    assert.deepEqual(await f.runtime.harness.snapshot(AgentDoc, f.parent.id, context), parentAgent);
+    assert.deepEqual(await f.runtime.testHarness.snapshot(RexDoc, f.parent.id, context), before);
+    assert.deepEqual(await f.runtime.testHarness.snapshot(ChatDoc, f.parent.id, context), parentMeta);
+    assert.deepEqual(await f.runtime.testHarness.snapshot(AgentDoc, f.parent.id, context), parentAgent);
     assert.deepEqual((await f.runtime.history(f.childId)).items, []); assert.deepEqual((await f.runtime.history(f.parentId)).items, []); assert.equal(f.faux.state.callCount, 0);
     // A managed child can itself parent/open a nested child in the same session.
     const nested = await f.runtime.createManagedChild(f.childId, "Nested", randomUUID());
@@ -88,7 +88,7 @@ test("lost/replayed managed open ACK deduplicates across restart and cannot reta
     const sibling = await f.runtime.createManagedChild(f.parentId, "Sibling", randomUUID());
     await assert.rejects(f.runtime.openManagedChild({ ...f.args, childId: String(sibling.id) }), { code: "conflict" });
     const parent = await f.runtime.chat(f.parentId);
-    const saved = (await f.runtime.harness.snapshot(RexDoc, parent.id, context))!;
+    const saved = (await f.runtime.testHarness.snapshot(RexDoc, parent.id, context))!;
     await parent.commit(async tx => { (await tx.doc(RexDoc, parent.id)).binding!.sessionId = `session:${randomUUID()}`; }, context);
     await assert.rejects(f.runtime.openManagedChild(f.args), { code: "conflict" });
     await parent.commit(async tx => { Object.assign(await tx.doc(RexDoc, parent.id), saved); }, context);
@@ -129,7 +129,7 @@ test("unbound --here parents, unavailable sessions, foreign/forged/captured chil
     for (const state of ["pending", "unavailable", "identity_changed", "inconclusive", "missing_session"] as const) {
       f.states.set(parentBinding.blockId, state);
       await assert.rejects(f.runtime.openManagedChild(f.args), /unavailable or unconfirmed/);
-      assert.equal(await f.runtime.harness.snapshot(ManagedChildOpenRequest, f.args.requestId, context), undefined);
+      assert.equal(await f.runtime.testHarness.snapshot(ManagedChildOpenRequest, f.args.requestId, context), undefined);
     }
     f.states.clear();
     const unbound = await f.runtime.createTask("Here", { machineId: machine, cwd: "/exact saved 日本語 workspace" }), unboundId = String(unbound.id);
@@ -154,7 +154,7 @@ test("managed opening rechecks the outer parent guard after native inspection an
     const rejected = assert.rejects(opening, /revoked parent/);
     await within(entered.promise); revoked = true; release.release(); await rejected;
     assert.equal(f.plans.length, 1); assert.equal((await f.runtime.terminalStatus(f.childId)).status, "unallocated");
-    assert.equal(await f.runtime.harness.snapshot(ManagedChildOpenRequest, f.args.requestId, context), undefined);
+    assert.equal(await f.runtime.testHarness.snapshot(ManagedChildOpenRequest, f.args.requestId, context), undefined);
   } finally { release.release(); await f.close(); }
 });
 
@@ -176,7 +176,7 @@ test("managed allocation rechecks parent session and direct relation after an in
 test("plausible forged parent Rex binding and a child's preexisting different session never authorize same-session allocation", async () => {
   const f = await fixture();
   try {
-    const saved = (await f.runtime.harness.snapshot(RexDoc, f.parent.id, context))!;
+    const saved = (await f.runtime.testHarness.snapshot(RexDoc, f.parent.id, context))!;
     await f.parent.commit(async tx => { (await tx.doc(RexDoc, f.parent.id)).binding!.blockId = `block:${randomUUID()}`; }, context);
     await assert.rejects(f.runtime.openManagedChild(f.args), /unavailable or unconfirmed/);
     assert.equal(f.reads.length, 0, "native reads require retained allocation provenance first");
@@ -185,6 +185,6 @@ test("plausible forged parent Rex binding and a child's preexisting different se
     const foreign = await f.runtime.openTerminal({ chatId: f.childId, requestId: randomUUID(), port: 52800, target }); await f.settle(foreign.taskId);
     assert.notEqual((await f.runtime.terminalBinding(f.childId))!.sessionId, saved.binding!.sessionId);
     await assert.rejects(f.runtime.openManagedChild(f.args), /does not belong to the parent's saved session/);
-    assert.equal(f.plans.length, 2); assert.equal(await f.runtime.harness.snapshot(ManagedChildOpenRequest, f.args.requestId, context), undefined);
+    assert.equal(f.plans.length, 2); assert.equal(await f.runtime.testHarness.snapshot(ManagedChildOpenRequest, f.args.requestId, context), undefined);
   } finally { await f.close(); }
 });

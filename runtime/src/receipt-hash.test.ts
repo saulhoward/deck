@@ -40,10 +40,10 @@ test("creation receipts keep their pre-table hashes through the IPC parse, and a
     await send("3", "create_managed_child", { requestId: "child-empty-problem", parentChatId: parentId, title: "Child", problem: "" });
     await send("4", "create_managed_child", { requestId: "child-problem-only", parentChatId: parentId, problem: "Fix the thing", description: "" });
     const hashes = {
-      "task-empty-problem": (await runtime.harness.snapshot(TaskRequest, "task-empty-problem", context))?.hash,
-      "task-no-brief": (await runtime.harness.snapshot(TaskRequest, "task-no-brief", context))?.hash,
-      "child-empty-problem": (await runtime.harness.snapshot(ManagedChildRequest, "child-empty-problem", context))?.hash,
-      "child-problem-only": (await runtime.harness.snapshot(ManagedChildRequest, "child-problem-only", context))?.hash,
+      "task-empty-problem": (await runtime.testHarness.snapshot(TaskRequest, "task-empty-problem", context))?.hash,
+      "task-no-brief": (await runtime.testHarness.snapshot(TaskRequest, "task-no-brief", context))?.hash,
+      "child-empty-problem": (await runtime.testHarness.snapshot(ManagedChildRequest, "child-empty-problem", context))?.hash,
+      "child-problem-only": (await runtime.testHarness.snapshot(ManagedChildRequest, "child-problem-only", context))?.hash,
     };
     assert.deepEqual(hashes, pinned);
     assert.notEqual(hashes["task-empty-problem"], hashes["task-no-brief"]);

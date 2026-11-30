@@ -26,7 +26,7 @@ test("model task inspection pages canonical chats, reads offline history/activit
   let runtime = await DeckRuntime.open(join(directory, "pi.sqlite"), options);
   try {
     let task = await runtime.createTask("Parser work", { machineId: "offline", cwd: "/saved" });
-    const unmanaged = await runtime.harness.createConversation({ ownership: { kind: "ownerless" } }, context);
+    const unmanaged = await runtime.testHarness.createConversation({ ownership: { kind: "ownerless" } }, context);
     await task.commit(async (tx) => {
       for (let i = 0; i < 7; i++) await tx.appendEntry(task.id, { kind: "deck.input", data: { text: `retained-${i}`, capture: "CAPTURE_MUST_NOT_LEAK" } });
     }, context);
@@ -67,7 +67,7 @@ test("model task inspection pages canonical chats, reads offline history/activit
     assert.equal(faux.state.callCount, 6); assert.equal(effects, 0);
     assert.equal((await runtime.listChats()).items.length, 2);
     assert.equal((await runtime.history(String(task.id))).items.length, 7);
-    assert.equal(await runtime.harness.snapshot(ChatDoc, unmanaged.id, context), undefined);
+    assert.equal(await runtime.testHarness.snapshot(ChatDoc, unmanaged.id, context), undefined);
     // Explicit unmanaged IDs and malformed IDs produce tool errors, not new metadata/work.
     faux.setResponses([
       fauxAssistantMessage(fauxToolCall("task_history", { chatId: String(unmanaged.id) }), { stopReason: "toolUse" }),
@@ -75,7 +75,7 @@ test("model task inspection pages canonical chats, reads offline history/activit
       (request) => { assert.equal(lastResult(request).isError, true); return fauxAssistantMessage("Errors handled"); },
     ]);
     await (await runtime.admit(String(runtime.main.id), { requestId: "invalid", text: "Invalid reads", mode: "followUp" })).wait(context);
-    assert.equal(effects, 0); assert.equal(await runtime.harness.snapshot(ChatDoc, unmanaged.id, context), undefined);
+    assert.equal(effects, 0); assert.equal(await runtime.testHarness.snapshot(ChatDoc, unmanaged.id, context), undefined);
     await task.commit(async (tx) => {
       for (let i = 0; i < 20; i++) await tx.appendEntry(task.id, { kind: "deck.input", data: { text: "\u0001".repeat(3000) } });
     }, context);

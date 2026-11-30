@@ -1,8 +1,4 @@
-import { BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
-import { AgentDoc } from "@earendil-works/pi-durable";
 import type { DeckRuntime } from "./deck.js";
-import { ChatDoc } from "./chat-doc.js";
-import { lookupAgentName } from "./agent-names.js";
 import { DeckError } from "./deck-error.js";
 import type { SubagentViewArgs, SubagentViewOperation, SubagentViewReply } from "./generated/contracts.js";
 
@@ -12,18 +8,13 @@ import type { SubagentViewArgs, SubagentViewOperation, SubagentViewReply } from 
 export async function subagentView(runtime: DeckRuntime, args: SubagentViewArgs, read: (operation: SubagentViewOperation, childId: string) => Promise<unknown>): Promise<SubagentViewReply> {
   const refuse = () => new DeckError("not_found", "No coherent direct subagent with that name/ID for this parent");
   const parent = await runtime.chat(args.chatId);
-  const id = args.name === undefined ? args.childId : await lookupAgentName(runtime.harness, args.name, context);
+  const id = args.name === undefined ? args.childId : await runtime.agentNamed(args.name);
   if (id === undefined) throw refuse();
   const child = await runtime.chat(String(id));
   const verify = async () => {
-    const owned = await runtime.harness.commit(async tx => {
-      const record = await tx.conversation(child.id), owner = record?.owner;
-      return owner?.conversationId === parent.id && (await tx.task(owner.taskId))?.conversationId === parent.id ? owner : undefined;
-    }, context);
+    const owned = await runtime.ownedBy(child.id, parent.id);
     if (!owned) throw refuse();
-    const [saved, binding, agent, parentAgent] = await Promise.all([
-      runtime.harness.snapshot(ChatDoc, child.id, context), runtime.harness.snapshot(ChatDoc, parent.id, context), runtime.harness.snapshot(AgentDoc, child.id, context), runtime.harness.snapshot(AgentDoc, parent.id, context),
-    ]);
+    const [{ binding: saved, agent }, { binding, agent: parentAgent }] = await Promise.all([runtime.savedChat(child.id), runtime.savedChat(parent.id)]);
     if (!saved || !binding || saved.kind !== "subagent" || saved.parentChatId !== args.chatId || saved.ownerTaskId !== String(owned.taskId) || saved.machineId !== binding.machineId || saved.cwd !== binding.cwd || agent?.cwd !== saved.cwd || parentAgent?.cwd !== binding.cwd) throw refuse();
   };
   const childId = String(child.id);

@@ -45,7 +45,7 @@ test("installed package runs hub, lazy provider imports and native tools outside
       const runtime = await DeckRuntime.open(args[0], {models:provider.models,model:provider.model,binding,hostFiles:tools,environment:()=>{throw new Error('No local fallback');}});
       try {
         const imported=await runtime.importInstructions(String(runtime.main.id),'package-import');
-        const settled=await runtime.harness.waitForTask(imported,context);
+        const settled=await runtime.testHarness.waitForTask(imported,context);
         assert.equal(settled.state.outcome.status,'completed'); assert.equal(settled.state.outcome.result.status,'applied');
         assert.equal(await runtime.importInstructions(String(runtime.main.id),'package-import'),imported);
         assert.equal((await runtime.instructionSource(String(runtime.main.id))).path,'AGENTS.md');

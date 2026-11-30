@@ -62,11 +62,11 @@ test("managed child IPC creates only an idle ownerless task and projects exact b
     assert.deepEqual(ack, { chatId: ack.chatId, parentChatId, brief });
     assert.ok(Number(ack.chatId) > Number(parentChatId));
     assert.equal(create.mock.callCount(), 1); assert.deepEqual(create.mock.calls[0]!.arguments, [parentChatId, args.title, args.requestId, brief]);
-    const child = await f.runtime.chat(ack.chatId), saved = (await f.runtime.harness.snapshot(ChatDoc, child.id, context))!;
+    const child = await f.runtime.chat(ack.chatId), saved = (await f.runtime.testHarness.snapshot(ChatDoc, child.id, context))!;
     assert.equal(saved.kind, "task"); assert.equal(saved.managedParentChatId, parentChatId);
     assert.equal(saved.parentChatId, undefined); assert.equal(saved.ownerTaskId, undefined);
     assert.deepEqual(saved.brief, brief); assert.equal(saved.title, args.title);
-    assert.equal((await f.runtime.harness.commit(tx => tx.conversation(child.id), context))!.owner, undefined);
+    assert.equal((await f.runtime.testHarness.commit(tx => tx.conversation(child.id), context))!.owner, undefined);
     const status = result<StatusSnapshot>(await f.channel.call("status", { chatId: ack.chatId }));
     assert.equal(status.binding!.managedParentChatId, parentChatId); assert.equal(status.binding!.kind, "task");
     assert.equal(status.binding!.machineId, binding.machineId); assert.equal(status.binding!.cwd, binding.cwd);
@@ -85,7 +85,7 @@ test("managed child IPC creates only an idle ownerless task and projects exact b
       assert.equal((await f.runtime.activity(id)).busy, false);
       assert.equal((await f.runtime.terminalStatus(id)).status, "unallocated");
     }
-    assert.equal(await f.runtime.harness.snapshot(RexDoc, child.id, context), undefined);
+    assert.equal(await f.runtime.testHarness.snapshot(RexDoc, child.id, context), undefined);
     assert.equal(admit.mock.callCount(), 0); assert.equal(rex.mock.callCount(), 0);
     assert.equal(f.faux.state.callCount, 0); assert.deepEqual(f.effects, []);
   } finally { await f.close(); }

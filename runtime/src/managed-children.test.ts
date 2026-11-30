@@ -24,7 +24,7 @@ async function fixture(run: (runtime: DeckRuntime, path: string, faux: ReturnTyp
 const sample = async (runtime: DeckRuntime, parent = String(runtime.main.id)) => (await runtime.activity(parent, false, false, true)).children;
 // Legacy records need no migration, auxiliary index, input or name allocation.
 async function legacy(runtime: DeckRuntime, parent: string | undefined, count: number) {
-  return runtime.harness.commit(async tx => {
+  return runtime.testHarness.commit(async tx => {
     const ids: ConversationId[] = [];
     for (let i = 0; i < count; i++) {
       const record = await tx.createConversation({ ownership: { kind: "ownerless" } });
@@ -56,16 +56,16 @@ test("managed children discover only direct independent tasks, including metadat
     const [captured] = await namedChildren(runtime, parentId);
     const capturedId = Number(captured!.chatId) as ConversationId;
     // Canonical Pi ownership wins even over coherent forged Deck task metadata.
-    await runtime.harness.commit(async tx => Object.assign(await tx.doc(ChatDoc, capturedId), { kind: "task", managedParentChatId: parentId, parentChatId: undefined, ownerTaskId: undefined }), context);
-    const unmanaged = await runtime.harness.createConversation({ ownership: { kind: "ownerless" } }, context);
+    await runtime.testHarness.commit(async tx => Object.assign(await tx.doc(ChatDoc, capturedId), { kind: "task", managedParentChatId: parentId, parentChatId: undefined, ownerTaskId: undefined }), context);
+    const unmanaged = await runtime.testHarness.createConversation({ ownership: { kind: "ownerless" } }, context);
     await legacy(runtime, undefined, 1);
-    const metadata = (await runtime.harness.snapshot(ChatDoc, child.id, context))!;
+    const metadata = (await runtime.testHarness.snapshot(ChatDoc, child.id, context))!;
     assert.equal(metadata.title, metadata.agentName);
     for (const id of [parent.id, child.id, manual.id, old, foreign.id, grandchild.id]) assert.deepEqual((await runtime.history(String(id))).items, []);
     const before = stored(path), scans: unknown[][] = [], metadataReads: ConversationId[] = [];
-    const commit = runtime.harness.commit.bind(runtime.harness), snapshot = runtime.harness.snapshot.bind(runtime.harness);
+    const commit = runtime.testHarness.commit.bind(runtime.testHarness), snapshot = runtime.testHarness.snapshot.bind(runtime.testHarness);
     let inCommit = false;
-    const mockedCommit = t.mock.method(runtime.harness, "commit", (fn: (tx: Tx) => unknown, ctx: typeof context) => {
+    const mockedCommit = t.mock.method(runtime.testHarness, "commit", (fn: (tx: Tx) => unknown, ctx: typeof context) => {
       assert.equal(inCommit, false);
       return commit(async tx => {
         inCommit = true;
@@ -76,10 +76,10 @@ test("managed children discover only direct independent tasks, including metadat
         } })); } finally { inCommit = false; }
       }, ctx);
     });
-    const mockedSnapshot = t.mock.method(runtime.harness, "snapshot", (token: unknown, id: unknown, ...rest: unknown[]) => {
+    const mockedSnapshot = t.mock.method(runtime.testHarness, "snapshot", (token: unknown, id: unknown, ...rest: unknown[]) => {
       assert.equal(inCommit, false, "metadata snapshot must be outside commit");
       if (token === ChatDoc) metadataReads.push(id as ConversationId);
-      return Reflect.apply(snapshot, runtime.harness, [token, id, ...rest]);
+      return Reflect.apply(snapshot, runtime.testHarness, [token, id, ...rest]);
     });
     try {
       assert.equal((await runtime.activity(parentId)).children, undefined);
@@ -94,7 +94,7 @@ test("managed children discover only direct independent tasks, including metadat
       assert.ok(view.items.every(item => item.status?.state === "idle")); assert.equal(view.hasMore, false);
       assert.deepEqual(scans, [[{ order: "descending" }, 100]]);
       assert.equal(metadataReads.includes(capturedId), false);
-      assert.equal(await runtime.harness.snapshot(ChatDoc, unmanaged.id, context), undefined);
+      assert.equal(await runtime.testHarness.snapshot(ChatDoc, unmanaged.id, context), undefined);
       assert.doesNotMatch(JSON.stringify(view), /PRIVATE_|description|cwd|machineId|instructions|ownerTaskId/);
       scans.length = 0;
       assert.equal(await sample(runtime, captured!.chatId), undefined);
@@ -111,8 +111,8 @@ test("managed child bounded scan caps canonical records at 100 and retains a con
     assert.deepEqual(await sample(runtime), { chatId: parent, items: [], hasMore: false });
     const old = (await legacy(runtime, parent, 1))[0]!;
     await legacy(runtime, undefined, 101);
-    const commit = runtime.harness.commit.bind(runtime.harness), scans: number[] = [];
-    const mocked = t.mock.method(runtime.harness, "commit", (fn: (tx: Tx) => unknown, ctx: typeof context) => commit(tx => fn(new Proxy(tx, { get(target, key) {
+    const commit = runtime.testHarness.commit.bind(runtime.testHarness), scans: number[] = [];
+    const mocked = t.mock.method(runtime.testHarness, "commit", (fn: (tx: Tx) => unknown, ctx: typeof context) => commit(tx => fn(new Proxy(tx, { get(target, key) {
       if (key === "scanConversations") return async (...args: Parameters<Tx["scanConversations"]>) => { assert.deepEqual(args, [{ order: "descending" }, 100]); const page = await target.scanConversations(args[0], args[1], args[2]); scans.push(page.items.length); return page; };
       const value = Reflect.get(target, key); return typeof value === "function" ? value.bind(target) : value;
     } })), ctx));
@@ -138,7 +138,7 @@ test("managed children have a sixteen-item bound and report omissions without tr
     await legacy(runtime, parent, 1);
     const full = (await sample(runtime))!;
     assert.equal(full.items.length, 16); assert.equal(full.hasMore, true);
-    await runtime.harness.commit(async tx => {
+    await runtime.testHarness.commit(async tx => {
       (await tx.doc(ChatDoc, ids[0]!)).title = "bad\ud800";
       Object.assign(await tx.doc(ChatDoc, ids[1]!), { kind: "subagent", parentChatId: parent });
       Object.assign(await tx.doc(ChatDoc, ids.at(-1)!), { brief: { problem: "x".repeat(159) + "🤖tail" }, agentName: "BAD NAME", agentRune: "Δ" });
@@ -155,11 +155,11 @@ test("managed child status observes authoritative inbox/work only; failed status
   await fixture(async (runtime, path, faux) => {
     const child = (await legacy(runtime, String(runtime.main.id), 1))[0]!;
     assert.deepEqual((await sample(runtime))!.items[0]!.status, { state: "idle" });
-    const before = stored(path), snapshot = runtime.harness.snapshot.bind(runtime.harness);
+    const before = stored(path), snapshot = runtime.testHarness.snapshot.bind(runtime.testHarness);
     let fail = false;
-    const mocked = t.mock.method(runtime.harness, "snapshot", (token: unknown, id: unknown, ...rest: unknown[]) => {
+    const mocked = t.mock.method(runtime.testHarness, "snapshot", (token: unknown, id: unknown, ...rest: unknown[]) => {
       if (token === InboxDoc && id === child) { if (fail) throw new Error("PRIVATE_ERROR"); return Promise.resolve({ items: [{ content: "PRIVATE_INPUT" }] }); }
-      return Reflect.apply(snapshot, runtime.harness, [token, id, ...rest]);
+      return Reflect.apply(snapshot, runtime.testHarness, [token, id, ...rest]);
     });
     try {
       assert.deepEqual((await sample(runtime))!.items[0]!.status, { state: "working" });

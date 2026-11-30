@@ -53,15 +53,15 @@ if (process.env.DECK_REX_ALLOC_REQUEST) void (async () => {
   if (closing) return;
   const request = JSON.parse(await readFile(path, "utf8")) as { chatId: string; target: RexTarget; loseReply?: boolean };
   const taskId = await runtime.allocateTerminal(request.chatId, "internal-allocation", request.target);
-  const task = await runtime.harness.waitForTask(taskId, context);
+  const task = await runtime.testHarness.waitForTask(taskId, context);
   const duplicate = await runtime.allocateTerminal(request.chatId, "internal-allocation", request.target);
   await writeFile(`${path}.result`, JSON.stringify({ taskId, duplicate, outcome: task.state.outcome, binding: await runtime.terminalBinding(request.chatId), startup: await runtime.terminalStartup(request.chatId) }));
   if (request.loseReply) {
     while (!closing && !await exists(`${path}.reconcile`)) await new Promise((resolve) => setTimeout(resolve, 25));
     if (closing) return;
     const reconciliationTaskId = await runtime.reconcileTerminal(request.chatId, "explicit-reconciliation");
-    const reconciled = await runtime.harness.waitForTask(reconciliationTaskId, context);
-    await writeFile(`${path}.reconciled`, JSON.stringify({ taskId, reconciliationTaskId, outcome: reconciled.state.outcome, originalOutcome: (await runtime.harness.waitForTask(taskId, context)).state.outcome, binding: await runtime.terminalBinding(request.chatId), startup: await runtime.terminalStartup(request.chatId) }));
+    const reconciled = await runtime.testHarness.waitForTask(reconciliationTaskId, context);
+    await writeFile(`${path}.reconciled`, JSON.stringify({ taskId, reconciliationTaskId, outcome: reconciled.state.outcome, originalOutcome: (await runtime.testHarness.waitForTask(taskId, context)).state.outcome, binding: await runtime.terminalBinding(request.chatId), startup: await runtime.terminalStartup(request.chatId) }));
   }
   const historical = (async () => {
     while (!closing && !await exists(`${path}.inspect`)) await new Promise((resolve) => setTimeout(resolve, 25));

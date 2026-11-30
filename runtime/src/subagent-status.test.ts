@@ -118,8 +118,8 @@ test("subagent scope uses canonical ownership, rejects forged/incoherent hints, 
     const parent = runtime.main; const other = await runtime.createTask("Other", { machineId: "offline", cwd: "/saved" });
     const { ids, owner } = await children(parent, 6);
     const [valid, wrongKind, wrongParent, wrongTask, malformedTitle, nonStringTitle] = ids as [ConversationId, ConversationId, ConversationId, ConversationId, ConversationId, ConversationId];
-    const unmanaged = await runtime.harness.createConversation({ ownership: { kind: "task", taskId: owner } }, context);
-    const ownerless = await runtime.harness.createConversation({ ownership: { kind: "ownerless" } }, context);
+    const unmanaged = await runtime.testHarness.createConversation({ ownership: { kind: "task", taskId: owner } }, context);
+    const ownerless = await runtime.testHarness.createConversation({ ownership: { kind: "ownerless" } }, context);
     const foreign = (await children(other, 1)).ids[0]!;
     const grandchild = (await children(await runtime.chat(String(valid)), 1)).ids[0]!;
     await parent.commit(async tx => {
@@ -132,12 +132,12 @@ test("subagent scope uses canonical ownership, rejects forged/incoherent hints, 
       Object.assign(await tx.doc(ChatDoc, ownerless.id), { kind: "subagent", title: "FORGED_OWNERLESS", parentChatId: String(parent.id), ownerTaskId: String(owner) });
       (await tx.doc(ChatDoc, foreign)).parentChatId = String(parent.id);
     }, context);
-    const unmanagedInbox = await runtime.harness.snapshot(InboxDoc, unmanaged.id, context);
+    const unmanagedInbox = await runtime.testHarness.snapshot(InboxDoc, unmanaged.id, context);
     const before = stored(path);
     let inCommit = false; const scans: unknown[][] = []; const metadataReads: ConversationId[] = [];
-    const commit = runtime.harness.commit.bind(runtime.harness);
-    const snapshot = runtime.harness.snapshot.bind(runtime.harness);
-    const commitMock = t.mock.method(runtime.harness, "commit", async (fn: (tx: Tx) => unknown, ctx: typeof context) => {
+    const commit = runtime.testHarness.commit.bind(runtime.testHarness);
+    const snapshot = runtime.testHarness.snapshot.bind(runtime.testHarness);
+    const commitMock = t.mock.method(runtime.testHarness, "commit", async (fn: (tx: Tx) => unknown, ctx: typeof context) => {
       assert.equal(inCommit, false, "projection must not nest commits");
       return commit(async tx => {
         inCommit = true;
@@ -150,10 +150,10 @@ test("subagent scope uses canonical ownership, rejects forged/incoherent hints, 
         } finally { inCommit = false; }
       }, ctx);
     });
-    const snapshotMock = t.mock.method(runtime.harness, "snapshot", (token: unknown, id: unknown, ...rest: unknown[]) => {
+    const snapshotMock = t.mock.method(runtime.testHarness, "snapshot", (token: unknown, id: unknown, ...rest: unknown[]) => {
       assert.equal(inCommit, false, "snapshot must be outside commits");
       if (token === ChatDoc) metadataReads.push(id as ConversationId);
-      return Reflect.apply(snapshot, runtime.harness, [token, id, ...rest]);
+      return Reflect.apply(snapshot, runtime.testHarness, [token, id, ...rest]);
     });
     try {
       assert.equal((await runtime.activity(String(parent.id))).subagents, undefined);
@@ -164,8 +164,8 @@ test("subagent scope uses canonical ownership, rejects forged/incoherent hints, 
       assert.deepEqual(scans, [[{ ownerConversationId: parent.id, order: "descending" }, 16]]);
       assert.equal(metadataReads.length, 7);
       for (const id of [ownerless.id, foreign, grandchild]) assert.equal(metadataReads.includes(id), false);
-      assert.equal(await runtime.harness.snapshot(ChatDoc, unmanaged.id, context), undefined);
-      assert.deepEqual(await runtime.harness.snapshot(InboxDoc, unmanaged.id, context), unmanagedInbox);
+      assert.equal(await runtime.testHarness.snapshot(ChatDoc, unmanaged.id, context), undefined);
+      assert.deepEqual(await runtime.testHarness.snapshot(InboxDoc, unmanaged.id, context), unmanagedInbox);
       assert.deepEqual(stored(path), before); assert.equal(faux.state.callCount, 0);
     } finally { commitMock.mock.restore(); snapshotMock.mock.restore(); }
   });
@@ -192,9 +192,9 @@ test("canonical child owners must still resolve to a task in the selected parent
   await fixture(async (runtime, faux, path) => {
     const { owner } = await children(runtime.main, 1);
     const other = await runtime.createTask("Other", { machineId: "offline", cwd: "/saved" });
-    const commit = runtime.harness.commit.bind(runtime.harness); const before = stored(path);
+    const commit = runtime.testHarness.commit.bind(runtime.testHarness); const before = stored(path);
     for (const missing of [true, false]) {
-      const mocked = t.mock.method(runtime.harness, "commit", (fn: (tx: Tx) => unknown, ctx: typeof context) => commit(tx => fn(new Proxy(tx, {
+      const mocked = t.mock.method(runtime.testHarness, "commit", (fn: (tx: Tx) => unknown, ctx: typeof context) => commit(tx => fn(new Proxy(tx, {
         get(target, key) {
           if (key === "task") return async (id: Parameters<Tx["task"]>[0]) => {
             const record = await target.task(id);
@@ -214,11 +214,11 @@ test("child status uses the sampled inbox even when there is no child task yet",
   await fixture(async (runtime, faux, path) => {
     const child = (await children(runtime.main, 1)).ids[0]!;
     assert.deepEqual((await sample(runtime)).items[0]!.status, { state: "idle" });
-    const before = stored(path); const snapshot = runtime.harness.snapshot.bind(runtime.harness);
-    const mocked = t.mock.method(runtime.harness, "snapshot", (token: unknown, id: unknown, ...rest: unknown[]) => {
+    const before = stored(path); const snapshot = runtime.testHarness.snapshot.bind(runtime.testHarness);
+    const mocked = t.mock.method(runtime.testHarness, "snapshot", (token: unknown, id: unknown, ...rest: unknown[]) => {
       // Inject only the observational queue sample, not a fake durable submission.
       if (token === InboxDoc && id === child) return Promise.resolve({ items: [{ id: 1, mode: "followUp", content: "PRIVATE_QUEUED_INPUT" }] });
-      return Reflect.apply(snapshot, runtime.harness, [token, id, ...rest]);
+      return Reflect.apply(snapshot, runtime.testHarness, [token, id, ...rest]);
     });
     try {
       const view = await sample(runtime);
@@ -232,10 +232,10 @@ test("child status uses the sampled inbox even when there is no child task yet",
 test("a child status read failure is absent/unknown, never idle or diagnostic text", { timeout: 10_000 }, async t => {
   await fixture(async (runtime, faux) => {
     const child = (await children(runtime.main, 1)).ids[0]!;
-    const snapshot = runtime.harness.snapshot.bind(runtime.harness);
-    const mocked = t.mock.method(runtime.harness, "snapshot", (token: unknown, id: unknown, ...rest: unknown[]) => {
+    const snapshot = runtime.testHarness.snapshot.bind(runtime.testHarness);
+    const mocked = t.mock.method(runtime.testHarness, "snapshot", (token: unknown, id: unknown, ...rest: unknown[]) => {
       if (token === InboxDoc && id === child) throw new Error("PRIVATE_STATUS_ERROR");
-      return Reflect.apply(snapshot, runtime.harness, [token, id, ...rest]);
+      return Reflect.apply(snapshot, runtime.testHarness, [token, id, ...rest]);
     });
     try {
       const view = await sample(runtime);

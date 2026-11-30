@@ -23,6 +23,7 @@ const violations = [
   ["host-binary", "src/new_test.zig", "    const argv = &.{ \"/bin/cat\", path };"],
   ["host-binary", "scripts/new-pty-test.py", "os.execv('/bin/sleep', ['/bin/sleep', '60'])"],
   ["host-binary", "runtime/src/new.test.fixture.ts", "await writeFile(fake, `#!/usr/bin/env node\\nprocess.exit(0)`);"],
+  ["test-harness", "runtime/src/new-route.ts", "const binding = await runtime.testHarness.snapshot(ChatDoc, id, context);"],
 ];
 
 test("every rule fails a re-implementation with file, line and the owner", () => {

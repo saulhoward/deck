@@ -10,7 +10,6 @@ import { BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
 import { fauxAssistantMessage } from "@earendil-works/pi-ai/providers/faux";
 import type { DeckRuntime, Input } from "./deck.js";
 import { ChatDoc } from "./chat-doc.js";
-import { lookupAgentName } from "./agent-names.js";
 import { briefInstructions } from "./task-brief.js";
 import { setup } from "./managed-child.test.support.js";
 import { within } from "./instructions.test.support.js";
@@ -38,11 +37,11 @@ for (const kind of ["create", "problem", "message"]) test(`SIGKILL after managed
     assert.equal((await runtime.listChats()).items.length, 3);
     assert.equal((await runtime.createManagedChild(checkpoint.parentId, kind === "problem" ? undefined : "Managed", "create-managed", { problem: "Own problem", description: kind === "problem" ? "" : "Own immutable task" })).id, child.id);
     if (kind === "create" || kind === "problem") {
-      const metadata = (await runtime.harness.snapshot(ChatDoc, child.id, context))!;
+      const metadata = (await runtime.testHarness.snapshot(ChatDoc, child.id, context))!;
       assert.deepEqual(metadata, checkpoint.metadata);
       if (kind === "problem") {
         assert.equal(metadata.title, metadata.agentName); assert.equal(metadata.agentNameAlgorithm, "wintermute-v1");
-        assert.equal(await lookupAgentName(runtime.harness, metadata.title, context), child.id);
+        assert.equal(await runtime.agentNamed(metadata.title), child.id);
         assert.equal((await child.agent(context)).instructions, briefInstructions(metadata.title, { problem: "Own problem", description: "" }));
       }
       assert.equal((await runtime.history(checkpoint.childId)).items.length, 0); assert.equal((await runtime.history(checkpoint.parentId)).items.length, 0); assert.equal(f.faux.state.callCount, 0);

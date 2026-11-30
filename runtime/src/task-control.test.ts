@@ -50,7 +50,7 @@ test("model creates on caller binding and messages without waiting; caller stop 
     const source = await runtime.admit(String(caller.id), { requestId: "control", text: "Start", mode: "followUp" });
     await within(receiptReady.promise); await within(entered.promise);
     const target = await runtime.chat(targetId);
-    const binding = await runtime.harness.snapshot(ChatDoc, target.id, context);
+    const binding = await runtime.testHarness.snapshot(ChatDoc, target.id, context);
     assert.equal(binding?.machineId, "offline-caller"); assert.equal(binding?.cwd, "/caller");
     assert.deepEqual((await target.agent(context)).model, options.model);
     const stopping = runtime.stop(String(caller.id)); senderRelease.release(); await within(stopping);
@@ -109,7 +109,7 @@ test("model mutation rejects self/main/unmanaged targets and invalid payloads wi
   try {
     const caller = await runtime.createTask("Caller", options.binding);
     const target = await runtime.createTask("Target", { machineId: "offline", cwd: "/remote" });
-    const unmanaged = await runtime.harness.createConversation({ ownership: { kind: "ownerless" } }, context);
+    const unmanaged = await runtime.testHarness.createConversation({ ownership: { kind: "ownerless" } }, context);
     const calls: { name: string; args: Record<string, string> }[] = [
       ...[caller.id, runtime.main.id, unmanaged.id, 999999999].map((chatId) => ({ name: "task_message", args: { chatId: String(chatId), text: "Reject this" } })),
       { name: "task_message", args: { chatId: String(target.id), text: "   " } },
@@ -126,7 +126,7 @@ test("model mutation rejects self/main/unmanaged targets and invalid payloads wi
     assert.equal((await (await runtime.admit(String(caller.id), { requestId: "invalid", text: "Try invalid mutations", mode: "followUp" })).wait(context)).status, "done");
     assert.equal((await runtime.listChats()).items.length, 3);
     for (const id of [runtime.main.id, target.id, unmanaged.id]) assert.equal((await runtime.history(String(id))).items.length, 0);
-    assert.equal(await runtime.harness.snapshot(ChatDoc, unmanaged.id, context), undefined);
+    assert.equal(await runtime.testHarness.snapshot(ChatDoc, unmanaged.id, context), undefined);
   } finally { await runtime.close(); await rm(directory, { recursive: true, force: true }); }
 });
 

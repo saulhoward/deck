@@ -28,7 +28,7 @@ const runtime = await DeckRuntime.open(args[0]!, { models, model, binding, imple
 try {
   const chat = await runtime.createTask("Native proof recovery", binding, "chat"), id = String(chat.id);
   const allocation = await runtime.allocateTerminal(id, "allocate", { executable: join(root, "fake-rex"), server: "unix:///tmp/deck-rex-fake.sock", hostId: REX_UUID, instanceId: REX_UUID, client: await realpath(process.env.DECK_TEST_BINARY!), port: 52800 });
-  const original = await runtime.harness.waitForTask(allocation, context);
+  const original = await runtime.testHarness.waitForTask(allocation, context);
   assert.deepEqual(original.state.outcome, { status: "completed", result: { status: "uncertain" } });
   const path = join(root, "worker/operations", `${allocation}.json`);
   if (mode) {
@@ -50,17 +50,17 @@ try {
     }
     assert.equal(await readFile(join(root, "MUTATION"), "utf8").catch(() => null), null);
   }
-  const taskId = await runtime.reconcileTerminal(id, "repair"); const task = await runtime.harness.waitForTask(taskId, context);
+  const taskId = await runtime.reconcileTerminal(id, "repair"); const task = await runtime.testHarness.waitForTask(taskId, context);
   assert.equal(task.state.outcome.status, "completed"); const result = task.state.outcome.result;
   assert.equal(result.status, mode ? "unresolved" : "reconciled"); assert.doesNotMatch(JSON.stringify(result), /PRIVATE_/);
   assert.equal(await runtime.reconcileTerminal(id, "repair"), taskId);
-  assert.deepEqual((await runtime.harness.getTask(allocation, context))?.state, original.state);
+  assert.deepEqual((await runtime.testHarness.getTask(allocation, context))?.state, original.state);
   assert.equal(await readFile(path, "utf8").catch(() => null), receipt); assert.deepEqual(await readdir(join(root, "worker/operations")), journal);
   assert.equal(await readFile(join(root, "calls"), "utf8"), calls); // Receipt repair never calls Rex, even for a missing record.
   assert.equal((await readFile(join(root, "created"), "utf8")).trim(), "create");
   if (point === "applied") await pause(String(taskId));
   if (!mode) { assert.equal((await runtime.inspectTerminal(id)).observation?.state, "running"); assert.equal((await runtime.terminalStartup(id)).observation, "matched"); }
   else { assert.equal(await runtime.terminalBinding(id), undefined); assert.equal((await runtime.terminalStartup(id)).observation, "unbound"); }
-  assert.deepEqual((await runtime.history(id)).items, []); assert.equal((await runtime.harness.inspect(context)).tasks.length, 0);
+  assert.deepEqual((await runtime.history(id)).items, []); assert.equal((await runtime.testHarness.inspect(context)).tasks.length, 0);
   console.log(JSON.stringify({ taskId: String(taskId), allocation: String(allocation), result, reads }));
 } finally { await runtime.close(); await files.close(); }

@@ -14,7 +14,7 @@ async function checkpoint(value: object) {
 const parent = await runtime.createTask("Parent", f.options.binding, "parent"), parentId = String(parent.id);
 const child = await runtime.createManagedChild(parentId, kind === "problem" ? undefined : "Managed", "create-managed", { problem: "Own problem", description: kind === "problem" ? "" : "Own immutable task" }), childId = String(child.id);
 if (kind === "create" || kind === "problem") {
-  const metadata = await runtime.harness.snapshot(ChatDoc, child.id, context);
+  const metadata = await runtime.testHarness.snapshot(ChatDoc, child.id, context);
   await checkpoint({ parentId, childId, metadata }); await new Promise(() => {});
 } else {
   const admit = runtime.admit.bind(runtime);

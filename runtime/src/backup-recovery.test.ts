@@ -57,7 +57,7 @@ test("backing up crashed Pi work runs no tasks/migrations; restore preserves imp
     const input = history.items.find((entry) => entry.kind === "deck.input")!;
     const capture = JSON.parse((input.data as { capture: string }).capture);
     assert.equal(capture.binding.machineId, "saved-host"); assert.equal(capture.binding.cwd, "/saved"); assert.equal(capture.implementation, runtime.implementation);
-    assert.equal((await runtime.harness.snapshot(ImplementationDoc, context))?.digest, runtime.implementation);
+    assert.equal((await runtime.testHarness.snapshot(ImplementationDoc, context))?.digest, runtime.implementation);
     assert.match(JSON.stringify(history), /RECOVERED_BACKUP/); assert.equal(faux.state.callCount, 1);
     assert.equal((await readdir(restored)).includes(RESTORE_MARKER), false);
   } finally {

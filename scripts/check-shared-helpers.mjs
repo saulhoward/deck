@@ -113,6 +113,14 @@ export const rules = [
       "scripts/test-runtime.mjs": "best-effort darwin watchdog sample; a failed spawn is ignored",
     },
   },
+  {
+    name: "test-harness",
+    pattern: /\.testHarness\b/,
+    scope: isRuntime,
+    tests: false,
+    message: "Read Pi state through a DeckRuntime method. DeckRuntime.testHarness exists only for tests that need Pi internals.",
+    allow: {},
+  },
 ];
 
 // files: [{ path, text }] relative to the repository root.

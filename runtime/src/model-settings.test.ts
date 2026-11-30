@@ -37,11 +37,11 @@ test("hub model catalog defaults to medium, changes are chat-scoped and Pi uses/
     assert.deepEqual(initial.models.find((m) => m.modelId === "plain")!.thinkingLevels, ["off"]);
     assert.deepEqual(initial.defaultModel, f.options.model);
     const task = await r.createTask("Other", f.options.binding); const child = String(task.id);
-    const taskMetadata = await r.harness.snapshot(ChatDoc, task.id, context);
+    const taskMetadata = await r.testHarness.snapshot(ChatDoc, task.id, context);
     const chosen = { provider: "faux", modelId: "beta", thinkingLevel: "high" as const };
     await r.setModelSettings({ chatId: child, expected: initial.selection, selection: chosen });
     assert.deepEqual((await r.modelSettings(id)).selection, initial.selection);
-    assert.deepEqual(await r.harness.snapshot(ChatDoc, task.id, context), taskMetadata);
+    assert.deepEqual(await r.testHarness.snapshot(ChatDoc, task.id, context), taskMetadata);
     f.faux.setResponses([(ctx, options, state, model) => { assert.equal(model.id, "beta"); assert.equal(options?.reasoning, "high"); return fauxAssistantMessage("selected model answered"); }]);
     const receipt = await r.admit(child, { requestId: "input", text: "hello", mode: "steer" }); await receipt.wait(context);
     await task.waitForIdle(context);
@@ -63,7 +63,7 @@ test("non-reasoning defaults to off and thinking-only updates preserve stored mo
     const initial = (await r.modelSettings(chatId)).selection; assert.equal(initial.thinkingLevel, "off");
     await r.main.commit(async (tx) => { (await tx.doc(AgentDoc, r.main.id)).model = { ...initial, privateExtension: "RETAIN" } as any; }, context);
     await r.setModelSettings({ chatId, expected: initial, selection: initial });
-    const agent = await r.harness.snapshot(AgentDoc, r.main.id, context);
+    const agent = await r.testHarness.snapshot(AgentDoc, r.main.id, context);
     assert.equal((agent!.model as any).privateExtension, "RETAIN");
     assert.doesNotMatch(JSON.stringify(await r.modelSettings(chatId)), /privateExtension|RETAIN/);
   } finally { await f.close(); }

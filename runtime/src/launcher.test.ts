@@ -54,11 +54,11 @@ test("launcher creates once with exact brief/binding, no generation/grants, and 
   assert.match(created.agentName!, /^[a-z]+$/);assert.equal(created.agentNameAlgorithm,"wintermute-v1");
   const list=await f.send(req("launch_list"));assert.deepEqual(list.result.items,[{chatId:created.chatId,title:args.title,cwd:args.cwd,agentName:created.agentName,agentNameAlgorithm:created.agentNameAlgorithm,agentRune:created.agentRune}]);
   const selection=await f.runtime.setToolProfiles({chatId:created.chatId,expectedRevision:0,profiles:[profileGrant(workerProfile),profileGrant(serviceProfile)]});
-  const open=await f.send(req("launch_open",{chatId:created.chatId,requestId:randomUUID()}));assert.ok(open.ok);await f.runtime.harness.waitForTask(Number(open.result.ack.taskId) as TaskId,context);
+  const open=await f.send(req("launch_open",{chatId:created.chatId,requestId:randomUUID()}));assert.ok(open.ok);await f.runtime.testHarness.waitForTask(Number(open.result.ack.taskId) as TaskId,context);
   assert.deepEqual(await f.runtime.toolProfiles(created.chatId),selection);
   assert.equal(f.plans.length,1);assert.equal(f.plans[0]!.client,f.client.executable);assert.equal(f.plans[0]!.workerSocket,f.client.socket);
   const inspect=await f.send(req("launch_inspect",{chatId:created.chatId}));assert.ok(inspect.ok);assert.equal(inspect.result.status.binding.cwd,args.cwd);
-  const chat=await f.runtime.chat(created.chatId),doc=(await f.runtime.harness.snapshot(RexDoc,chat.id,context))!;
+  const chat=await f.runtime.chat(created.chatId),doc=(await f.runtime.testHarness.snapshot(RexDoc,chat.id,context))!;
   await assert.rejects(taskClientResponse(f.runtime,machine,f.client,{connectionId:"a".repeat(64),id:"b".repeat(64),body:JSON.stringify(request),scope:{hubId:f.runtime.hubId,chatId:created.chatId,allocationId:doc.allocationId!,blockId:doc.binding!.blockId}}),/Invalid task command/);
  }finally{await f.close();}
 });

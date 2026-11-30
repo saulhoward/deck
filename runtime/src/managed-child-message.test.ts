@@ -61,13 +61,13 @@ test("generic task/hub messaging cannot bypass parent-only relationships; runtim
     for (const id of [parentId, mainId, otherId, siblingId, outsiderId]) assert.equal((await inputs(runtime, id)).length, 0);
     const raw = (source: string, requestId: string): Input => ({ requestId, text: "agent input", mode: "followUp", origin: { kind: "task-tool", chatId: source, taskId: "100", chain: { rootChatId: source, rootRequestId: "human", hop: 1, replyToChatId: source, replyToRequestId: "human" } } });
     for (const [source, target] of [[otherId, childId], [mainId, childId], [childId, mainId], [childId, otherId], [childId, siblingId], [childId, outsiderId], [parentId, outsiderId]]) await assert.rejects(runtime.admit(target!, raw(source!, `${source}-${target}`)), /only with their parent/);
-    const unmanaged = await runtime.harness.createConversation({ ownership: { kind: "ownerless" } }, context), unmanagedId = String(unmanaged.id);
+    const unmanaged = await runtime.testHarness.createConversation({ ownership: { kind: "ownerless" } }, context), unmanagedId = String(unmanaged.id);
     const owned = (await namedChildren(runtime, parentId))[0]!, ownedChat = await runtime.chat(owned.chatId);
     await ownedChat.commit(async tx => { (await tx.doc(ChatDoc, ownedChat.id)).kind = "task"; }, context);
     for (const source of [unmanagedId, owned.chatId, "999999999"]) await assert.rejects(runtime.admit(parentId, raw(source, `source-${source}`)), /independent Deck/);
     for (const target of [unmanagedId, owned.chatId]) await assert.rejects(runtime.admit(target, raw(parentId, `target-${target}`)));
     await assert.rejects(runtime.admit(owned.chatId, { requestId: "human-owned", text: "not permitted", mode: "followUp" }), /owning tool/);
-    assert.equal(await runtime.harness.snapshot(ChatDoc, unmanaged.id, context), undefined);
+    assert.equal(await runtime.testHarness.snapshot(ChatDoc, unmanaged.id, context), undefined);
     // Normal independent-to-independent messages retain their existing behavior.
     f.faux.setResponses([fauxAssistantMessage("ordinary message accepted")]);
     assert.equal((await (await runtime.admit(otherId, raw(parentId, "ordinary"))).wait(context)).status, "done");
@@ -139,7 +139,7 @@ test("managed child retains foreground delegation; captured descendant still fil
     assert.equal((await (await runtime.admit(id, { requestId: "delegate", text: "Delegate", mode: "followUp" })).wait(context)).status, "done");
     const row = (await runtime.listChats()).items.find(item => item.kind === "subagent")!, captured = await runtime.chat(row.chatId);
     assert.equal(row.parentChatId, id); assert.equal(row.managedParentChatId, undefined); assert.ok(row.ownerTaskId);
-    assert.equal((await runtime.harness.commit(tx => tx.conversation(captured.id), context))!.owner!.conversationId, managed.id);
+    assert.equal((await runtime.testHarness.commit(tx => tx.conversation(captured.id), context))!.owner!.conversationId, managed.id);
     const agent = await captured.agent(context);
     assert.ok(!agent.extensions.some(e => e.name === "deck.task-control"));
     for (const name of ["parent_message", "task_message", "hub_message", "task_create", "subagent"]) assert.ok(!agent.tools.some(t => t.name === name));

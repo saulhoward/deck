@@ -66,7 +66,7 @@ async function fixture(remote = false, fresh = false) {
     ? (await send({ version: 1, id: randomUUID(), command: "launch_create", args: { requestId: randomUUID(), title: "Here", cwd: binding.cwd, ...brief } })).chatId as string
     : String((await runtime.createTask("Here", binding, randomUUID(), undefined, brief)).id);
   const chat = await runtime.chat(chatId);
-  const saved = { chat: await runtime.harness.snapshot(ChatDoc, chat.id, context), agent: await runtime.harness.snapshot(AgentDoc, chat.id, context) };
+  const saved = { chat: await runtime.testHarness.snapshot(ChatDoc, chat.id, context), agent: await runtime.testHarness.snapshot(AgentDoc, chat.id, context) };
   const id = randomUUID();
   const proc = { pid: process.ppid, ppid: 1, pgid: process.ppid, uid: process.getuid!(), start: "mock-birth", tty: "/dev/ttys001", executable: client.executable };
   const record: RexBootstrapRecord = { version: 1, id, hubId: runtime.hubId, machineId, cwd: binding.cwd, client: client.executable, draftRoot: root, port: 52800, ...(remote ? { workerSocket: client.socket } : {}), target: { executable: "/tools/rex", server: "unix:///tmp/mock-rex.sock", hostId: randomUUID(), instanceId: randomUUID() }, binding: { sessionId: `session:${randomUUID()}`, windowId: `window:${randomUUID()}`, blockId: `block:${randomUUID()}`, pid: process.ppid }, here: { chatId, process: proc, terminal: { ...proc, pid: 1, executable: "/no-zsh" } } };
@@ -86,7 +86,7 @@ async function fixture(remote = false, fresh = false) {
     adopt: async args => {
       admissions++;
       const ack = remote ? (await send({ version: 1, id: randomUUID(), command: "launch_adopt", args })).ack as RexAdoptAck : await runtime.adoptTerminal(args);
-      await runtime.harness.waitForTask(Number(ack.taskId) as TaskId, context);
+      await runtime.testHarness.waitForTask(Number(ack.taskId) as TaskId, context);
       return ack;
     },
   };
@@ -103,8 +103,8 @@ for (const remote of [false, true]) for (const fresh of [false, true]) test(`HER
     assert.deepEqual(await currentHereRecord(f.root, f.record.id, f.record), f.record);
     const ready = await adoptHere(f.record, f.files, f.transport);
     assert.equal(ready.chatId, f.chatId); assert.equal(f.plans.length, 1); assert.equal(f.admissions(), 1);
-    assert.deepEqual(await f.runtime.harness.snapshot(ChatDoc, f.chat.id, context), f.saved.chat);
-    assert.deepEqual(await f.runtime.harness.snapshot(AgentDoc, f.chat.id, context), f.saved.agent);
+    assert.deepEqual(await f.runtime.testHarness.snapshot(ChatDoc, f.chat.id, context), f.saved.chat);
+    assert.deepEqual(await f.runtime.testHarness.snapshot(AgentDoc, f.chat.id, context), f.saved.agent);
     assert.deepEqual((await f.runtime.history(f.chatId)).items, []);
     assert.deepEqual(await startupIndexes(f.root, f.runtime.hubId, f.binding.machineId), []);
     const claimed = await currentHereRecord(f.root, f.record.id, f.record);
@@ -144,12 +144,12 @@ test("HERE global block reservation and prior allocation conflicts preserve all 
   const f = await fixture();
   try {
     await adoptHere(f.record, f.files, f.transport);
-    const before = await f.runtime.harness.snapshot(RexDoc, f.chat.id, context);
+    const before = await f.runtime.testHarness.snapshot(RexDoc, f.chat.id, context);
     for (const args of [{ ...f.args, requestId: randomUUID() }, { ...f.args, bootstrap: { id: f.args.bootstrap.id, root: f.args.bootstrap.root, blockId: f.args.bootstrap.blockId } }, { ...f.args, bootstrap: { ...f.args.bootstrap, root: "/other-root" } }]) await assert.rejects(f.runtime.adoptTerminal(args as RexAdoptArgs), { code: "conflict" });
     const other = await f.runtime.createTask("Other", f.binding);
     await assert.rejects(f.runtime.adoptTerminal({ ...f.args, chatId: String(other.id), requestId: randomUUID(), bootstrap: { ...f.args.bootstrap, id: randomUUID(), root: "/other-root" } }), { code: "conflict" });
-    assert.equal(f.plans.length, 1); assert.equal(await f.runtime.harness.snapshot(RexDoc, other.id, context), undefined);
-    assert.deepEqual(await f.runtime.harness.snapshot(RexDoc, f.chat.id, context), before);
+    assert.equal(f.plans.length, 1); assert.equal(await f.runtime.testHarness.snapshot(RexDoc, other.id, context), undefined);
+    assert.deepEqual(await f.runtime.testHarness.snapshot(RexDoc, f.chat.id, context), before);
   } finally { await f.close(); }
 });
 test("HERE launch_adopt rechecks launcher scope at serialized admission", async () => {
@@ -169,14 +169,14 @@ test("HERE uncertain allocation retains global reservation and refuses every rep
   try {
     f.uncertain();
     await assert.rejects(adoptHere(f.record, f.files, f.transport), /unconfirmed/);
-    const before = await f.runtime.harness.snapshot(RexDoc, f.chat.id, context);
+    const before = await f.runtime.testHarness.snapshot(RexDoc, f.chat.id, context);
     assert.equal((await f.runtime.terminalStatus(f.chatId)).status, "uncertain");
     const other = await f.runtime.createTask("Competing", f.binding);
     await assert.rejects(f.runtime.adoptTerminal({ ...f.args, requestId: randomUUID(), chatId: String(other.id) }), { code: "conflict" });
     await assert.rejects(f.runtime.adoptTerminal({ ...f.args, requestId: randomUUID() }), { code: "conflict" });
     await assert.rejects(f.runtime.allocateTerminal(f.chatId, randomUUID(), { ...f.record.target, client: f.record.client, port: f.record.port, bootstrap: f.args.bootstrap, clientState: f.root }, undefined, f.binding, { priorTaskId: before!.taskId }), { code: "conflict" });
     await assert.rejects(hereContext(f.record, f.chatId, f.transport), /prior Rex/);
-    assert.deepEqual(await f.runtime.harness.snapshot(RexDoc, f.chat.id, context), before);
+    assert.deepEqual(await f.runtime.testHarness.snapshot(RexDoc, f.chat.id, context), before);
     assert.equal(f.plans.length, 1);
   } finally { await f.close(); }
 });
@@ -185,7 +185,7 @@ test("HERE mode cannot authorize a different chat than its native proof", async 
   try {
     const other = await f.runtime.createTask("Wrong native chat", f.binding);
     const ack = await f.runtime.adoptTerminal({ ...f.args, chatId: String(other.id) });
-    await f.runtime.harness.waitForTask(Number(ack.taskId) as TaskId, context);
+    await f.runtime.testHarness.waitForTask(Number(ack.taskId) as TaskId, context);
     assert.equal((await f.runtime.terminalStatus(String(other.id))).status, "not_allocated");
     assert.equal((await f.runtime.terminalStatus(f.chatId)).status, "unallocated");
     assert.equal((await bootstrapRecord(f.root, f.record.id)).claim, undefined);
@@ -198,11 +198,11 @@ test("HERE process death reopens only on explicit open, in the saved session wit
     await adoptHere(f.record, f.files, f.transport);
     f.presence("client_exited"); f.allowReopen();
     const ack = await f.runtime.openTerminal({ chatId: f.chatId, requestId: randomUUID(), port: f.record.port, confirmedOnly: true });
-    await f.runtime.harness.waitForTask(Number(ack.taskId) as TaskId, context);
+    await f.runtime.testHarness.waitForTask(Number(ack.taskId) as TaskId, context);
     assert.equal(f.plans.length, 2); assert.equal(f.plans[1]!.bootstrap, undefined);
     assert.equal(f.plans[1]!.sessionId, f.record.binding!.sessionId);
     assert.equal(f.plans[1]!.clientState, f.root);
-    assert.deepEqual(await f.runtime.harness.snapshot(ChatDoc, f.chat.id, context), f.saved.chat);
+    assert.deepEqual(await f.runtime.testHarness.snapshot(ChatDoc, f.chat.id, context), f.saved.chat);
     assert.deepEqual((await f.runtime.history(f.chatId)).items, []);
   } finally { await f.close(); }
 });
@@ -283,16 +283,16 @@ test("HERE client exit still permits explicit separate child opening in its save
   try {
     await adoptHere(f.record, f.files, f.transport);
     const child = await f.runtime.createManagedChild(f.chatId, undefined, randomUUID(), { problem: "After parent detach", description: "" });
-    const before = await f.runtime.harness.snapshot(RexDoc, f.chat.id, context);
+    const before = await f.runtime.testHarness.snapshot(RexDoc, f.chat.id, context);
     f.presence("client_exited"); f.allowReopen();
     const ack = await f.runtime.openManagedChild({ chatId: f.chatId, childId: String(child.id), requestId: randomUUID(), port: f.record.port });
-    await f.runtime.harness.waitForTask(Number(ack.ack.taskId) as TaskId, context);
+    await f.runtime.testHarness.waitForTask(Number(ack.ack.taskId) as TaskId, context);
     const status = await f.runtime.terminalStatus(String(child.id));
     assert.equal(status.status, "allocated");
     assert.equal(status.binding?.sessionId, f.record.binding!.sessionId);
     assert.notEqual(status.binding?.blockId, f.record.binding!.blockId);
     assert.equal(f.plans[1]!.bootstrap, undefined);
-    assert.deepEqual(await f.runtime.harness.snapshot(RexDoc, f.chat.id, context), before);
+    assert.deepEqual(await f.runtime.testHarness.snapshot(RexDoc, f.chat.id, context), before);
     assert.deepEqual((await f.runtime.history(String(child.id))).items, []);
   } finally { await f.close(); }
 });
