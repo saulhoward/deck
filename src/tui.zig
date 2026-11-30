@@ -647,6 +647,16 @@ const Picker = struct {
     keys: []const u8,
 };
 
+// One Ctrl-N gesture past the newest loaded message: fresh forward reads
+// after `after`, at most `budget` more pages. A held gesture keeps its cursor
+// so the next Ctrl-N on the same anchor continues instead of restarting.
+const Newer = struct {
+    anchor: i64,
+    after: i64,
+    budget: u8,
+    phase: enum { wanted, inflight, held },
+};
+
 const Model = struct {
     a: std.mem.Allocator,
     bridge: *Bridge,
@@ -668,11 +678,7 @@ const Model = struct {
     message_click: ?struct { id: i64, mouse: vaxis.Mouse, width: u16, height: u16 } = null,
     selection_reveal: bool = false,
     selection_older: bool = false, // One boundary traversal, not a queue of keys.
-    newer_anchor: ?i64 = null,
-    newer_after: i64 = 0,
-    newer_budget: u8 = 0,
-    newer_wanted: bool = false,
-    newer_inflight: bool = false,
+    newer: ?Newer = null,
     // Native-owned viewport after a forward adoption or cancelled boundary
     // traversal. Keep it across samples until older/latest/navigation syncs it.
     forward_view: bool = false,
@@ -815,18 +821,15 @@ const Model = struct {
         }
         return null;
     }
-    fn cancelNewer(self: *Model) void {
-        self.newer_anchor = null;
-        self.newer_wanted = false;
-        self.newer_inflight = false;
-        self.newer_budget = 0;
+    fn newerActive(self: *Model) bool {
+        return if (self.newer) |gesture| gesture.phase != .held else false;
     }
     fn clearSelection(self: *Model, normal: bool) void {
         self.message_click = null;
         // Esc must not let the next ordinary poll perform the very forward jump
         // it just cancelled, even when the old selected page looked live.
-        if (normal and self.newer_anchor != null) self.forward_view = true;
-        self.cancelNewer();
+        if (normal and self.newer != null) self.forward_view = true;
+        self.newer = null;
         self.selected_message = null;
         self.selection_reveal = false;
         self.selection_older = false;
@@ -866,7 +869,7 @@ const Model = struct {
         return self.messageNeighbor(id, true) == null;
     }
     fn selectionPrefetch(self: *Model) void {
-        if (self.newer_wanted or self.newer_inflight or !self.selectionAtOldest()) return;
+        if (self.newerActive() or !self.selectionAtOldest()) return;
         const s = self.state() orelse return;
         if (!s.hasOlder or self.auto_older or self.older_wanted) return;
         self.latest_wanted = false;
@@ -881,7 +884,7 @@ const Model = struct {
     fn selectMessage(self: *Model, id: i64, reveal: bool) void {
         self.message_click = null;
         if (!self.containsMessage(id)) return;
-        self.cancelNewer();
+        self.newer = null;
         self.selected_message = id;
         self.selection_reveal = reveal;
         self.selection_older = false;
@@ -892,7 +895,7 @@ const Model = struct {
         self.selectionPrefetch();
     }
     fn traverseMessage(self: *Model, older: bool) void {
-        if (older) self.cancelNewer();
+        if (older) self.newer = null;
         if (self.selected_message) |id| {
             self.selection_older = false;
             if (self.messageNeighbor(id, older)) |next| {
@@ -900,11 +903,9 @@ const Model = struct {
             } else if (!older) {
                 // Even a live-looking cached page may miss newly committed
                 // messages while selection holds polling. Prove the end fresh.
-                if (self.newer_wanted or self.newer_inflight) return;
-                if (self.newer_anchor != id) self.newer_after = id;
-                self.newer_anchor = id;
-                self.newer_budget = 4;
-                self.newer_wanted = true;
+                if (self.newerActive()) return;
+                const after = if (self.newer) |held| (if (held.anchor == id) held.after else id) else id;
+                self.newer = .{ .anchor = id, .after = after, .budget = 4, .phase = .wanted };
                 self.older_wanted = false;
                 self.older_budget = 0;
                 self.older_check_rows = null;
@@ -971,7 +972,7 @@ const Model = struct {
     }
     fn resetHistory(self: *Model) void {
         self.message_click = null;
-        self.cancelNewer();
+        self.newer = null;
         self.message_hit_height = 0;
         self.newest_visible_message = null;
         self.selection_older = false;
@@ -987,7 +988,7 @@ const Model = struct {
     }
     fn scrollChat(self: *Model, up: bool, amount: usize) void {
         self.message_click = null;
-        self.cancelNewer();
+        self.newer = null;
         self.message_hit_height = 0;
         self.selection_reveal = false;
         self.selection_older = false;
@@ -1037,7 +1038,7 @@ const Model = struct {
         }
     }
     fn flushOlder(self: *Model) !void {
-        if (self.latest_wanted or self.newer_wanted or self.newer_inflight) return;
+        if (self.latest_wanted or self.newerActive()) return;
         if (!self.older_wanted or self.auto_older or self.pin_top or self.older_check_rows != null) return;
         if (self.bridge.failed or self.older_budget == 0) {
             self.older_wanted = false;
@@ -1062,26 +1063,27 @@ const Model = struct {
         return if (self.forward_view and s.entries.len > 0) s.entries[0].id else null;
     }
     fn flushNewer(self: *Model) !void {
-        if (!self.newer_wanted) return;
-        if (self.bridge.failed or self.newer_budget == 0 or self.selected_message != self.newer_anchor) {
-            self.newer_wanted = false;
+        const gesture = if (self.newer) |*value| value else return;
+        if (gesture.phase != .wanted) return;
+        if (self.bridge.failed or gesture.budget == 0 or self.selected_message != gesture.anchor) {
+            gesture.phase = .held;
             return;
         }
         if (self.bridge.pending != null or self.auto_older or self.queued_send or !self.chatInteractive() or self.command_mode or self.paste_mode) return;
-        if (try self.bridge.newer(self.newer_after)) {
-            self.newer_wanted = false;
-            self.newer_inflight = true;
-            self.newer_budget -= 1;
+        if (try self.bridge.newer(gesture.after)) {
+            gesture.phase = .inflight;
+            gesture.budget -= 1;
             self.pending_since = std.Io.Timestamp.now(self.bridge.io, .awake);
         }
     }
     // Return true only when the still-active gesture adopts a forward page.
     fn acceptNewer(self: *Model, next: wire.TuiSnapshot) bool {
-        if (!self.newer_inflight or self.selected_message != self.newer_anchor) return false;
-        self.newer_inflight = false;
+        const gesture = if (self.newer) |*value| value else return false;
+        if (gesture.phase != .inflight or self.selected_message != gesture.anchor) return false;
+        gesture.phase = .held;
         if (next.newerFound.?) {
             var target: ?i64 = null;
-            neighborEntries(next.entries, self.newer_anchor, false, &target);
+            neighborEntries(next.entries, gesture.anchor, false, &target);
             self.resetHistory(); // Forward pages cannot enter the newest-first older cache.
             self.forward_view = true;
             self.history_browsing = true;
@@ -1090,9 +1092,8 @@ const Model = struct {
             return true;
         }
         if (next.newerNext) |cursor| {
-            self.newer_after = std.fmt.parseInt(i64, cursor, 10) catch unreachable;
-            self.newer_wanted = self.newer_budget > 0;
-            if (!self.newer_wanted) self.note("More newer history; Ctrl-N to continue.");
+            gesture.after = std.fmt.parseInt(i64, cursor, 10) catch unreachable;
+            if (gesture.budget > 0) gesture.phase = .wanted else self.note("More newer history; Ctrl-N to continue.");
         } else self.clearSelection(false); // Only a fresh, exhausted read proves the end.
         return false;
     }
@@ -1501,7 +1502,7 @@ const Model = struct {
             return;
         }
         if (action == .latest or action == .older or action == .send) {
-            self.cancelNewer();
+            self.newer = null;
             self.latest_wanted = false;
             self.older_wanted = false;
             self.older_budget = 0;
@@ -1852,7 +1853,7 @@ const Model = struct {
                     self.latest_wanted = false;
                     self.older_check_rows = null;
                     self.selection_older = false;
-                    self.cancelNewer();
+                    self.newer = null;
                     ctx.redraw = true;
                     try ctx.tick(50, self.widget());
                     return;
@@ -1872,9 +1873,7 @@ const Model = struct {
                         self.older_budget = 0;
                         self.older_check_rows = null;
                         self.selection_older = false;
-                        self.newer_wanted = false;
-                        self.newer_inflight = false;
-                        self.newer_budget = 0;
+                        if (self.newer) |*gesture| gesture.phase = .held; // Ctrl-N retries from its cursor.
                         if (self.queued_send) {
                             const message = try std.fmt.allocPrint(self.a, "Queued message not sent; prompt preserved. {s}", .{response.value.case1.@"error"});
                             defer self.a.free(message);
@@ -1914,7 +1913,7 @@ const Model = struct {
                         // Samples/ACKs still belong to the helper's old page after
                         // a nonmutating forward read. Copy only our retained viewport
                         // into their owned arena, keeping all fresh status fields.
-                        if ((self.forward_view or self.newer_wanted or self.newer_inflight) and action != .newer and action != .older and action != .latest and !navigation) {
+                        if ((self.forward_view or self.newerActive()) and action != .newer and action != .older and action != .latest and !navigation) {
                             const prior = self.state().?;
                             const bytes = try std.json.Stringify.valueAlloc(self.a, prior.entries, .{});
                             defer self.a.free(bytes);
@@ -4280,8 +4279,8 @@ test "select message keyboard mode locks exact unsent editor state and all promp
         try std.testing.expectEqual(@as(?i64, id), model.selected_message);
     }
     try model.press(&event_ctx, .{ .codepoint = 'n', .mods = .{ .ctrl = true } });
-    try std.testing.expect(model.selected_message == 5 and model.newer_wanted);
-    model.newer_inflight = true;
+    try std.testing.expect(model.selected_message == 5 and model.newer.?.phase == .wanted);
+    model.newer.?.phase = .inflight;
     var end = model.state().?;
     end.newerFound = false;
     try std.testing.expect(!model.acceptNewer(end));
@@ -4355,7 +4354,7 @@ test "message clicks wait for release and paint only a left border, preserving m
             }
             // Fresh end proof restores the exact prior editing mode/cursor.
             try model.press(&event_ctx, .{ .codepoint = 'n', .mods = .{ .ctrl = true } });
-            model.newer_inflight = true;
+            model.newer.?.phase = .inflight;
             var end = model.state().?;
             end.newerFound = false;
             try std.testing.expect(!model.acceptNewer(end));
@@ -4454,7 +4453,7 @@ test "message mouse drags modifiers stale releases and context changes never ste
         if (case == .shift_press) mouse.mods.shift = true;
         if (case != .stray_release) try Model.event(&model, &ctx, .{ .mouse = mouse });
         try std.testing.expectEqual(@as(?i64, if (already_selected) 11 else null), model.selected_message);
-        try std.testing.expect(!model.older_wanted and !model.newer_wanted and bridge.pending == null);
+        try std.testing.expect(!model.older_wanted and !model.newerActive() and bridge.pending == null);
         var release = selectionTestMouse(15, y);
         release.type = .release;
         switch (case) {
@@ -4499,7 +4498,7 @@ test "message mouse drags modifiers stale releases and context changes never ste
         try std.testing.expectEqualStrings("  keep exact draft 界  ", model.editor.text.items);
         try std.testing.expectEqual(5, model.editor.cursor);
         try std.testing.expectEqual(Editor.Mode.insert, model.editor.mode);
-        try std.testing.expect(bridge.pending == null and !model.older_wanted and !model.newer_wanted);
+        try std.testing.expect(bridge.pending == null and !model.older_wanted and !model.newerActive());
     };
 }
 
@@ -5011,7 +5010,7 @@ test "Esc click and reversal cancel newer before or after dispatch without chang
         model.traverseMessage(false);
         model.clearSelection(true);
         try pipe.reply(&model, &ctx, model.state().?);
-        try std.testing.expect(pipe.bridge.pending == null and !model.newer_wanted);
+        try std.testing.expect(pipe.bridge.pending == null and !model.newerActive());
     }
 }
 
