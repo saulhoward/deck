@@ -19,39 +19,36 @@ pub fn validInspectionQuery(value: V) bool {
     const bootstrap = field(value, "bootstrap");
     return bootstrap == .null or (is(field(bootstrap, "kind"), "here") and @import("native.zig").absolute(field(bootstrap, "root").string) and equal(field(bootstrap, "blockId"), field(field(value, "scope"), "blockId")));
 }
-pub fn validReply(command: []const u8, args: V, hub_id: V, result: V) bool {
-    if (!std.mem.eql(u8, command, "open_managed_child") and !std.mem.eql(u8, command, "rex_open") and !std.mem.eql(u8, command, "rex_adopt") and !std.mem.eql(u8, command, "rex_status") and !std.mem.eql(u8, command, "rex_inspect")) return true;
-    if (!contracts.validRexUuid(hub_id) or !semantics.validNamedArgs(command, args)) return false;
-    if (std.mem.eql(u8, command, "open_managed_child")) {
-        if (!contracts.validOpenManagedChildAck(result)) return false;
-        const ack = field(result, "ack");
-        return equal(field(args, "chatId"), field(result, "parentChatId")) and equal(field(args, "childId"), field(result, "childId")) and equal(field(args, "childId"), field(ack, "chatId")) and equal(field(args, "requestId"), field(ack, "requestId")) and contracts.validPiId(field(ack, "taskId"));
-    }
-    if (!equal(field(args, "chatId"), field(result, "chatId"))) return false;
-    if (std.mem.eql(u8, command, "rex_adopt")) return contracts.validRexAdoptAck(result) and equal(field(result, "hubId"), hub_id) and equal(field(args, "requestId"), field(result, "requestId")) and contracts.validPiId(field(result, "taskId"));
-    if (std.mem.eql(u8, command, "rex_open")) return contracts.validRexOpenAck(result) and equal(field(args, "requestId"), field(result, "requestId")) and contracts.validPiId(field(result, "taskId"));
-    if (!equal(field(result, "hubId"), hub_id)) return false;
+// The TUI bridge's checks of the Rex status and inspection it shows. Hub
+// replies are bound to their request by the client, not here.
+fn sameChat(args: V, hub_id: V, result: V) bool {
+    return contracts.validRexUuid(hub_id) and equal(field(args, "chatId"), field(result, "chatId")) and equal(field(result, "hubId"), hub_id);
+}
+pub fn validStatus(args: V, hub_id: V, result: V) bool {
+    if (!semantics.validArgs(.rex_status, args) or !contracts.validRexStatusSnapshot(result) or !sameChat(args, hub_id, result)) return false;
     const task_id = field(result, "taskId");
-    if (task_id != .null and !contracts.validPiId(task_id)) return false;
-    if (std.mem.eql(u8, command, "rex_inspect")) {
-        if (!contracts.validRexInspectionSnapshot(result) or number(field(result, "finishedAtMs")) < number(field(result, "startedAtMs"))) return false;
-        const observation = field(result, "observation");
-        return is(field(result, "status"), "sampled") == (observation != .null) and (observation == .null or is(field(observation, "state"), "exited") == (field(observation, "exitCode") != .null));
-    }
-    if (!contracts.validRexStatusSnapshot(result) or is(field(result, "status"), "unallocated") != (task_id == .null)) return false;
+    if (is(field(result, "status"), "unallocated") != (task_id == .null)) return false;
     const binding = field(result, "binding");
     if (is(field(result, "status"), "allocated") and binding == .null) return false;
     for ([_]V{ binding, field(result, "previousBinding") }) |item| {
-        if (item != .null and (!equal(field(item, "chatId"), field(args, "chatId")) or !equal(field(item, "hubId"), hub_id) or !contracts.validPiId(field(item, "taskId")))) return false;
+        if (item != .null and (!equal(field(item, "chatId"), field(args, "chatId")) or !equal(field(item, "hubId"), hub_id))) return false;
     }
     return binding == .null or equal(field(binding, "taskId"), task_id);
 }
+pub fn validInspection(args: V, hub_id: V, result: V) bool {
+    if (!semantics.validArgs(.rex_inspect, args) or !contracts.validRexInspectionSnapshot(result) or !sameChat(args, hub_id, result)) return false;
+    if (number(field(result, "finishedAtMs")) < number(field(result, "startedAtMs"))) return false;
+    const observation = field(result, "observation");
+    return is(field(result, "status"), "sampled") == (observation != .null) and (observation == .null or is(field(observation, "state"), "exited") == (field(observation, "exitCode") != .null));
+}
 
-test "public Rex semantic fixtures" {
+test "Rex status and inspection fixtures agree with TypeScript" {
     const parsed = try std.json.parseFromSlice(V, std.testing.allocator, @embedFile("rex_open.test.json"), .{ .allocate = .alloc_always });
     defer parsed.deinit();
     for (parsed.value.array.items) |fixture| {
-        const actual = validReply(field(fixture, "command").string, field(fixture, "args"), field(fixture, "hubId"), field(fixture, "result"));
+        const command = field(fixture, "command").string;
+        const check = if (std.mem.eql(u8, command, "rex_status")) &validStatus else if (std.mem.eql(u8, command, "rex_inspect")) &validInspection else continue;
+        const actual = check(field(fixture, "args"), field(fixture, "hubId"), field(fixture, "result"));
         if (actual != field(fixture, "valid").bool) std.debug.print("Rex fixture: {s}\n", .{field(fixture, "name").string});
         try std.testing.expectEqual(field(fixture, "valid").bool, actual);
     }

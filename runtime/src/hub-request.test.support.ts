@@ -1,9 +1,10 @@
 // Test-only: send an unparsed request the way serveIpc receives one. Use the
 // typed dispatch for valid requests; this is for inputs that must be refused.
+import assert from "node:assert/strict";
 import { DeckError } from "./deck-error.js";
 import { parseRequest, validResult } from "./command-semantics.js";
 import { dispatch, type Session } from "./ipc.js";
-import { call, NotSent, type Call, type Send } from "./hub-client.js";
+import { call, httpSend, HubCallError, NotSent, type Call, type Send } from "./hub-client.js";
 import { HubError } from "./responses.js";
 import type { HubCommand, HubRequest } from "./generated/contracts.js";
 
@@ -27,6 +28,12 @@ export function validFixtureReply(fixture: FixtureRequest, result: unknown): boo
 const untypedCall = call as (send: Send, command: string, args: unknown, hubId?: string, signal?: AbortSignal) => Promise<unknown>;
 export function rawCall(send: Send, command: string, args: unknown, hubId?: string, signal?: AbortSignal): Promise<unknown> {
   return untypedCall(send, command, args, hubId, signal);
+}
+// The real hub relays a well-formed reply untouched, so a reply that does not
+// answer its request must be refused here, on receipt, as the CLI and TUI see it.
+export async function assertRefusedOnReceipt(port: number, request: FixtureRequest): Promise<void> {
+  await assert.rejects(rawCall(httpSend(port), request.command, request.args ?? {}, request.hubId as string | undefined),
+    (error: unknown) => error instanceof HubCallError && error.message.startsWith(`Invalid ${request.command} response; `));
 }
 // Frame a handler's outcome as a hub reply: a result, or a coded error.
 // Any other throw is a lost exchange.

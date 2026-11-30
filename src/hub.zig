@@ -1,12 +1,6 @@
 const std = @import("std");
 const Native = @import("native.zig");
 const contracts = @import("generated/contracts.zig");
-const views = @import("views.zig");
-const model_settings = @import("model_settings.zig");
-const status_login = @import("status_login.zig");
-const rex_open = @import("rex_open.zig");
-const managed_child = @import("managed_child.zig");
-const message_content = @import("message_content.zig");
 const semantics = @import("command_semantics.zig");
 const max_frame = 1024 * 1024;
 
@@ -56,92 +50,10 @@ test "private exchange budget includes partial replies and blocked request write
     try std.testing.expectError(error.FrameTimeout, exchange(io, a, &child, large, pipe_io.now(io) + 100));
 }
 
-// The selector is only a parent-scoped read adapter, never a general command
-// tunnel. Build nested arguments in bounded scratch memory after checking the
-// closed per-operation options; do not mutate the caller's JSON object.
-fn subagentReadArgs(allocator: std.mem.Allocator, args: std.json.Value, child: std.json.Value) !std.json.Value {
-    var nested: std.json.Value = .{ .object = .empty };
-    try nested.object.ensureTotalCapacity(allocator, 9); // chatId + eight history options
-    if (args.object.get("options")) |options| {
-        var it = options.object.iterator();
-        while (it.next()) |entry| nested.object.putAssumeCapacity(entry.key_ptr.*, entry.value_ptr.*);
-    }
-    nested.object.putAssumeCapacity("chatId", child);
-    return nested;
-}
-fn subagentChild(parent: std.json.Value, child: std.json.Value) bool {
-    if (!contracts.validPiId(parent) or !contracts.validPiId(child)) return false;
-    return (std.fmt.parseInt(u64, child.string, 10) catch return false) > (std.fmt.parseInt(u64, parent.string, 10) catch return false);
-}
-fn validSubagentViewReply(args: std.json.Value, expected_hub: ?std.json.Value, value: std.json.Value) bool {
-    if (!semantics.validArgs(.subagent_view, args) or !contracts.validSubagentViewReply(value)) return false;
-    const hub = expected_hub orelse return false;
-    if (!contracts.validTransportId(hub) or !std.mem.eql(u8, hub.string, value.object.get("hubId").?.string) or
-        !std.mem.eql(u8, args.object.get("chatId").?.string, value.object.get("parentChatId").?.string) or
-        !std.mem.eql(u8, args.object.get("operation").?.string, value.object.get("operation").?.string)) return false;
-    const child = value.object.get("childId").?;
-    if (!subagentChild(args.object.get("chatId").?, child)) return false;
-    if (args.object.get("childId")) |id| if (!std.mem.eql(u8, child.string, id.string)) return false;
-    const query = args.object.get("name");
-    const echoed = value.object.get("name");
-    if ((query == null) != (echoed == null)) return false;
-    if (query) |name| if (!std.mem.eql(u8, name.string, echoed.?.string)) return false;
-    // Match the TS adapter's compact-result cap even for in-process callers.
-    var size = std.Io.Writer.Discarding.init(&.{});
-    std.json.Stringify.value(value, .{}, &size.writer) catch return false;
-    if (size.fullCount() >= max_frame) return false;
-    var buffer: [2048]u8 = undefined;
-    var scratch = std.heap.FixedBufferAllocator.init(&buffer);
-    const nested = subagentReadArgs(scratch.allocator(), args, child) catch return false;
-    const operation = args.object.get("operation").?.string;
-    const result = value.object.get("result").?;
-    if (std.mem.eql(u8, operation, "status")) {
-        if (!contracts.validStatusSnapshot(result) or result.object.contains("activity")) return false;
-        const binding = result.object.get("binding") orelse return false;
-        const kind = binding.object.get("kind") orelse return false;
-        if (!std.mem.eql(u8, kind.string, "subagent")) return false;
-        const parent = binding.object.get("parentChatId") orelse return false;
-        if (!std.mem.eql(u8, parent.string, args.object.get("chatId").?.string) or !contracts.validPiId(binding.object.get("ownerTaskId") orelse return false)) return false;
-    }
-    return (!std.mem.eql(u8, operation, "message_content") or message_content.validPage(nested, result)) and
-        (!std.mem.eql(u8, operation, "history") or validHistoryReply(nested, result)) and
-        status_login.validReply(operation, nested, hub, result) and
-        views.validReply(operation, nested, result) and
-        model_settings.validReply(operation, nested, hub, result);
-}
 test {
     _ = @import("message_content_test.zig");
     _ = @import("subagent_view_test.zig");
     _ = @import("managed_children_test.zig");
-}
-fn hasBrief(args: std.json.Value) bool {
-    return args.object.contains("problem") or args.object.contains("description");
-}
-pub fn validCreationAck(args: std.json.Value, result: std.json.Value) bool {
-    if (!semantics.validArgs(.create_task, args) or !contracts.validCreateTaskAck(result) or !contracts.validPiId(result.object.get("chatId").?)) return false;
-    const brief = result.object.get("brief");
-    if (!hasBrief(args)) return brief == null;
-    if (brief == null or !@import("task_brief.zig").valid(brief.?)) return false;
-    for ([_][]const u8{ "problem", "description" }) |key| {
-        const original = args.object.get(key);
-        const echoed = brief.?.object.get(key);
-        if ((original == null) != (echoed == null)) return false;
-        if (original) |text| if (!std.mem.eql(u8, text.string, echoed.?.string)) return false;
-    }
-    return true;
-}
-pub fn validManagedChildAck(args: std.json.Value, result: std.json.Value) bool {
-    if (!semantics.validArgs(.create_managed_child, args) or !contracts.validCreateManagedChildAck(result)) return false;
-    const parent = result.object.get("parentChatId").?;
-    const brief = result.object.get("brief").?;
-    if (!managed_child.precedes(parent, result.object.get("chatId").?) or !std.mem.eql(u8, parent.string, args.object.get("parentChatId").?.string) or !@import("task_brief.zig").valid(brief)) return false;
-    for ([_][]const u8{ "problem", "description" }) |key| {
-        const original = args.object.get(key);
-        const echoed = brief.object.get(key);
-        if ((original == null) != (echoed == null)) return false;
-        if (original) |text| if (!std.mem.eql(u8, text.string, echoed.?.string)) return false;
-    }
-    return true;
 }
 pub fn validHosts(value: std.json.Value) bool {
     if (!contracts.validHostInventory(value)) return false;
@@ -155,150 +67,13 @@ pub fn validHosts(value: std.json.Value) bool {
     }
     return true;
 }
-fn validDiscoveryReply(args: std.json.Value, result: std.json.Value) bool {
-    if (!semantics.validArgs(.list_chats, args) or !contracts.validChatListPage(result)) return false;
-    var limit: u64 = 50;
-    var after: u64 = 0;
-    if (args != .null) {
-        if (args.object.get("limit")) |value| limit = switch (value) {
-            .integer => |n| @intCast(n),
-            .float => |n| @intFromFloat(n),
-            else => unreachable, // Generated integer guard ran above.
-        };
-        if (args.object.get("after")) |value| {
-            if (!contracts.validPiId(value)) return false;
-            after = std.fmt.parseInt(u64, value.string, 10) catch return false;
-        }
-    }
-    const items = result.object.get("items").?.array.items;
-    if (items.len > limit) return false;
-    var previous = after;
-    for (items) |item| {
-        const id = item.object.get("chatId").?;
-        if (!contracts.validPiId(id)) return false;
-        const current = std.fmt.parseInt(u64, id.string, 10) catch return false;
-        if (current <= previous) return false;
-        previous = current;
-        if (!managed_child.validLink(id, item)) return false;
-        const parent = item.object.get("parentChatId");
-        const owner = item.object.get("ownerTaskId");
-        if ((parent == null) != (owner == null)) return false;
-        if (parent) |value| if (!contracts.validPiId(value) or !contracts.validPiId(owner.?)) return false;
-        if (item.object.get("brief")) |brief| if (!@import("task_brief.zig").valid(brief)) return false;
-    }
-    if (result.object.get("next")) |value| {
-        if (!contracts.validPiId(value)) return false;
-        const next = std.fmt.parseInt(u64, value.string, 10) catch return false;
-        if (next <= after or next < previous) return false;
-    }
-    return true;
+// The hub's whole reply check: a well-formed envelope for this request and,
+// on success, the table's result shape. Binding the result to the request's
+// args is the client's job, so a mismatch there does not stop the hub.
+pub fn forwardable(id: []const u8, command: contracts.HubCommand, reply: std.json.Value) bool {
+    if (!contracts.validResponseEnvelope(reply) or !std.mem.eql(u8, reply.object.get("id").?.string, id)) return false;
+    return !reply.object.get("ok").?.bool or contracts.validCommandResult(command, reply.object.get("result").?);
 }
-// Generated guards establish numeric type/range before this conversion. JSON
-// integral float/exponent spellings retain the same semantics as TypeScript.
-fn historyNumber(value: std.json.Value) u64 {
-    return switch (value) {
-        .integer => |n| @intCast(n),
-        .float => |n| @intFromFloat(n),
-        else => unreachable,
-    };
-}
-fn validHistoryReply(args: std.json.Value, result: std.json.Value) bool {
-    if (!semantics.validArgs(.history, args) or !contracts.validHistoryPage(result) or !views.validAttachments(args, result)) return false;
-    if (!contracts.validPiId(args.object.get("chatId").?)) return false;
-    const before = args.object.get("before");
-    const after = args.object.get("after");
-    if (before != null and after != null) return false;
-    if (before) |value| if (!contracts.validPiId(value)) return false;
-    if (after) |value| if (!std.mem.eql(u8, value.string, "0") and !contracts.validPiId(value)) return false;
-    const items = result.object.get("items").?.array.items;
-    const limit = if (args.object.get("limit")) |value| historyNumber(value) else 100;
-    if (items.len > limit) return false;
-    var previous: u64 = if (after orelse before) |value| std.fmt.parseInt(u64, value.string, 10) catch return false else std.math.maxInt(u64);
-    for (items) |entry| {
-        const current = historyNumber(entry.object.get("id").?);
-        if (if (after != null) current <= previous else current >= previous) return false;
-        previous = current;
-        const kind = entry.object.get("kind").?.string;
-        if (std.mem.eql(u8, kind, "deck.input")) {
-            const data = entry.object.get("data") orelse return false;
-            if (!contracts.validHistoryInputData(data)) return false;
-            if (data.object.get("origin")) |origin| {
-                if (origin == .object) {
-                    if (origin.object.get("kind")) |tag| {
-                        if (tag == .string and std.mem.eql(u8, tag.string, "task-tool")) {
-                            if (!contracts.validHistoryAgentOrigin(origin) or !contracts.validPiId(origin.object.get("chatId").?) or !contracts.validPiId(origin.object.get("taskId").?)) return false;
-                            if (origin.object.get("chain")) |chain| if (!contracts.validPiId(chain.object.get("rootChatId").?) or !contracts.validPiId(chain.object.get("replyToChatId").?)) return false;
-                        }
-                    }
-                }
-            }
-        } else if (std.mem.eql(u8, kind, "pi.assistant") or std.mem.eql(u8, kind, "pi.tool-result")) {
-            const model = entry.object.get("model") orelse return false;
-            if (!contracts.validHistoryMessages(model)) return false;
-            for (model.array.items) |message| {
-                if (std.mem.eql(u8, kind, "pi.tool-result") and (!message.object.contains("toolName") or !message.object.contains("isError"))) return false;
-                if (message.object.get("content")) |content| {
-                    for (content.array.items) |part| {
-                        const tag = part.object.get("type").?.string;
-                        if (std.mem.eql(u8, tag, "text") and !part.object.contains("text")) return false;
-                        if (std.mem.eql(u8, tag, "toolCall") and !part.object.contains("name")) return false;
-                    }
-                }
-            }
-        }
-    }
-    if (result.object.get("next")) |value| {
-        if (!contracts.validPiId(value) or items.len == 0) return false;
-        const next = std.fmt.parseInt(u64, value.string, 10) catch return false;
-        if (next != previous) return false;
-    }
-    return true;
-}
-test "history semantic fixtures agree with TypeScript without rewriting Pi records" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const fixtures = try std.json.parseFromSlice(std.json.Value, arena.allocator(), @embedFile("history.test.json"), .{});
-    for (fixtures.value.array.items) |fixture| {
-        const actual = validHistoryReply(fixture.object.get("args").?, fixture.object.get("page").?);
-        if (actual != fixture.object.get("valid").?.bool) {
-            std.debug.print("history fixture failed: {s}\n", .{fixture.object.get("name").?.string});
-            return error.InvalidHistoryContract;
-        }
-    }
-}
-// Complete envelope/correlation/command guard, reusable by a client. Unknown
-// errors remain displayable; unknown successful commands are not permission.
-pub fn validReply(request: std.json.Value, reply: std.json.Value) bool {
-    if (!contracts.validRequestEnvelope(request) or !contracts.validResponseEnvelope(reply) or !std.mem.eql(u8, request.object.get("id").?.string, reply.object.get("id").?.string)) return false;
-    if (!reply.object.get("ok").?.bool) return true;
-    const command = request.object.get("command").?.string;
-    const args = request.object.get("args") orelse .null;
-    if (!semantics.validRequest(request)) return false;
-    const result = reply.object.get("result").?;
-    if (std.mem.eql(u8, command, "subagent_view")) return validSubagentViewReply(args, request.object.get("hubId"), result);
-    if (!@import("mcp_api.zig").validReply(command, args, result)) return false;
-    if (!model_settings.validReply(command, args, request.object.get("hubId"), result)) return false;
-    if (!status_login.validReply(command, args, request.object.get("hubId"), result)) return false;
-    if (!views.validReply(command, args, result) or !rex_open.validReply(command, args, request.object.get("hubId") orelse .null, result)) return false;
-    if (std.mem.eql(u8, command, "list_hosts")) return validHosts(result);
-    if (std.mem.eql(u8, command, "list_chats")) return validDiscoveryReply(args, result);
-    if (std.mem.eql(u8, command, "message_content")) return message_content.validPage(args, result);
-    if (std.mem.eql(u8, command, "history")) return validHistoryReply(args, result);
-    if (std.mem.eql(u8, command, "admit")) return contracts.validAdmitArgs(args) and contracts.validPiId(args.object.get("chatId").?) and contracts.validAdmitAck(result) and contracts.validPiId(result.object.get("submissionId").?);
-    if (std.mem.eql(u8, command, "create_managed_child")) return validManagedChildAck(args, result);
-    if (std.mem.eql(u8, command, "create_task")) return validCreationAck(args, result);
-    if (std.mem.eql(u8, command, "import_instructions")) return contracts.validInstructionImportArgs(args) and contracts.validPiId(args.object.get("chatId").?) and contracts.validInstructionImportAck(result) and contracts.validPiId(result.object.get("chatId").?) and contracts.validPiId(result.object.get("taskId").?) and std.mem.eql(u8, args.object.get("chatId").?.string, result.object.get("chatId").?.string) and std.mem.eql(u8, args.object.get("requestId").?.string, result.object.get("requestId").?.string);
-    if (std.mem.eql(u8, command, "stop")) return contracts.validStopArgs(args) and contracts.validPiId(args.object.get("chatId").?) and contracts.validStopAck(result);
-    if (std.mem.eql(u8, command, "rex_startup")) {
-        const hub_id = request.object.get("hubId") orelse return false;
-        if (!contracts.validTransportId(hub_id) or !contracts.validRexStartupArgs(args) or !contracts.validPiId(args.object.get("chatId").?) or !contracts.validRexStartupAck(result) or !contracts.validPiId(result.object.get("chatId").?) or !contracts.validPiId(result.object.get("taskId").?)) return false;
-        return std.mem.eql(u8, args.object.get("chatId").?.string, result.object.get("chatId").?.string) and
-            std.mem.eql(u8, args.object.get("allocationId").?.string, result.object.get("allocationId").?.string) and
-            std.mem.eql(u8, args.object.get("blockId").?.string, result.object.get("blockId").?.string);
-    }
-    return true;
-}
-
 fn handle(io: std.Io, allocator: std.mem.Allocator, connection: std.Io.net.Stream, child: *std.process.Child, port: u16) !void {
     defer connection.close(io);
     // Bound stalled headers/bodies on the trusted local listener.
@@ -359,7 +134,7 @@ fn handle(io: std.Io, allocator: std.mem.Allocator, connection: std.Io.net.Strea
     // error, and the private runtime never receives the request.
     var arena = std.heap.ArenaAllocator.init(allocator);
     defer arena.deinit();
-    _ = semantics.parse(arena.allocator(), parsed.value) catch |err| switch (err) {
+    const hub_request = semantics.parse(arena.allocator(), parsed.value) catch |err| switch (err) {
         error.OutOfMemory => return err,
         else => {
             const invalid = try std.json.Stringify.valueAlloc(allocator, .{ .version = 1, .id = parsed.value.object.get("id").?.string, .ok = false, .@"error" = .{ .code = "invalid", .message = "Invalid command arguments or hub identity" } }, .{});
@@ -373,13 +148,14 @@ fn handle(io: std.Io, allocator: std.mem.Allocator, connection: std.Io.net.Strea
         else => return error.RuntimeFailed, // Never reuse a partially exchanged stream.
     };
     defer allocator.free(response);
-    // A bad/mis-correlated private reply cannot be forwarded as a mutation ACK.
-    // Stop this transport rather than leaving an out-of-sync writer available.
-    // Dispatch may already have executed; never retry or report no effect.
+    // A malformed private reply, or one for another request, means the runtime
+    // stream is out of sync: stop this transport. Dispatch may already have
+    // executed; never retry or report no effect. A well-formed result goes to
+    // the client byte for byte, and the client binds it to its request.
     if (!std.unicode.utf8ValidateSlice(response)) return error.InvalidFrame;
     const reply = std.json.parseFromSlice(std.json.Value, allocator, response, .{}) catch return error.InvalidFrame;
     defer reply.deinit();
-    if (!validReply(parsed.value, reply.value)) return error.InvalidFrame;
+    if (!forwardable(hub_request.id, std.meta.activeTag(hub_request.request), reply.value)) return error.InvalidFrame;
     try request.respond(response, .{ .keep_alive = false, .extra_headers = &.{.{ .name = "content-type", .value = "application/json" }} });
 }
 
@@ -406,7 +182,7 @@ pub fn serve(io: std.Io, allocator: std.mem.Allocator, child: *std.process.Child
     }
 }
 
-test "HTTP message content reads validate exact scope before forwarding and fence corrupt pages" {
+test "HTTP message content reads validate exact scope before forwarding and fence malformed pages" {
     try testHttpFixtures(@embedFile("message_content.test.json"), &.{
         "complete digest verified",             "nested complete exact child",   "reject page chatId 2",             "reject page entryId 8",
         "reject page offset 1",                 "reject page totalBytes 4",      "reject page totalBytes 6",         "reject page next 5",
@@ -415,7 +191,7 @@ test "HTTP message content reads validate exact scope before forwarding and fenc
     });
 }
 
-test "HTTP subagent reads validate scope before forwarding and fence corrupt nested replies" {
+test "HTTP subagent reads validate scope before forwarding and fence malformed replies" {
     try testHttpFixtures(@embedFile("subagent_view.test.json"), &.{
         "status reply",                          "history reply",                           "activity reply",                     "progress reply",                                "model_settings reply",
         "status query preserves exact spelling", "status name must echo exact query",       "status binding ownerTaskId",         "status binding requires kind",                  "nested history duplicate entry",
@@ -424,7 +200,7 @@ test "HTTP subagent reads validate scope before forwarding and fence corrupt nes
     });
 }
 
-test "HTTP managed child mutations validate scope before forwarding and fence corrupt ACKs" {
+test "HTTP managed child mutations validate scope before forwarding and fence malformed ACKs" {
     try testHttpFixtures(@embedFile("managed_children.test.json"), &.{
         "problem-only requires description",                "problem-only rejects null title",                                 "problem-only rejects machine override",
         "problem-only ACK exact",                           "problem-only ACK missing description",                            "problem-only ACK trimmed problem",
@@ -481,23 +257,29 @@ fn testHttpFixtures(fixture_bytes: []const u8, names: []const []const u8) !void 
         var writer = client.writer(io, &write_buffer);
         try writer.interface.print("POST /v1/command HTTP/1.1\r\nHost: 127.0.0.1:{d}\r\nContent-Length: {d}\r\nConnection: close\r\n\r\n{s}", .{ port, payload.len, payload });
         try writer.interface.flush();
+        // A parsed request reaches the runtime. Its reply is fenced only when
+        // malformed or misdirected; otherwise it is forwarded byte for byte,
+        // and the client decides whether the result answers its request.
         const args_valid = semantics.validRequest(value);
-        if (args_valid and !fixture.object.get("valid").?.bool) {
+        const command = std.meta.stringToEnum(contracts.HubCommand, value.object.get("command").?.string);
+        const fenced = args_valid and !forwardable(value.object.get("id").?.string, command.?, fixture.object.get("reply") orelse .null);
+        if (fenced) {
             try std.testing.expectError(error.InvalidFrame, handle(io, a, accepted, &child, port));
         } else try handle(io, a, accepted, &child, port);
         var read_buffer: [4096]u8 = undefined;
         var reader = client.reader(io, &read_buffer);
         const response = try reader.interface.allocRemaining(a, .limited(8192));
         defer a.free(response);
-        if (args_valid and !fixture.object.get("valid").?.bool) {
+        if (fenced) {
             try std.testing.expectEqual(@as(usize, 0), response.len);
         } else {
             try std.testing.expect(std.mem.startsWith(u8, response, "HTTP/1.1 200"));
             const start = (std.mem.indexOf(u8, response, "\r\n\r\n") orelse return error.NoHttpBody) + 4;
-            const parsed = try std.json.parseFromSlice(std.json.Value, a, response[start..], .{});
-            defer parsed.deinit();
-            try std.testing.expect(validReply(value, parsed.value));
-            try std.testing.expectEqual(args_valid, parsed.value.object.get("ok").?.bool);
+            if (args_valid) try std.testing.expectEqualStrings(reply, response[start..]) else {
+                const parsed = try std.json.parseFromSlice(std.json.Value, a, response[start..], .{});
+                defer parsed.deinit();
+                try std.testing.expect(!parsed.value.object.get("ok").?.bool);
+            }
         }
         var log: [64]u8 = undefined;
         const count = std.c.read(child.stderr.?.handle, &log, log.len);

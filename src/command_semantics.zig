@@ -105,9 +105,3 @@ pub fn validArgs(command: wire.HubCommand, args: std.json.Value) bool {
     defer arena.deinit();
     return refine(wire.parseCommandArgs(arena.allocator(), command, args) catch return false, args);
 }
-// For reply validators that still take the command as a string. They read
-// absent args as an empty object.
-pub fn validNamedArgs(command: []const u8, args: std.json.Value) bool {
-    const tag = std.meta.stringToEnum(wire.HubCommand, command) orelse return false;
-    return validArgs(tag, if (args == .null) .{ .object = .empty } else args);
-}

@@ -95,25 +95,19 @@ fn testInventory(a: std.mem.Allocator) !V {
     });
 }
 
-// Exercise the actual renderer and status admission hooks, not just the helper.
+// Exercise the TUI admission hook, not just the helper.
 // These snapshots keep the separate tools summary independent.
 fn expectFields(a: std.mem.Allocator, expected: bool, value: V) !void {
     try std.testing.expectEqual(expected, validInventoryFields(value));
     var response = (try std.json.parseFromSlice(V, a,
         \\{"version":1,"id":"1","ok":true,"snapshot":{"clientMode":"hub","hubChatId":"1","hubId":"hub","chatId":"1","title":"Task","model":"mock","tools":"offline","activityKnown":false,"busy":false,"queued":0,"entries":[],"hasOlder":false,"historical":false,"preview":"","notice":"","draft":null}}
     , .{})).value;
-    var status = (try std.json.parseFromSlice(V, a,
-        \\{"hubId":"hub","mainChatId":"1","chatId":"1","tools":"offline"}
-    , .{})).value;
     for ([_][]const u8{ "chatId", "toolInventory", "toolInventoryStatus" }) |key| {
         if (value.object.get(key)) |item| {
             try response.object.getPtr("snapshot").?.object.put(a, key, item);
-            try status.object.put(a, key, item);
         }
     }
     try std.testing.expectEqual(expected, @import("tui_bridge.zig").validReply(response, "1", "hub", field(value, "chatId").string));
-    const args = try testValue(a, .{ .chatId = field(value, "chatId").string });
-    try std.testing.expectEqual(expected, @import("status_login.zig").validReply("status", args, .{ .string = "hub" }, status));
 }
 fn expectInventory(a: std.mem.Allocator, expected: bool, inventory: V) !void {
     var value = try testValue(a, .{ .chatId = "1", .toolInventoryStatus = "ready" });

@@ -2,13 +2,20 @@ const std = @import("std");
 const brief = @import("task_brief.zig");
 const bridge = @import("tui_bridge.zig");
 const native = @import("native_contracts.zig");
+const relay = @import("hub_test_support.zig");
 test "Phase 1 shared contracts refuse malformed form, host and native observation payloads" {
-    const parsed = try std.json.parseFromSlice(std.json.Value, std.testing.allocator, @embedFile("phase1.test.json"), .{});
-    defer parsed.deinit();
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const parsed = try std.json.parseFromSlice(std.json.Value, arena.allocator(), @embedFile("phase1.test.json"), .{});
     for (parsed.value.array.items) |case| {
         const kind = case.object.get("kind").?.string;
         const value = case.object.get("value").?;
-        const valid = if (std.mem.eql(u8, kind, "form")) brief.form(value) else if (std.mem.eql(u8, kind, "brief")) brief.valid(value) else if (std.mem.eql(u8, kind, "hosts")) @import("hub.zig").validHosts(value) else if (std.mem.eql(u8, kind, "request")) bridge.validRequest(value) else if (std.mem.eql(u8, kind, "createAck")) @import("hub.zig").validCreationAck(case.object.get("args").?, value) else if (std.mem.eql(u8, kind, "nativeRequest")) native.validRequest(std.testing.allocator, value) else native.validResult(.link_status, value);
+        if (std.mem.eql(u8, kind, "createAck")) {
+            const relayed = try relay.relayedResult(arena.allocator(), "create_task", case.object.get("args"), null, value);
+            try relay.expectRelayedWhenAccepted("createAck", case.object.get("valid").?.bool, relayed);
+            continue;
+        }
+        const valid = if (std.mem.eql(u8, kind, "form")) brief.form(value) else if (std.mem.eql(u8, kind, "brief")) brief.valid(value) else if (std.mem.eql(u8, kind, "hosts")) @import("hub.zig").validHosts(value) else if (std.mem.eql(u8, kind, "request")) bridge.validRequest(value) else if (std.mem.eql(u8, kind, "nativeRequest")) native.validRequest(std.testing.allocator, value) else native.validResult(.link_status, value);
         try std.testing.expectEqual(case.object.get("valid").?.bool, valid);
     }
     var emoji: [51 * 4]u8 = undefined;

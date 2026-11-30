@@ -1,8 +1,9 @@
 const std = @import("std");
-const hub = @import("hub.zig");
+const relay = @import("hub_test_support.zig");
+const semantics = @import("command_semantics.zig");
 const V = std.json.Value;
 
-test "message content shared UTF-8, identity, digest and nested response fixtures" {
+test "message content requests parse as TypeScript does and accepted replies are relayed" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
     const a = arena.allocator();
@@ -21,9 +22,12 @@ test "message content shared UTF-8, identity, digest and nested response fixture
             target.* = .{ .string = repeated };
         }
         const request = fixture.object.get("request").?;
-        const actual = if (fixture.object.get("reply")) |reply| hub.validReply(request, reply) else @import("command_semantics.zig").validRequest(request);
-        if (actual != fixture.object.get("valid").?.bool) {
-            std.debug.print("message content fixture failed: {s}\n", .{fixture.object.get("name").?.string});
+        const name = fixture.object.get("name").?.string;
+        const valid = fixture.object.get("valid").?.bool;
+        if (fixture.object.get("reply")) |reply| {
+            try relay.expectRelayedWhenAccepted(name, valid, relay.relayed(request, reply));
+        } else if (semantics.validRequest(request) != valid) {
+            std.debug.print("message content request fixture failed: {s}\n", .{name});
             return error.InvalidMessageContentContract;
         }
     }

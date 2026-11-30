@@ -615,7 +615,6 @@ test {
     _ = worker;
     _ = hub;
     _ = @import("views.zig");
-    _ = @import("status_login.zig");
     _ = @import("rex_open.zig");
     _ = @import("rex_endpoint.zig");
     _ = @import("rex.zig");

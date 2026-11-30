@@ -6,14 +6,19 @@ import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
+import { commands, type HubCommand } from "./generated/contracts.js";
+import { assertRefusedOnReceipt } from "./hub-request.test.support.js";
 
 const binary = process.env.DECK_TEST_BINARY;
-for (const mode of ["wrong-id", "missing-result", "truthy-ok", "mixed-payloads", "wrong-version", "malformed-json", "invalid-utf8", "unsafe-ack", "extra-ack", "import-wrong-chat", "import-wrong-request", "stop-false", "stop-extra", "startup-wrong-block", "startup-wrong-allocation", "startup-wrong-chat", "startup-unsafe-task", "startup-live", "startup-no-hub", "list-valid-sparse", "list-valid-empty", "list-valid-terminal", "list-bad-item", "list-extra", "list-unsafe-id", "list-unsafe-link", "list-half-link", "list-duplicate", "list-reversed", "list-before-after", "list-stalled-next", "list-next-before-last", "list-null-next", "list-request-limit", "history-valid-forward", "history-valid-older", "history-bad-payload", "history-string-id", "history-unsafe-id", "history-reversed", "history-stalled-next", "history-empty-next", "history-extra", "history-request-limit"] as const) test(`native HTTP bridge ${mode.includes("-valid-") ? "forwards scoped" : "refuses invalid"} ${mode} private response without replay`, { skip: !binary, timeout: 10_000 }, async () => {
+// Well formed for the table, but not an answer to the request: the hub relays
+// these untouched and the client refuses them on receipt.
+const uncorrelated = new Set(["import-wrong-chat", "import-wrong-request", "startup-wrong-block", "startup-wrong-allocation", "startup-wrong-chat", "list-half-link", "list-duplicate", "list-reversed", "list-before-after", "list-stalled-next", "list-next-before-last", "list-request-limit", "history-bad-payload", "history-reversed", "history-stalled-next", "history-empty-next", "history-request-limit"]);
+for (const mode of ["wrong-id", "missing-result", "truthy-ok", "mixed-payloads", "wrong-version", "malformed-json", "invalid-utf8", "unsafe-ack", "extra-ack", "import-wrong-chat", "import-wrong-request", "stop-false", "stop-extra", "startup-wrong-block", "startup-wrong-allocation", "startup-wrong-chat", "startup-unsafe-task", "startup-live", "startup-no-hub", "list-valid-sparse", "list-valid-empty", "list-valid-terminal", "list-bad-item", "list-extra", "list-unsafe-id", "list-unsafe-link", "list-half-link", "list-duplicate", "list-reversed", "list-before-after", "list-stalled-next", "list-next-before-last", "list-null-next", "list-request-limit", "history-valid-forward", "history-valid-older", "history-bad-payload", "history-string-id", "history-unsafe-id", "history-reversed", "history-stalled-next", "history-empty-next", "history-extra", "history-request-limit"] as const) test(`native HTTP bridge ${mode.includes("-valid-") ? "forwards scoped" : uncorrelated.has(mode) ? "relays uncorrelated" : "refuses invalid"} ${mode} private response without replay`, { skip: !binary, timeout: 10_000 }, async () => {
   const directory = await mkdtemp(join(tmpdir(), "deck-response-native-"));
   const probe = createServer(); probe.listen(0, "127.0.0.1"); await once(probe, "listening"); const address = probe.address(); assert.ok(address && typeof address !== "string"); const port = address.port;
   await new Promise<void>((resolve) => probe.close(() => resolve()));
   assert.equal(spawnSync(binary!, ["init", "--directory", directory]).status, 0);
-  const fixture = join(directory, "writer.mjs"), committed = join(directory, "committed");
+  const fixture = join(directory, "writer.mjs"), committed = join(directory, "committed"), sent = join(directory, "sent");
   await writeFile(fixture, `import {appendFileSync} from 'node:fs';
     let input=Buffer.alloc(0);process.stdin.on('data',chunk=>{
       input=Buffer.concat([input,chunk]);while(input.length>=4&&input.length>=4+input.readUInt32BE(0)){
@@ -66,6 +71,7 @@ for (const mode of ["wrong-id", "missing-result", "truthy-ok", "mixed-payloads",
         if(mode==='history-valid-forward')payload=Buffer.from(payload.toString().replace('"id":4','"id":4e0'));
         if(mode==='history-valid-older')payload=Buffer.from(payload.toString().replace('"id":2','"id":2.0'));
         if(mode==='invalid-utf8')payload=Buffer.concat([Buffer.from('{"version":1,"id":"'+request.id+'","ok":true,"result":{"chatId":"2","opaque":"'),Buffer.from([255]),Buffer.from('"}}')]);
+        appendFileSync(${JSON.stringify(sent)},payload.toString('base64')+'\\n');
         const header=Buffer.alloc(4);header.writeUInt32BE(payload.length);process.stdout.write(Buffer.concat([header,payload]));
       }
     });`);
@@ -77,7 +83,7 @@ for (const mode of ["wrong-id", "missing-result", "truthy-ok", "mixed-payloads",
     assert.match(errors, /hub listening/);
     const request = {
       version: 1, id: "original-transport-id",
-      command: mode.startsWith("history-") ? "history" : mode.startsWith("list-") ? "list_chats" : mode.startsWith("startup-") ? "rex_startup" : mode.startsWith("stop-") ? "stop" : mode.startsWith("import-") ? "import_instructions" : "create_task",
+      command: (mode.startsWith("history-") ? "history" : mode.startsWith("list-") ? "list_chats" : mode.startsWith("startup-") ? "rex_startup" : mode.startsWith("stop-") ? "stop" : mode.startsWith("import-") ? "import_instructions" : "create_task") as HubCommand,
       args: mode.startsWith("history-") ? { chatId: "1", limit: mode === "history-request-limit" ? 1 : 2, ...(mode === "history-valid-older" ? { before: "3" } : { after: "3" }) } : mode.startsWith("list-") ? { limit: mode === "list-request-limit" ? 1 : 2, after: "3" } : mode.startsWith("startup-") ? { chatId: "2", allocationId: "11111111-1111-4111-8111-111111111111", blockId: "block:11111111-1111-4111-8111-111111111111" } : mode.startsWith("stop-") ? { chatId: "2" } : { requestId: "saved-durable-id", machineId: "saved-host", cwd: "/saved", ...(mode.startsWith("import-") ? { chatId: "2" } : { title: "Original" }) },
       ...(mode.startsWith("startup-") && mode !== "startup-no-hub" ? { hubId: "00000000-0000-4000-8000-000000000001" } : {}),
     };
@@ -88,6 +94,16 @@ for (const mode of ["wrong-id", "missing-result", "truthy-ok", "mixed-payloads",
       assert.equal(page.items.length, mode === "list-valid-empty" ? 0 : 1);
       assert.equal(page.next, mode === "history-valid-forward" ? "4" : mode === "history-valid-older" ? "2" : mode === "list-valid-terminal" ? undefined : "9");
       assert.deepEqual((await readFile(committed, "utf8")).trim().split("\n").map((line) => JSON.parse(line)), [request]);
+      return;
+    }
+    if (uncorrelated.has(mode)) {
+      assert.ok(result); assert.equal(result.status, 200);
+      assert.equal(result.body, Buffer.from((await readFile(sent, "utf8")).split("\n")[0]!, "base64").toString());
+      assert.equal(commands[request.command].result(JSON.parse(result.body).result), true);
+      await assertRefusedOnReceipt(port, request);
+      assert.equal(hub.exitCode, null);
+      const [first, second] = (await readFile(committed, "utf8")).trim().split("\n").map((line) => JSON.parse(line));
+      assert.deepEqual(first, request); assert.deepEqual({ ...second, id: request.id }, request);
       return;
     }
     if (mode === "startup-no-hub") {

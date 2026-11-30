@@ -9,6 +9,8 @@ import { join } from "node:path";
 import test from "node:test";
 import { fakeRex, REX_UUID, REX_REJECTED_API_MODES } from "./rex-allocation.test.support.js";
 import { freeHubPort } from "./hub-port.test.support.js";
+import { assertRefusedOnReceipt } from "./hub-request.test.support.js";
+import { commands, type HubCommand } from "./generated/contracts.js";
 const binary = process.env.DECK_TEST_BINARY;
 async function until<T>(read: () => Promise<T>, accept: (value: T) => boolean, failure = () => new Error("Rex open condition not observed")): Promise<T> {
   for (let i = 0; i < 300; i++) { const value = await read(); if (accept(value)) return value; await new Promise((resolve) => setTimeout(resolve, 20)); }
@@ -141,8 +143,13 @@ for (const fixture of fixtures.filter((f) => ["admitted", "wrong chat", "unsafe 
   const hub = spawn(binary!, ["serve", "--mock", "--directory", root, "--port", String(port), "--runtime", writer]); const closed = once(hub, "close"); let errors = ""; hub.stderr.on("data", (chunk) => { errors += String(chunk); });
   try {
     await waitForHub(hub, () => errors);
-    const value = await fetch(`http://127.0.0.1:${port}/v1/command`, { method: "POST", body: JSON.stringify({ version: 1, id: "test", command: fixture.command, args: fixture.args, hubId: fixture.hubId }), signal: AbortSignal.timeout(3000) }).then((reply) => reply.json(), () => null);
-    if (fixture.valid) assert.deepEqual(value, { version: 1, id: "test", ok: true, result: fixture.result }); else assert.equal(value, null);
-    assert.equal(await readFile(calls, "utf8"), "read\n"); assert.doesNotMatch(errors, /PRIVATE/);
+    const request = { command: fixture.command as HubCommand, args: fixture.args, hubId: fixture.hubId };
+    const value = await fetch(`http://127.0.0.1:${port}/v1/command`, { method: "POST", body: JSON.stringify({ version: 1, id: "test", ...request }), signal: AbortSignal.timeout(3000) }).then(async (reply) => ({ status: reply.status, body: await reply.text() }), () => null);
+    // The hub fences only a reply the table refuses. A well-formed one it relays
+    // byte for byte, and the client refuses it on receipt if it is uncorrelated.
+    const relayed = fixture.valid || commands[request.command].result(fixture.result);
+    if (relayed) assert.deepEqual(value, { status: 200, body: JSON.stringify({ version: 1, id: "test", ok: true, result: fixture.result }) }); else assert.equal(value, null);
+    if (relayed && !fixture.valid) await assertRefusedOnReceipt(port, request);
+    assert.equal(await readFile(calls, "utf8"), relayed && !fixture.valid ? "read\nread\n" : "read\n"); assert.doesNotMatch(errors, /PRIVATE/);
   } finally { if (hub.exitCode === null && hub.signalCode === null) hub.kill("SIGKILL"); await closed; await rm(root, { recursive: true, force: true }); }
 });

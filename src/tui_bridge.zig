@@ -319,8 +319,8 @@ fn validReplyContext(value: std.json.Value, expected: []const u8, hub_id: ?[]con
         var args: std.json.Value = .{ .object = .empty };
         defer args.object.deinit(std.heap.page_allocator);
         args.object.put(std.heap.page_allocator, "chatId", .{ .string = chat }) catch return false;
-        if (!@import("rex_open.zig").validReply("rex_status", args, s.object.get("hubId").?, rex.object.get("status").?)) return false;
-        if (rex.object.get("inspection")) |inspection| if (!@import("rex_open.zig").validReply("rex_inspect", args, s.object.get("hubId").?, inspection)) return false;
+        if (!@import("rex_open.zig").validStatus(args, s.object.get("hubId").?, rex.object.get("status").?)) return false;
+        if (rex.object.get("inspection")) |inspection| if (!@import("rex_open.zig").validInspection(args, s.object.get("hubId").?, inspection)) return false;
     }
     if (s.object.get("agentStatus")) |status| if (!@import("views.zig").validAgentStatus(status)) return false;
     if (s.object.get("subagents")) |children| if (!@import("views.zig").validSubagents(children, s.object.get("chatId"))) return false;
@@ -722,7 +722,7 @@ test "renderer subagent samples validate nested semantics and selected-chat scop
         const field: []const u8 = if (std.mem.startsWith(u8, name, "children ")) "children" else "subagents";
         if (!std.mem.startsWith(u8, name, "subagents ") and !std.mem.startsWith(u8, name, "children ")) continue;
         const args = fixture.object.get("args").?;
-        if (!@import("command_semantics.zig").validNamedArgs("activity", args)) continue;
+        if (!@import("command_semantics.zig").validArgs(.activity, args)) continue;
         const activity = fixture.object.get("result").?;
         const chat = activity.object.get("chatId").?;
         if (args == .object) if (args.object.get("chatId")) |requested| {
