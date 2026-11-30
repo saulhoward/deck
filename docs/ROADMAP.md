@@ -18,7 +18,9 @@ Wave 2 deletes code that served only removed paths or older peers. The hub and i
 - Compatibility code for older peers. This covers the constant capability flags, `create_task_brief` (now part of `create_task`), the flat `entry.text` copy, Pi tool replay readers for older receipts, legacy admission captures, the startup name backfill and the startup branch for workers without live handoff.
 - The standalone worker Nix package. `deck-worker` ships in the default package.
 
-### Wave 3: consolidate
+### Wave 3: consolidate (done on the `wave-3-consolidate` branch)
+
+Wave 3 gives each repeated invariant one owner. `npm run check` and the `helpers` Nix check fail a new copy of six of them.
 
 - Stable names in the generated contracts, so that a schema edit stops renumbering thousands of lines.
 - The safe `PiId` bound, expressed in the schema.
@@ -27,7 +29,7 @@ Wave 2 deletes code that served only removed paths or older peers. The hub and i
 - No import cycle through the Rex modules.
 - A short `CLAUDE.md` with a module map, and `DEVELOPER.md` split into reference files.
 - CI checks that refuse a re-implemented shared helper.
-- A TypeScript linter.
+- A per-file limit on `any` types in `runtime/src`, in place of a TypeScript linter that would add npm dependencies.
 - `.gitattributes` entries that mark generated files.
 
 ### Wave 4: model the domain
@@ -58,6 +60,7 @@ Measure each item before you change it.
 - **Scheduled jobs.** Pi-owned durable schedules, with a stable job chat, a unique identity for each run, and configuration and file contents captured per run. Jobs never allocate Rex terminals.
 - **More providers**, and live provider acceptance for OAuth refresh, entitlement and revoked grants. Automated tests stay offline.
 - **Web and mobile clients**, built on the wave 4 command registry.
+- **The three remaining Zig import cycles.** `node scripts/zig-import-cycles.mjs` reports hub, tui_bridge and their tests (7 files), the message viewer (3 files), and the worker and remote link group (9 files).
 
 ## Shipped
 
