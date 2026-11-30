@@ -4,6 +4,24 @@ This is the consolidated change and decision record. It replaces the progress re
 
 Test counts below are **recorded evidence for the named implementation stage**. Earlier counts do not describe a new run of the current tree. No count is a release guarantee or proof of deployment.
 
+## Startup implementation record (2026-11-30)
+
+**Recorded on 2026-11-30 at commit `3ba2653`, on one Apple Silicon Mac with 8 GiB of memory.** Before it opened the store, each runtime start hashed its whole implementation for the [implementation gate](reference/storage.md#implementation-gate). That was about 13,300 files and 152 MB, with the 67 MB Node binary. Only the runtime did this, once per start. An installed package now reads the digest that its Nix build recorded and checked, and a checkout still hashes.
+
+The scripts are in [`scripts/bench/startup/`](../scripts/bench/startup/README.md). Each run timed `deck serve --mock` from exec to the first `status` reply, with the variants interleaved and the 1-minute load average between 2.9 and 4.0. Each cell is the median with the range in brackets.
+
+| Variant | Runs per side | Before | After |
+| --- | --- | --- | --- |
+| Installed package | 9 | 671 ms [633-1537] | 189 ms [168-371] |
+| Installed package with the check stubbed out | 9 | | 182 ms [166-204] |
+| Checkout, ReleaseSafe binary | 7 | 680 ms [653-1599] | 686 ms [631-782] |
+
+- The full hash takes 447 to 474 ms warm, with 0.35 s of user and 0.72 s of system CPU spread over the libuv threadpool, so per-file system calls bound it. Reading the record takes 2 ms.
+- The installed package now starts 7 ms above the stubbed floor, inside the run spread. The checkout shows no measurable change.
+- The first start in a fresh state directory took 1,537 ms before and 371 ms after. Neither is a cold-cache number, because the build and its tests had just read the files.
+- The full hash and the record give the same digest for the same package, and the hub reported it on every start.
+- Starting the hash before provider setup saved 30 to 45 ms on a checkout start, inside the run spread, so the runtime does not do that.
+
 ## Hub head-of-line measurement (2026-11-30)
 
 **Recorded on 2026-11-30 at commit `c98ff9e`, on one Apple Silicon Mac.** The Zig hub relays one HTTP exchange at a time to the runtime. This run measured what that serialization costs TUI clients, to decide whether wave 4 needed per-agent ordering. It does not need it yet. Per-agent ordering moved to [Later](ROADMAP.md#later) with the triggers that would change the answer.

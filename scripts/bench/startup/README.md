@@ -1,6 +1,6 @@
 # Startup benchmark
 
-These scripts time how long `deck serve` takes to answer its first command, and how much of that is the implementation fingerprint. The runtime establishes its implementation once per start, before it opens the store. An installed package reads the digests its Nix build recorded. A checkout hashes every byte. See the [implementation gate](../../../docs/reference/storage.md#implementation-gate).
+These scripts time how long `deck serve` takes to answer its first command, and how much of that is the implementation fingerprint. The runtime establishes its implementation once per start, before it opens the store. An installed package reads the digests its Nix build recorded. A checkout hashes every byte. See the [implementation gate](../../../docs/reference/storage.md#implementation-gate). [History](../../../docs/HISTORY.md#startup-implementation-record-2026-11-30) records the 2026-11-30 results.
 
 The scripts start scratch hubs with their own state directories and port. They never contact the operator's hub.
 

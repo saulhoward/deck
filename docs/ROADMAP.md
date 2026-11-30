@@ -49,7 +49,7 @@ Measure each item before you change it.
 - The TUI pipe read loop.
 - Redundant JSON round trips.
 - Layout work on every frame.
-- The startup fingerprint. Every new process hashes about 12,700 dependency files (about 80 MB). One option is a verified build-time manifest for immutable Nix payloads, with byte validation kept for mutable checkouts. Do not replace the code identity with version strings or an unvalidated cache.
+- The startup fingerprint (done). Only the runtime hashed its implementation, once per start: about 13,300 files and 152 MB, or about 72% of a warm `deck serve`. An installed package now reads a digest that its Nix build recorded and checked, and a checkout still hashes every byte: [startup implementation record](HISTORY.md#startup-implementation-record-2026-11-30).
 
 ## Later
 

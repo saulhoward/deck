@@ -54,6 +54,16 @@ Directories are private. `init` validates existing identities and refuses unsupp
 
 Before `Harness.open` can normalize or resume work, Deck checks `deck.implementation` under the writer lock. The SHA-256 covers production runtime/dependency contents, Node bytes/version/platform, native executable, entry script, auth mode, and native-tool mode. It excludes Deck tests, install paths, mtimes, credentials, and workspace files. Declared dependency traversal is bounded to 1,000 packages, 20,000 files, and 512 MiB.
 
+Only the runtime computes the digest, once per start. A checkout hashes every byte, which takes about 450 ms. An installed package reads the digest from its build record instead:
+
+- The Nix build runs the same fingerprint over the installed package. It writes the digest for each provider mode, and the realpaths of the root, Node, native binary and entry it covered, to `share/deck/implementation.json`. The build fails if any hashed directory is outside `/nix/store`.
+- The package test fails the build when the record disagrees with the digest that the installed hub computes. The `package-record` check repeats the test on the registered store path, where the hub must read the record.
+- At startup the runtime uses a recorded digest only when the root, Node, native binary, entry and record all resolve into `/nix/store`, and the record names exactly those paths. Every path component from the store entry down must also be read-only and owned by another user.
+- Otherwise the runtime hashes. A single-user store, a hub run as root and a package that is still being built all hash. A missing or malformed record also hashes rather than refuses, because a hash is always a complete proof.
+- The runtime prints `deck: implementation from the build record` or `deck: implementation hashed` when it starts.
+
+The record relies on one Nix store invariant. A registered store path never changes. Root can break that invariant, and so can a process that mounts over `/nix/store`, for example in a user namespace. Either one can also edit a checkout, so the gate guards against accidental drift, not against the operator.
+
 Matching identity may resume. Changed or unversioned implementations refuse if canonical unfinished tasks or queued/placed submissions exist anywhere in the store. Parked, background, and owned-child work count. Refusal does not open the Harness or consume restart retries. An idle store can adopt a new stamp. Unknown/malformed stamp formats refuse even when idle.
 
 Keep the original immutable build GC-rooted, for example by linking its exact store path with `nix-store --add-root /path/to/retained-build --realise /nix/store/ORIGINAL-DECK-PACKAGE`. Record the state directory and original mode. Do not upgrade based on a selected-chat activity sample. If refused, use the original build to finish the work or explicitly abandon it with `deck serve --force`. There is no force-**resume** or general repair command.
