@@ -580,6 +580,33 @@ fn sidebarRows(ctx: fw.DrawContext, list: *std.ArrayList(Row), snapshot: ?wire.T
     };
 }
 
+// One view owns the keys and the screen at a time. Chat is the default; the
+// others are full-screen dialogs over it.
+const View = enum {
+    chat,
+    tasks,
+    hosts,
+    models,
+    tools,
+    brief,
+    rex,
+    help,
+
+    // A paste into a picker edits its search query.
+    fn picker(self: View) bool {
+        return switch (self) {
+            .tasks, .hosts, .models => true,
+            .chat, .tools, .brief, .rex, .help => false,
+        };
+    }
+    fn pausesPolls(self: View) bool {
+        return switch (self) {
+            .tasks, .hosts, .models, .brief, .rex => true,
+            .chat, .tools, .help => false,
+        };
+    }
+};
+
 const Model = struct {
     a: std.mem.Allocator,
     bridge: *Bridge,
@@ -616,30 +643,28 @@ const Model = struct {
     message_frame_width: u16 = 0,
     message_frame_height: u16 = 0,
     newest_visible_message: ?i64 = null,
-    model_picker: bool = false,
+    view: View = .chat,
+    // A tasks, hosts or models read claims its picker when it starts. Every
+    // view change drops the claim, so the reply opens the picker only if the
+    // user has not moved to another view since asking.
+    view_claim: ?View = null,
     model_index: usize = 0,
     filter: Filter = .{},
     mouse_tracking: bool = true,
     queued_send: bool = false, // One local send intent; exact bytes stay locked in editor.
     home: ?[]const u8 = null,
-    task_picker: bool = false,
     task_index: usize = 0,
-    hosts_view: bool = false,
     host_index: usize = 0,
-    brief_view: bool = false,
-    tools_view: bool = false,
     tools_scroll: usize = 0,
     tools_max: usize = 0,
     tools_height: usize = 10,
     task_form: bool = false,
-    rex_view: bool = false,
     settings_uncertain: bool = false,
     paste_mode: bool = false,
     filter_paste: bool = false,
     reject_paste: bool = false,
     paste_overflow: bool = false,
     paste_buffer: std.ArrayList(u8) = .empty,
-    help_visible: bool = false,
     help_scroll: usize = 0,
     help_max: usize = 0,
     window_prefix: bool = false,
@@ -721,8 +746,14 @@ const Model = struct {
     fn state(self: *Model) ?wire.TuiSnapshot {
         return if (self.snapshot) |s| s.value.case0.snapshot else null;
     }
-    fn chatVisible(self: *Model) bool {
-        return !self.tools_view and !self.help_visible and !self.brief_view and !self.model_picker and !self.task_picker and !self.hosts_view and !self.rex_view and !self.task_form;
+    fn show(self: *Model, view: View) void {
+        self.view = view;
+        self.view_claim = null;
+    }
+    // History reads, wheel scrolling and message selection pause while a
+    // dialog is open or the task form owns the prompt.
+    fn chatInteractive(self: *Model) bool {
+        return self.view == .chat and !self.task_form;
     }
     fn messageHit(self: *Model, mouse: vaxis.Mouse) ?i64 {
         if (self.terminal_status) |status| {
@@ -736,7 +767,7 @@ const Model = struct {
     fn messageClick(self: *Model, mouse: vaxis.Mouse) ?i64 {
         const pending = self.message_click;
         self.message_click = null;
-        if (!self.mouse_tracking or !self.chatVisible() or self.command_mode or self.paste_mode) return null;
+        if (!self.mouse_tracking or !self.chatInteractive() or self.command_mode or self.paste_mode) return null;
         // Any motion/drag cancels, even within a cell or back to the origin.
         if (mouse.type != .press and mouse.type != .release) return null;
         const id = self.messageHit(mouse) orelse return null;
@@ -887,7 +918,7 @@ const Model = struct {
             self.completion.reset();
             self.command_mode = true;
         } else if (key.matches(vaxis.Key.f1, .{})) {
-            self.help_visible = true;
+            self.show(.help);
         } else if (key.matches('G', .{})) {
             self.scrollChat(false, self.scroll_max);
         } else if (key.matches('g', .{})) {
@@ -962,7 +993,7 @@ const Model = struct {
             self.latest_wanted = false;
             return;
         }
-        if (self.bridge.pending != null or self.auto_older or self.queued_send or !self.chatVisible() or self.command_mode or self.leader or self.paste_mode) return;
+        if (self.bridge.pending != null or self.auto_older or self.queued_send or !self.chatInteractive() or self.command_mode or self.leader or self.paste_mode) return;
         // Reuse the explicit latest read: the bridge owns the historical cursor.
         // Keep the cached viewport until success; failure needs fresh down intent.
         if (try self.bridge.request(.latest, null, null)) {
@@ -977,7 +1008,7 @@ const Model = struct {
             self.older_wanted = false;
             return;
         }
-        if (self.bridge.pending != null or self.queued_send or !self.chatVisible() or self.command_mode or self.leader or self.paste_mode) return;
+        if (self.bridge.pending != null or self.queued_send or !self.chatInteractive() or self.command_mode or self.leader or self.paste_mode) return;
         const s = self.state() orelse return;
         if (!s.hasOlder or (self.scroll < self.scroll_max and !self.selectionAtOldest())) {
             self.older_wanted = false;
@@ -1001,7 +1032,7 @@ const Model = struct {
             self.newer_wanted = false;
             return;
         }
-        if (self.bridge.pending != null or self.auto_older or self.queued_send or !self.chatVisible() or self.command_mode or self.paste_mode) return;
+        if (self.bridge.pending != null or self.auto_older or self.queued_send or !self.chatInteractive() or self.command_mode or self.paste_mode) return;
         if (try self.bridge.newer(self.newer_after)) {
             self.newer_wanted = false;
             self.newer_inflight = true;
@@ -1189,21 +1220,22 @@ const Model = struct {
         var result: Filter.Matches = .{};
         const s = self.state() orelse return result;
         var buffer: [8192]u8 = undefined;
-        if (self.task_picker) {
-            if (s.tasks) |page| for (taskOrder(page)[0..page.items.len]) |index| {
+        switch (self.view) {
+            .tasks => if (s.tasks) |page| for (taskOrder(page)[0..page.items.len]) |index| {
                 const item = page.items[index];
                 const label = std.fmt.bufPrint(&buffer, "{s} {s} {s} {s} {s}", .{ item.agentName orelse "", item.title, item.chatId, item.machineId, item.cwd }) catch continue;
                 result.add(self.filter, label, index);
-            };
-        } else if (self.hosts_view) {
-            if (s.hosts) |hosts| for (hosts.items, 0..) |item, index| {
+            },
+            .hosts => if (s.hosts) |hosts| for (hosts.items, 0..) |item, index| {
                 const label = std.fmt.bufPrint(&buffer, "{s} {s} {s}", .{ item.machineId, @tagName(item.kind), @tagName(item.connection) }) catch continue;
                 result.add(self.filter, label, index);
-            };
-        } else if (self.settings()) |settings_value| for (settings_value.models, 0..) |item, index| {
-            const label = std.fmt.bufPrint(&buffer, "{s}/{s} {s}", .{ item.provider, item.modelId, item.name }) catch continue;
-            result.add(self.filter, label, index);
-        };
+            },
+            .models => if (self.settings()) |settings_value| for (settings_value.models, 0..) |item, index| {
+                const label = std.fmt.bufPrint(&buffer, "{s}/{s} {s}", .{ item.provider, item.modelId, item.name }) catch continue;
+                result.add(self.filter, label, index);
+            },
+            .chat, .tools, .brief, .rex, .help => {},
+        }
         return result;
     }
     fn filterKey(self: *Model, key: vaxis.Key, index: *usize) void {
@@ -1222,7 +1254,7 @@ const Model = struct {
         }
         if (try self.bridge.configure(.{ .expected = current.selection, .selection = selection })) {
             self.pending_since = std.Io.Timestamp.now(self.bridge.io, .awake);
-            self.model_picker = false;
+            self.show(.chat);
         } else self.note("Client request in flight; settings action not queued. Try again after its reply.");
     }
     fn cycleThinking(self: *Model) !void {
@@ -1278,7 +1310,10 @@ const Model = struct {
     }
     fn taskPage(self: *Model, after: ?[]const u8) !void {
         if (!self.canList()) return;
-        if (try self.bridge.tasks(after)) self.pending_since = std.Io.Timestamp.now(self.bridge.io, .awake) else self.note("Client request in flight; task read not queued.");
+        if (try self.bridge.tasks(after)) {
+            self.pending_since = std.Io.Timestamp.now(self.bridge.io, .awake);
+            self.view_claim = .tasks;
+        } else self.note("Client request in flight; task read not queued.");
     }
     fn beginTaskForm(self: *Model, machine: ?[]const u8) !void {
         if (!self.canNavigate()) return;
@@ -1295,7 +1330,7 @@ const Model = struct {
             defer self.a.free(text);
             try self.editor.set(text);
         }
-        self.hosts_view = false;
+        self.show(.chat);
         self.task_form = true;
         self.focus = .prompt;
         self.note("Paste JSON {title,problem?,description?,machineId?,cwd?}. Ctrl-S creates; :cancel clears. No input/generation.");
@@ -1440,7 +1475,12 @@ const Model = struct {
         if (started) {
             self.pending_since = std.Io.Timestamp.now(self.bridge.io, .awake);
             if (action == .agentsmd) self.context_draft = true;
-            if (action == .rexStatus or action == .rexInspect or action == .rexOpen) self.rex_view = true;
+            self.view_claim = switch (action) {
+                .hosts => .hosts,
+                .models => .models,
+                else => null,
+            };
+            if (action == .rexStatus or action == .rexInspect or action == .rexOpen) self.show(.rex);
             if (action == .send or action == .retry or action == .stop or action == .rexOpen) {
                 if (self.terminal_status) |status| status.presentation.invalidate();
             }
@@ -1490,7 +1530,7 @@ const Model = struct {
         if (std.mem.eql(u8, cmd, "sidebar-toggle")) {
             self.sidebar_override = !self.sidebar_visible;
         } else if (std.mem.eql(u8, cmd, "tools")) {
-            self.tools_view = true;
+            self.show(.tools);
             self.tools_scroll = 0;
         } else if (std.mem.eql(u8, cmd, "new-child")) {
             try self.newChild("");
@@ -1499,7 +1539,7 @@ const Model = struct {
         } else if (std.mem.startsWith(u8, cmd, "child-open ")) {
             try self.openChild(std.mem.trim(u8, cmd[11..], " "));
         } else if (std.mem.eql(u8, cmd, "new")) try self.beginTaskForm(null) else if (std.mem.eql(u8, cmd, "hosts")) try self.issue(.hosts) else if (std.mem.eql(u8, cmd, "brief")) {
-            self.brief_view = true;
+            self.show(.brief);
             self.help_scroll = 0;
         } else if (std.mem.eql(u8, cmd, "cancel") and self.task_form) {
             if (self.locked() or self.bridge.pending != null) self.note("Resolve the creation request with :retry or :discard first.") else {
@@ -1521,12 +1561,57 @@ const Model = struct {
             if (!wire.validPiId(.{ .string = id })) self.note("Use :select with a positive chat ID from :tasks.") else try self.selectChat(id);
         } else if (std.mem.eql(u8, cmd, "hub") or std.mem.eql(u8, cmd, "main")) {
             if (self.state()) |s| try self.selectChat(s.hubChatId);
-        } else if (std.mem.eql(u8, cmd, "rex") or std.mem.eql(u8, cmd, "rex status")) try self.issue(.rexStatus) else if (std.mem.eql(u8, cmd, "rex inspect")) try self.issue(.rexInspect) else if (std.mem.eql(u8, cmd, "rex open") or std.mem.eql(u8, cmd, "rex reopen")) try self.issue(.rexOpen) else if (std.mem.eql(u8, cmd, "model")) try self.issue(.models) else if (std.mem.eql(u8, cmd, "q") or std.mem.eql(u8, cmd, "quit")) self.quit(ctx, false) else if (std.mem.eql(u8, cmd, "q!")) self.quit(ctx, true) else if (std.mem.eql(u8, cmd, "help")) self.help_visible = true else {
+        } else if (std.mem.eql(u8, cmd, "rex") or std.mem.eql(u8, cmd, "rex status")) try self.issue(.rexStatus) else if (std.mem.eql(u8, cmd, "rex inspect")) try self.issue(.rexInspect) else if (std.mem.eql(u8, cmd, "rex open") or std.mem.eql(u8, cmd, "rex reopen")) try self.issue(.rexOpen) else if (std.mem.eql(u8, cmd, "model")) try self.issue(.models) else if (std.mem.eql(u8, cmd, "q") or std.mem.eql(u8, cmd, "quit")) self.quit(ctx, false) else if (std.mem.eql(u8, cmd, "q!")) self.quit(ctx, true) else if (std.mem.eql(u8, cmd, "help")) self.show(.help) else {
             const action: ?Action = if (std.mem.eql(u8, cmd, "send")) .send else if (std.mem.eql(u8, cmd, "agentsmd")) .agentsmd else if (std.mem.eql(u8, cmd, "retry")) .retry else if (std.mem.eql(u8, cmd, "discard")) .discard else if (std.mem.eql(u8, cmd, "stop")) .stop else if (std.mem.eql(u8, cmd, "older")) .older else if (std.mem.eql(u8, cmd, "latest")) .latest else null;
             if (action) |a| try self.issue(a) else self.note("Unknown command. :help shows the supported Vim and client commands.");
         }
         self.command_mode = false;
         self.command.clearRetainingCapacity();
+    }
+    fn viewKey(self: *Model, key: vaxis.Key) !void {
+        if (key.matches(vaxis.Key.escape, .{})) return self.show(.chat);
+        switch (self.view) {
+            .chat => unreachable,
+            .tools => {
+                if (key.matches('q', .{})) self.show(.chat) else if (key.matches('j', .{}) or key.matches(vaxis.Key.down, .{})) self.tools_scroll = @min(self.tools_max, self.tools_scroll + 1) else if (key.matches('k', .{}) or key.matches(vaxis.Key.up, .{})) self.tools_scroll -|= 1 else if (key.matches(vaxis.Key.page_down, .{}) or key.matches('d', .{ .ctrl = true }) or key.matches('f', .{ .ctrl = true })) self.tools_scroll = @min(self.tools_max, self.tools_scroll + (if (key.matches('d', .{ .ctrl = true })) @max(1, self.tools_height / 2) else self.tools_height)) else if (key.matches(vaxis.Key.page_up, .{}) or key.matches('u', .{ .ctrl = true }) or key.matches('b', .{ .ctrl = true })) self.tools_scroll -|= (if (key.matches('u', .{ .ctrl = true })) @max(1, self.tools_height / 2) else self.tools_height) else if (key.matches('g', .{})) self.tools_scroll = 0 else if (key.matches('G', .{})) self.tools_scroll = self.tools_max;
+            },
+            .brief => {
+                if (key.matches('q', .{})) self.show(.chat) else if (key.matches('j', .{}) or key.matches(vaxis.Key.down, .{})) self.help_scroll = @min(self.help_max, self.help_scroll + 1) else if (key.matches('k', .{}) or key.matches(vaxis.Key.up, .{})) self.help_scroll -|= 1;
+            },
+            .help => {
+                if (key.matches('q', .{})) self.show(.chat) else if (key.matches('j', .{}) or key.matches(vaxis.Key.down, .{})) self.help_scroll = @min(self.help_max, self.help_scroll + 1) else if (key.matches('k', .{}) or key.matches(vaxis.Key.up, .{})) self.help_scroll -|= 1 else if (key.matches(vaxis.Key.page_down, .{})) self.help_scroll = @min(self.help_max, self.help_scroll + 10) else if (key.matches(vaxis.Key.page_up, .{})) self.help_scroll -|= 10;
+            },
+            .rex => {
+                if (key.matches('q', .{})) self.show(.chat) else if (key.matches('s', .{})) try self.issue(.rexStatus) else if (key.matches('i', .{})) try self.issue(.rexInspect) else if (key.matches('o', .{})) try self.issue(.rexOpen);
+            },
+            .hosts => {
+                const hosts = if (self.state()) |s| s.hosts orelse return else return;
+                if (key.matches('r', .{ .ctrl = true })) try self.issue(.hosts) else if (key.matches(vaxis.Key.enter, .{})) {
+                    if (self.matches().raw(self.host_index)) |raw| try self.beginTaskForm(hosts.items[raw].machineId);
+                } else self.filterKey(key, &self.host_index);
+            },
+            .tasks => {
+                const page = if (self.state()) |s| s.tasks orelse return else return;
+                if (key.matches('f', .{ .ctrl = true })) {
+                    if (page.next) |next| try self.taskPage(next);
+                } else if (key.matches('r', .{ .ctrl = true })) try self.taskPage(null) else if (key.matches(vaxis.Key.enter, .{})) {
+                    if (self.matches().raw(self.task_index)) |raw| try self.selectChat(page.items[raw].chatId);
+                } else self.filterKey(key, &self.task_index);
+            },
+            .models => {
+                const current = self.settings() orelse return;
+                if (key.matches(vaxis.Key.enter, .{})) {
+                    const raw = self.matches().raw(self.model_index) orelse return;
+                    const model = current.models[raw];
+                    var level = model.defaultThinkingLevel;
+                    for (model.thinkingLevels) |supported| if (supported == current.selection.thinkingLevel) {
+                        level = supported;
+                        break;
+                    };
+                    try self.configure(.{ .provider = model.provider, .modelId = model.modelId, .thinkingLevel = level });
+                } else self.filterKey(key, &self.model_index);
+            },
+        }
     }
     fn press(self: *Model, ctx: *fw.EventContext, key: vaxis.Key) !void {
         self.message_click = null;
@@ -1543,7 +1628,7 @@ const Model = struct {
             self.quit(ctx, false);
             return;
         }
-        if (self.selected_message != null and !self.command_mode and !self.help_visible) {
+        if (self.selected_message != null and !self.command_mode and self.view == .chat) {
             try self.selectedKey(ctx, key);
             return;
         }
@@ -1553,70 +1638,13 @@ const Model = struct {
             self.note("Queued send cancelled; prompt preserved.");
             return;
         }
-        if (self.tools_view) {
-            if (key.matches(vaxis.Key.escape, .{}) or key.matches('q', .{})) self.tools_view = false else if (key.matches('j', .{}) or key.matches(vaxis.Key.down, .{})) self.tools_scroll = @min(self.tools_max, self.tools_scroll + 1) else if (key.matches('k', .{}) or key.matches(vaxis.Key.up, .{})) self.tools_scroll -|= 1 else if (key.matches(vaxis.Key.page_down, .{}) or key.matches('d', .{ .ctrl = true }) or key.matches('f', .{ .ctrl = true })) self.tools_scroll = @min(self.tools_max, self.tools_scroll + (if (key.matches('d', .{ .ctrl = true })) @max(1, self.tools_height / 2) else self.tools_height)) else if (key.matches(vaxis.Key.page_up, .{}) or key.matches('u', .{ .ctrl = true }) or key.matches('b', .{ .ctrl = true })) self.tools_scroll -|= (if (key.matches('u', .{ .ctrl = true })) @max(1, self.tools_height / 2) else self.tools_height) else if (key.matches('g', .{})) self.tools_scroll = 0 else if (key.matches('G', .{})) self.tools_scroll = self.tools_max;
-            return;
-        }
-        if (self.brief_view) {
-            if (key.matches(vaxis.Key.escape, .{}) or key.matches('q', .{})) self.brief_view = false else if (key.matches('j', .{}) or key.matches(vaxis.Key.down, .{})) self.help_scroll = @min(self.help_max, self.help_scroll + 1) else if (key.matches('k', .{}) or key.matches(vaxis.Key.up, .{})) self.help_scroll -|= 1;
-            return;
-        }
-        if (self.hosts_view) {
-            if (key.matches(vaxis.Key.escape, .{})) {
-                self.hosts_view = false;
-                return;
-            }
-            const hosts = if (self.state()) |s| s.hosts orelse return else return;
-            if (key.matches('r', .{ .ctrl = true })) try self.issue(.hosts) else if (key.matches(vaxis.Key.enter, .{})) {
-                if (self.matches().raw(self.host_index)) |raw| try self.beginTaskForm(hosts.items[raw].machineId);
-            } else self.filterKey(key, &self.host_index);
-            return;
-        }
-        if (self.task_picker) {
-            if (key.matches(vaxis.Key.escape, .{})) {
-                self.task_picker = false;
-                return;
-            }
-            const page = if (self.state()) |s| s.tasks orelse return else return;
-            if (key.matches('f', .{ .ctrl = true })) {
-                if (page.next) |next| try self.taskPage(next);
-            } else if (key.matches('r', .{ .ctrl = true })) try self.taskPage(null) else if (key.matches(vaxis.Key.enter, .{})) {
-                if (self.matches().raw(self.task_index)) |raw| try self.selectChat(page.items[raw].chatId);
-            } else self.filterKey(key, &self.task_index);
-            return;
-        }
-        if (self.rex_view) {
-            if (key.matches(vaxis.Key.escape, .{}) or key.matches('q', .{})) self.rex_view = false else if (key.matches('s', .{})) try self.issue(.rexStatus) else if (key.matches('i', .{})) try self.issue(.rexInspect) else if (key.matches('o', .{})) try self.issue(.rexOpen);
-            return;
-        }
-        if (self.model_picker) {
-            if (key.matches(vaxis.Key.escape, .{})) {
-                self.model_picker = false;
-                return;
-            }
-            const current = self.settings() orelse return;
-            if (key.matches(vaxis.Key.enter, .{})) {
-                const raw = self.matches().raw(self.model_index) orelse return;
-                const model = current.models[raw];
-                var level = model.defaultThinkingLevel;
-                for (model.thinkingLevels) |supported| if (supported == current.selection.thinkingLevel) {
-                    level = supported;
-                    break;
-                };
-                try self.configure(.{ .provider = model.provider, .modelId = model.modelId, .thinkingLevel = level });
-            } else self.filterKey(key, &self.model_index);
-            return;
-        }
+        if (self.view != .chat) return self.viewKey(key);
         if (self.selected_message == null and !self.command_mode and key.matches(vaxis.Key.tab, .{ .shift = true })) {
             try self.cycleThinking();
             return;
         }
-        if (self.help_visible) {
-            if (key.matches(vaxis.Key.escape, .{}) or key.matches('q', .{})) self.help_visible = false else if (key.matches('j', .{}) or key.matches(vaxis.Key.down, .{})) self.help_scroll = @min(self.help_max, self.help_scroll + 1) else if (key.matches('k', .{}) or key.matches(vaxis.Key.up, .{})) self.help_scroll -|= 1 else if (key.matches(vaxis.Key.page_down, .{})) self.help_scroll = @min(self.help_max, self.help_scroll + 10) else if (key.matches(vaxis.Key.page_up, .{})) self.help_scroll -|= 10;
-            return;
-        }
         if (key.matches(vaxis.Key.f1, .{})) {
-            self.help_visible = true;
+            self.show(.help);
             return;
         }
         if (self.command_mode) {
@@ -1658,7 +1686,7 @@ const Model = struct {
             return;
         }
         const normal = self.focus == .chat or self.editor.mode != .insert or self.locked() or self.readOnly();
-        if (normal and self.chatVisible() and key.matches('p', .{ .ctrl = true })) {
+        if (normal and self.chatInteractive() and key.matches('p', .{ .ctrl = true })) {
             self.traverseMessage(true);
             return;
         }
@@ -1793,6 +1821,8 @@ const Model = struct {
                     // slow read must not trigger an immediate new poll.
                     self.ticks = 0;
                     ctx.redraw = true;
+                    const claim = self.view_claim; // Owned by this reply's request.
+                    self.view_claim = null;
                     if (response.value == .case1) {
                         self.latest_wanted = false;
                         if (self.auto_older and action == .older) self.older_failed = true;
@@ -1882,14 +1912,10 @@ const Model = struct {
                         if (action == .poll or action == .latest or navigation) self.activity_seen = self.frame;
                         if (self.terminal_status) |status| try status.identity(rune(s), TerminalStatus.problem(s));
                         if (navigation) {
-                            self.task_picker = false;
-                            self.hosts_view = false;
-                            self.brief_view = false;
-                            self.tools_view = false;
+                            // Help is the same for every chat; other views showed the old one.
+                            if (self.view != .help) self.view = .chat;
                             self.task_form = false;
                             self.command_creation = false;
-                            self.rex_view = false;
-                            self.model_picker = false;
                             self.scroll = 0;
                             self.focus = .prompt;
                             self.uncertain = false;
@@ -1897,14 +1923,18 @@ const Model = struct {
                             try self.editor.set(if (s.draft) |draft| (if (draft.kind == .task) "" else draft.text) else "");
                             if (self.terminal_status) |status| status.presentation = .{};
                         }
-                        if (action == .tasks or action == .hosts or action == .models) self.filter.clear();
-                        if (action == .tasks) {
-                            self.task_picker = true;
+                        if (claim) |picker| {
+                            self.view = picker;
+                            self.filter.clear();
                             self.task_index = 0;
-                        }
-                        if (action == .hosts) {
-                            self.hosts_view = true;
                             self.host_index = 0;
+                            self.model_index = 0;
+                            if (picker == .models) if (s.modelSettings) |settings_value| for (settings_value.models, 0..) |model, index| {
+                                if (std.mem.eql(u8, model.provider, settings_value.selection.provider) and std.mem.eql(u8, model.modelId, settings_value.selection.modelId)) {
+                                    self.model_index = index;
+                                    break;
+                                }
+                            };
                         }
                         if (action == .create) {
                             self.uncertain = false;
@@ -1923,16 +1953,6 @@ const Model = struct {
                             if (self.terminal_status) |status| status.presentation.observe(s.agentStatus, std.Io.Timestamp.now(ctx.io, .awake));
                         }
                         if (s.settingsPending) |pending| self.settings_uncertain = pending else if (s.modelSettings != null and (action == .poll or action == .latest or action == .models or action == .configure)) self.settings_uncertain = false;
-                        if (action == .models) {
-                            self.model_picker = true;
-                            self.model_index = 0;
-                            if (s.modelSettings) |settings_value| for (settings_value.models, 0..) |model, index| {
-                                if (std.mem.eql(u8, model.provider, settings_value.selection.provider) and std.mem.eql(u8, model.modelId, settings_value.selection.modelId)) {
-                                    self.model_index = index;
-                                    break;
-                                }
-                            };
-                        }
                         if (self.snapshot == null and s.draft != null and s.draft.?.kind != .task) try self.editor.set(s.draft.?.text);
                         if (action == .send or action == .retry or action == .discard) {
                             self.uncertain = false;
@@ -1963,7 +1983,7 @@ const Model = struct {
                 try self.flushNewer(); // One bounded read intent, serialized behind pending reads.
                 try self.flushOlder(); // Only explicit upward intent; never a polling crawl.
                 self.ticks += 1;
-                if (self.ticks % 10 == 0 and self.bridge.pending == null and !self.command_mode and !self.leader and !self.paste_mode and !self.model_picker and !self.task_picker and !self.hosts_view and !self.brief_view and !self.rex_view) {
+                if (self.ticks % 10 == 0 and self.bridge.pending == null and !self.command_mode and !self.leader and !self.paste_mode and !self.view.pausesPolls()) {
                     try self.issue(.poll);
                 }
                 // Only actionable transport state is shown; routine in-flight
@@ -1990,8 +2010,8 @@ const Model = struct {
                 if (self.terminal_status) |status| status.presentation.acknowledge();
                 self.paste_mode = true;
                 self.leader = false;
-                self.filter_paste = self.model_picker or self.task_picker or self.hosts_view;
-                self.reject_paste = self.selected_message != null or self.command_mode or self.help_visible or self.brief_view or self.tools_view or self.rex_view or (!self.filter_paste and (self.locked() or self.readOnly()));
+                self.filter_paste = self.view.picker();
+                self.reject_paste = self.selected_message != null or self.command_mode or (!self.filter_paste and (self.view != .chat or self.locked() or self.readOnly()));
                 self.paste_overflow = false;
                 self.paste_buffer.clearRetainingCapacity();
             },
@@ -2023,9 +2043,9 @@ const Model = struct {
                 // Do not start a background page refresh between down/up or
                 // repeatedly repaint history while the user is dragging text.
                 self.ticks = 0;
-                if (self.tools_view) {
+                if (self.view == .tools) {
                     if (mouse.button == .wheel_up) self.tools_scroll -|= 3 else if (mouse.button == .wheel_down) self.tools_scroll = @min(self.tools_max, self.tools_scroll + 3) else return;
-                } else if (self.chatVisible() and !self.command_mode and !self.paste_mode) {
+                } else if (self.chatInteractive() and !self.command_mode and !self.paste_mode) {
                     if (mouse.button == .wheel_up) self.scrollChat(true, 3) else if (mouse.button == .wheel_down) self.scrollChat(false, 3) else if (clicked) |id| self.selectMessage(id, false) else return;
                 } else return;
                 // Press/drag/modified reports have no selection, editor, read or
@@ -2045,7 +2065,7 @@ const Model = struct {
         const w = @min(512, ctx.max.width orelse 80);
         // vxfw Surface multiplies u16 dimensions; stay below 65,536 cells.
         const h = @min(120, ctx.max.height orelse 24);
-        if (w != self.message_frame_width or h != self.message_frame_height or !self.chatVisible()) self.message_click = null;
+        if (w != self.message_frame_width or h != self.message_frame_height or !self.chatInteractive()) self.message_click = null;
         self.message_frame_width = w;
         self.message_frame_height = h;
         var surface = try fw.Surface.init(ctx.arena, self.widget(), .{ .width = w, .height = h });
@@ -2060,131 +2080,134 @@ const Model = struct {
         const title = try std.fmt.allocPrint(ctx.arena, " deck / {s} · {s} · chat {s} · {s} [{s}]", .{ if (self.bridge.client_mode == .hub) "hub" else "task / Rex locked", if (s) |v| v.title else "connecting", if (s) |v| v.chatId else "?", if (s) |v| v.model else "", if (self.settings()) |settings_value| @tagName(settings_value.selection.thinkingLevel) else "thinking unavailable" });
         for (0..w) |x| surface.writeCell(@intCast(x), 0, .{ .style = status_bar });
         line(ctx, surface, 0, 0, title, status_bar, null, 0);
-        if (self.task_picker) {
-            line(ctx, surface, 1, 1, "TASKS · filter this page · samples are not task lifecycle", accent, null, 0);
-            line(ctx, surface, 1, 2, try std.fmt.allocPrint(ctx.arena, "Search: {s}", .{self.filter.query()}), base, null, 0);
-            if (s) |snap| if (snap.tasks) |page| {
-                const count = @as(usize, (h - 6) / 3);
-                const start = (self.task_index + 1) -| count;
-                const found = self.matches();
-                for (found.items[start..@min(found.len, start + count)], start..) |item, index| {
-                    const task = page.items[item.index];
-                    const parent = if (task.managedParentChatId) |id| try std.fmt.allocPrint(ctx.arena, " managed child of {s}", .{id}) else if (task.parentChatId) |id| try std.fmt.allocPrint(ctx.arena, " captured child of {s}", .{id}) else "";
-                    const text = try std.fmt.allocPrint(ctx.arena, "{s} {s} [{s}]{s} {s} · {s}", .{ if (index == self.task_index) ">" else " ", task.chatId, if (task.kind == .main) "hub" else @tagName(task.kind), parent, task.agentName orelse "unnamed", task.title });
-                    const detail = try std.fmt.allocPrint(ctx.arena, "  saved {s}:{s}", .{ task.machineId, task.cwd });
-                    const sample = try std.fmt.allocPrint(ctx.arena, "  link {s} · agent {s} · saved Rex {s}", .{ if (task.connection) |v| @tagName(v) else "unknown", if (task.activity) |v| @tagName(v) else "unknown", task.rexState orelse "unknown" });
-                    var style = base;
-                    style.reverse = index == self.task_index;
-                    line(ctx, surface, 1, @intCast(3 + 3 * (index - start)), text, style, null, 0);
-                    line(ctx, surface, 1, @intCast(4 + 3 * (index - start)), detail, dim, null, 0);
-                    line(ctx, surface, 1, @intCast(5 + 3 * (index - start)), sample, dim, null, 0);
+        switch (self.view) {
+            .chat => {},
+            .tasks => {
+                line(ctx, surface, 1, 1, "TASKS · filter this page · samples are not task lifecycle", accent, null, 0);
+                line(ctx, surface, 1, 2, try std.fmt.allocPrint(ctx.arena, "Search: {s}", .{self.filter.query()}), base, null, 0);
+                if (s) |snap| if (snap.tasks) |page| {
+                    const count = @as(usize, (h - 6) / 3);
+                    const start = (self.task_index + 1) -| count;
+                    const found = self.matches();
+                    for (found.items[start..@min(found.len, start + count)], start..) |item, index| {
+                        const task = page.items[item.index];
+                        const parent = if (task.managedParentChatId) |id| try std.fmt.allocPrint(ctx.arena, " managed child of {s}", .{id}) else if (task.parentChatId) |id| try std.fmt.allocPrint(ctx.arena, " captured child of {s}", .{id}) else "";
+                        const text = try std.fmt.allocPrint(ctx.arena, "{s} {s} [{s}]{s} {s} · {s}", .{ if (index == self.task_index) ">" else " ", task.chatId, if (task.kind == .main) "hub" else @tagName(task.kind), parent, task.agentName orelse "unnamed", task.title });
+                        const detail = try std.fmt.allocPrint(ctx.arena, "  saved {s}:{s}", .{ task.machineId, task.cwd });
+                        const sample = try std.fmt.allocPrint(ctx.arena, "  link {s} · agent {s} · saved Rex {s}", .{ if (task.connection) |v| @tagName(v) else "unknown", if (task.activity) |v| @tagName(v) else "unknown", task.rexState orelse "unknown" });
+                        var style = base;
+                        style.reverse = index == self.task_index;
+                        line(ctx, surface, 1, @intCast(3 + 3 * (index - start)), text, style, null, 0);
+                        line(ctx, surface, 1, @intCast(4 + 3 * (index - start)), detail, dim, null, 0);
+                        line(ctx, surface, 1, @intCast(5 + 3 * (index - start)), sample, dim, null, 0);
+                    }
+                    if (found.len == 0) line(ctx, surface, 1, 3, "No matches on this page. Ctrl-U clears search.", dim, null, 0);
+                    line(ctx, surface, 1, h - 3, if (page.next != null) "More pages: Ctrl-F · first page: Ctrl-R" else "Last page · first page: Ctrl-R", dim, null, 0);
+                };
+                line(ctx, surface, 1, h - 2, self.notice[0..self.notice_len], dim, null, 0);
+                line(ctx, surface, 1, h - 1, "Type to filter · arrows/Ctrl-N/P · Enter inspect · Esc close", accent, null, 0);
+                return surface;
+            },
+            .hosts => {
+                line(ctx, surface, 1, 1, "HOSTS · sampled connection is not readiness", accent, null, 0);
+                line(ctx, surface, 1, 2, try std.fmt.allocPrint(ctx.arena, "Search: {s}", .{self.filter.query()}), base, null, 0);
+                if (s) |snap| if (snap.hosts) |hosts| {
+                    const count = @as(usize, h - 7);
+                    const start = (self.host_index + 1) -| count;
+                    const found = self.matches();
+                    if (found.len == 0) line(ctx, surface, 1, 3, "No matches. Ctrl-U clears search.", dim, null, 0);
+                    for (found.items[start..@min(found.len, start + count)], start..) |item, index| {
+                        const host = hosts.items[item.index];
+                        const text = try std.fmt.allocPrint(ctx.arena, "{s} {s} · {s} · {s} · Rex {s}", .{ if (index == self.host_index) ">" else " ", host.machineId, @tagName(host.kind), @tagName(host.connection), if (host.rex) "approved" else "not approved" });
+                        var style = base;
+                        style.reverse = index == self.host_index;
+                        line(ctx, surface, 1, @intCast(3 + index - start), text, style, null, 0);
+                    }
+                };
+                line(ctx, surface, 1, h - 3, "Sample only; offline tasks stay bound. No fallback or enrollment.", dim, null, 0);
+                line(ctx, surface, 1, h - 2, self.notice[0..self.notice_len], dim, null, 0);
+                line(ctx, surface, 1, h - 1, "Type to filter · arrows/Ctrl-N/P · Enter choose · Ctrl-R refresh · Esc", accent, null, 0);
+                return surface;
+            },
+            .tools => {
+                @memset(surface.buffer, .{ .style = base });
+                line(ctx, surface, 2, 1, try std.fmt.allocPrint(ctx.arena, "TOOLS · chat {s} · {s}", .{ if (s) |snap| snap.chatId else "?", if (self.online) "read only" else "STALE observation" }), Theme.orange, null, 0);
+                line(ctx, surface, 2, 2, "Enabled = model-visible, not a health check.", dim, null, 0);
+                var detail: std.ArrayList(Row) = .empty;
+                try inventoryRows(ctx, &detail, s, w - 4, false, self.freshActivity());
+                const count: usize = h - 6;
+                self.tools_height = count;
+                self.tools_max = detail.items.len -| count;
+                self.tools_scroll = @min(self.tools_scroll, self.tools_max);
+                for (detail.items[self.tools_scroll..@min(detail.items.len, self.tools_scroll + count)], 0..) |row, index| lineLimit(ctx, surface, 2, @intCast(4 + index), row.text, row.style, null, 0, w - 2);
+                line(ctx, surface, 1, h - 1, try std.fmt.allocPrint(ctx.arena, "j/k · PgUp/PgDn · g/G · Esc close   {d}/{d}", .{ self.tools_scroll + 1, self.tools_max + 1 }), accent, null, 0);
+                return surface;
+            },
+            .brief => {
+                line(ctx, surface, 1, 2, "TASK BRIEF · immutable creation snapshot · read only", accent, null, 0);
+                var detail: std.ArrayList(Row) = .empty;
+                if (s) |snap| {
+                    try rows(ctx, &detail, snap.title, w - 4, accent);
+                    if (snap.brief) |brief| {
+                        try rows(ctx, &detail, try std.fmt.allocPrint(ctx.arena, "Problem:\n{s}\nDescription:\n{s}", .{ brief.problem orelse "", brief.description orelse "" }), w - 4, base);
+                    } else try rows(ctx, &detail, "No structured brief saved (legacy/title-only task).", w - 4, dim);
                 }
-                if (found.len == 0) line(ctx, surface, 1, 3, "No matches on this page. Ctrl-U clears search.", dim, null, 0);
-                line(ctx, surface, 1, h - 3, if (page.next != null) "More pages: Ctrl-F · first page: Ctrl-R" else "Last page · first page: Ctrl-R", dim, null, 0);
-            };
-            line(ctx, surface, 1, h - 2, self.notice[0..self.notice_len], dim, null, 0);
-            line(ctx, surface, 1, h - 1, "Type to filter · arrows/Ctrl-N/P · Enter inspect · Esc close", accent, null, 0);
-            return surface;
-        }
-        if (self.hosts_view) {
-            line(ctx, surface, 1, 1, "HOSTS · sampled connection is not readiness", accent, null, 0);
-            line(ctx, surface, 1, 2, try std.fmt.allocPrint(ctx.arena, "Search: {s}", .{self.filter.query()}), base, null, 0);
-            if (s) |snap| if (snap.hosts) |hosts| {
-                const count = @as(usize, h - 7);
-                const start = (self.host_index + 1) -| count;
-                const found = self.matches();
-                if (found.len == 0) line(ctx, surface, 1, 3, "No matches. Ctrl-U clears search.", dim, null, 0);
-                for (found.items[start..@min(found.len, start + count)], start..) |item, index| {
-                    const host = hosts.items[item.index];
-                    const text = try std.fmt.allocPrint(ctx.arena, "{s} {s} · {s} · {s} · Rex {s}", .{ if (index == self.host_index) ">" else " ", host.machineId, @tagName(host.kind), @tagName(host.connection), if (host.rex) "approved" else "not approved" });
-                    var style = base;
-                    style.reverse = index == self.host_index;
-                    line(ctx, surface, 1, @intCast(3 + index - start), text, style, null, 0);
+                const count = @as(usize, h - 5);
+                self.help_max = detail.items.len -| count;
+                self.help_scroll = @min(self.help_scroll, self.help_max);
+                for (detail.items[self.help_scroll..@min(detail.items.len, self.help_scroll + count)], 0..) |row, index| line(ctx, surface, 2, @intCast(3 + index), row.text, row.style, null, 0);
+                line(ctx, surface, 1, h - 1, "j/k scroll · Esc close · brief changes never submit input", accent, null, 0);
+                return surface;
+            },
+            .rex => {
+                line(ctx, surface, 1, 2, "REX · selected chat · terminal presence is not agent health", accent, null, 0);
+                var detail: std.ArrayList(Row) = .empty;
+                if (s) |snap| if (snap.rex) |rex| {
+                    try rows(ctx, &detail, try std.fmt.allocPrint(ctx.arena, "{s}Allocation: {s} (historical, not readiness)", .{ if (self.online) "" else "STALE · ", @tagName(rex.status.status) }), w - 4, base);
+                    if (rex.status.binding orelse rex.status.previousBinding) |binding| {
+                        try rows(ctx, &detail, try std.fmt.allocPrint(ctx.arena, "{s}Machine: {s}\nServer: {s}\nSession: {s}\nWindow: {s}\nTerminal: {s}", .{ if (rex.status.binding == null) "Previous binding · " else "", binding.machineId, binding.server, binding.sessionId, binding.windowId, binding.blockId }), w - 4, dim);
+                    }
+                    if (rex.inspection) |inspection| {
+                        try rows(ctx, &detail, try std.fmt.allocPrint(ctx.arena, "Presence: {s} · sample {d} ms", .{ if (inspection.observation) |observation| @tagName(observation.state) else @tagName(inspection.status), inspection.finishedAtMs }), w - 4, accent);
+                    } else try rows(ctx, &detail, "Presence: not sampled; press i to inspect", w - 4, dim);
+                };
+                for (detail.items[0..@min(detail.items.len, h - 7)], 0..) |row, index| line(ctx, surface, 2, @intCast(3 + index), row.text, row.style, null, 0);
+                line(ctx, surface, 1, h - 3, "Best-effort open may leave duplicates; inspect before repeating.", dim, null, 0);
+                line(ctx, surface, 1, h - 2, self.notice[0..self.notice_len], dim, null, 0);
+                line(ctx, surface, 1, h - 1, "s status · i inspect · o open/reopen · Esc close", accent, null, 0);
+                return surface;
+            },
+            .models => {
+                line(ctx, surface, 1, 1, "MODELS · hub catalog (account access not guaranteed)", accent, null, 0);
+                line(ctx, surface, 1, 2, try std.fmt.allocPrint(ctx.arena, "Search: {s}", .{self.filter.query()}), base, null, 0);
+                if (self.settings()) |settings_value| {
+                    const count = @as(usize, h - 6);
+                    const start = (self.model_index + 1) -| count;
+                    const found = self.matches();
+                    if (found.len == 0) line(ctx, surface, 1, 3, "No matches. Ctrl-U clears search.", dim, null, 0);
+                    for (found.items[start..@min(found.len, start + count)], start..) |item, index| {
+                        const model = settings_value.models[item.index];
+                        const current = std.mem.eql(u8, model.provider, settings_value.selection.provider) and std.mem.eql(u8, model.modelId, settings_value.selection.modelId);
+                        const default_model = std.mem.eql(u8, model.provider, settings_value.defaultModel.provider) and std.mem.eql(u8, model.modelId, settings_value.defaultModel.modelId);
+                        const text = try std.fmt.allocPrint(ctx.arena, "{s} {s}/{s} · {s}{s}{s}", .{ if (index == self.model_index) ">" else " ", model.provider, model.modelId, model.name, if (current) " [selected]" else "", if (default_model) " [hub default]" else "" });
+                        var style = base;
+                        style.reverse = index == self.model_index;
+                        line(ctx, surface, 1, @intCast(3 + index - start), text, style, null, 0);
+                    }
                 }
-            };
-            line(ctx, surface, 1, h - 3, "Sample only; offline tasks stay bound. No fallback or enrollment.", dim, null, 0);
-            line(ctx, surface, 1, h - 2, self.notice[0..self.notice_len], dim, null, 0);
-            line(ctx, surface, 1, h - 1, "Type to filter · arrows/Ctrl-N/P · Enter choose · Ctrl-R refresh · Esc", accent, null, 0);
-            return surface;
-        }
-        if (self.tools_view) {
-            @memset(surface.buffer, .{ .style = base });
-            line(ctx, surface, 2, 1, try std.fmt.allocPrint(ctx.arena, "TOOLS · chat {s} · {s}", .{ if (s) |snap| snap.chatId else "?", if (self.online) "read only" else "STALE observation" }), Theme.orange, null, 0);
-            line(ctx, surface, 2, 2, "Enabled = model-visible, not a health check.", dim, null, 0);
-            var detail: std.ArrayList(Row) = .empty;
-            try inventoryRows(ctx, &detail, s, w - 4, false, self.freshActivity());
-            const count: usize = h - 6;
-            self.tools_height = count;
-            self.tools_max = detail.items.len -| count;
-            self.tools_scroll = @min(self.tools_scroll, self.tools_max);
-            for (detail.items[self.tools_scroll..@min(detail.items.len, self.tools_scroll + count)], 0..) |row, index| lineLimit(ctx, surface, 2, @intCast(4 + index), row.text, row.style, null, 0, w - 2);
-            line(ctx, surface, 1, h - 1, try std.fmt.allocPrint(ctx.arena, "j/k · PgUp/PgDn · g/G · Esc close   {d}/{d}", .{ self.tools_scroll + 1, self.tools_max + 1 }), accent, null, 0);
-            return surface;
-        }
-        if (self.brief_view) {
-            line(ctx, surface, 1, 2, "TASK BRIEF · immutable creation snapshot · read only", accent, null, 0);
-            var detail: std.ArrayList(Row) = .empty;
-            if (s) |snap| {
-                try rows(ctx, &detail, snap.title, w - 4, accent);
-                if (snap.brief) |brief| {
-                    try rows(ctx, &detail, try std.fmt.allocPrint(ctx.arena, "Problem:\n{s}\nDescription:\n{s}", .{ brief.problem orelse "", brief.description orelse "" }), w - 4, base);
-                } else try rows(ctx, &detail, "No structured brief saved (legacy/title-only task).", w - 4, dim);
-            }
-            const count = @as(usize, h - 5);
-            self.help_max = detail.items.len -| count;
-            self.help_scroll = @min(self.help_scroll, self.help_max);
-            for (detail.items[self.help_scroll..@min(detail.items.len, self.help_scroll + count)], 0..) |row, index| line(ctx, surface, 2, @intCast(3 + index), row.text, row.style, null, 0);
-            line(ctx, surface, 1, h - 1, "j/k scroll · Esc close · brief changes never submit input", accent, null, 0);
-            return surface;
-        }
-        if (self.rex_view) {
-            line(ctx, surface, 1, 2, "REX · selected chat · terminal presence is not agent health", accent, null, 0);
-            var detail: std.ArrayList(Row) = .empty;
-            if (s) |snap| if (snap.rex) |rex| {
-                try rows(ctx, &detail, try std.fmt.allocPrint(ctx.arena, "{s}Allocation: {s} (historical, not readiness)", .{ if (self.online) "" else "STALE · ", @tagName(rex.status.status) }), w - 4, base);
-                if (rex.status.binding orelse rex.status.previousBinding) |binding| {
-                    try rows(ctx, &detail, try std.fmt.allocPrint(ctx.arena, "{s}Machine: {s}\nServer: {s}\nSession: {s}\nWindow: {s}\nTerminal: {s}", .{ if (rex.status.binding == null) "Previous binding · " else "", binding.machineId, binding.server, binding.sessionId, binding.windowId, binding.blockId }), w - 4, dim);
-                }
-                if (rex.inspection) |inspection| {
-                    try rows(ctx, &detail, try std.fmt.allocPrint(ctx.arena, "Presence: {s} · sample {d} ms", .{ if (inspection.observation) |observation| @tagName(observation.state) else @tagName(inspection.status), inspection.finishedAtMs }), w - 4, accent);
-                } else try rows(ctx, &detail, "Presence: not sampled; press i to inspect", w - 4, dim);
-            };
-            for (detail.items[0..@min(detail.items.len, h - 7)], 0..) |row, index| line(ctx, surface, 2, @intCast(3 + index), row.text, row.style, null, 0);
-            line(ctx, surface, 1, h - 3, "Best-effort open may leave duplicates; inspect before repeating.", dim, null, 0);
-            line(ctx, surface, 1, h - 2, self.notice[0..self.notice_len], dim, null, 0);
-            line(ctx, surface, 1, h - 1, "s status · i inspect · o open/reopen · Esc close", accent, null, 0);
-            return surface;
-        }
-        if (self.model_picker) {
-            line(ctx, surface, 1, 1, "MODELS · hub catalog (account access not guaranteed)", accent, null, 0);
-            line(ctx, surface, 1, 2, try std.fmt.allocPrint(ctx.arena, "Search: {s}", .{self.filter.query()}), base, null, 0);
-            if (self.settings()) |settings_value| {
-                const count = @as(usize, h - 6);
-                const start = (self.model_index + 1) -| count;
-                const found = self.matches();
-                if (found.len == 0) line(ctx, surface, 1, 3, "No matches. Ctrl-U clears search.", dim, null, 0);
-                for (found.items[start..@min(found.len, start + count)], start..) |item, index| {
-                    const model = settings_value.models[item.index];
-                    const current = std.mem.eql(u8, model.provider, settings_value.selection.provider) and std.mem.eql(u8, model.modelId, settings_value.selection.modelId);
-                    const default_model = std.mem.eql(u8, model.provider, settings_value.defaultModel.provider) and std.mem.eql(u8, model.modelId, settings_value.defaultModel.modelId);
-                    const text = try std.fmt.allocPrint(ctx.arena, "{s} {s}/{s} · {s}{s}{s}", .{ if (index == self.model_index) ">" else " ", model.provider, model.modelId, model.name, if (current) " [selected]" else "", if (default_model) " [hub default]" else "" });
-                    var style = base;
-                    style.reverse = index == self.model_index;
-                    line(ctx, surface, 1, @intCast(3 + index - start), text, style, null, 0);
-                }
-            }
-            line(ctx, surface, 1, h - 2, self.notice[0..self.notice_len], dim, null, 0);
-            line(ctx, surface, 1, h - 1, if (self.readOnly()) "Read-only settings · Esc close · :rex open to participate" else "Type to filter · arrows/Ctrl-N/P · Enter select · Esc · idle chats only", accent, null, 0);
-            return surface;
-        }
-        if (self.help_visible) {
-            var help_rows: std.ArrayList(Row) = .empty;
-            try rows(ctx, &help_rows, help, w - 4, base);
-            self.help_max = help_rows.items.len -| (h - 4);
-            self.help_scroll = @min(self.help_scroll, self.help_max);
-            for (help_rows.items[self.help_scroll..@min(help_rows.items.len, self.help_scroll + h - 4)], 0..) |row, y| line(ctx, surface, 2, @intCast(y + 2), row.text, row.style, null, 0);
-            line(ctx, surface, 1, h - 1, "HELP · j/k scroll · Esc close", accent, null, 0);
-            return surface;
+                line(ctx, surface, 1, h - 2, self.notice[0..self.notice_len], dim, null, 0);
+                line(ctx, surface, 1, h - 1, if (self.readOnly()) "Read-only settings · Esc close · :rex open to participate" else "Type to filter · arrows/Ctrl-N/P · Enter select · Esc · idle chats only", accent, null, 0);
+                return surface;
+            },
+            .help => {
+                var help_rows: std.ArrayList(Row) = .empty;
+                try rows(ctx, &help_rows, help, w - 4, base);
+                self.help_max = help_rows.items.len -| (h - 4);
+                self.help_scroll = @min(self.help_scroll, self.help_max);
+                for (help_rows.items[self.help_scroll..@min(help_rows.items.len, self.help_scroll + h - 4)], 0..) |row, y| line(ctx, surface, 2, @intCast(y + 2), row.text, row.style, null, 0);
+                line(ctx, surface, 1, h - 1, "HELP · j/k scroll · Esc close", accent, null, 0);
+                return surface;
+            },
         }
         // Normal chat has no banner; dialogs above retain their scoped headings.
         @memset(surface.buffer, .{ .style = base });
@@ -2960,11 +2983,11 @@ test "user panels pad full chat width, task footer uses brief, and filters canno
     try std.testing.expect(model.mouse_tracking);
     var event_ctx: fw.EventContext = .{ .io = std.testing.io, .alloc = a, .cmds = .empty };
     defer event_ctx.cmds.deinit(a);
-    model.model_picker = true;
+    model.view = .models;
     try model.press(&event_ctx, .{ .codepoint = 'g', .text = "gpt" });
     try std.testing.expectEqual(@as(?usize, 1), model.matches().raw(model.model_index));
     try model.press(&event_ctx, .{ .codepoint = 'q', .text = "q" });
-    try std.testing.expect(model.model_picker and model.matches().len == 0);
+    try std.testing.expect(model.view == .models and model.matches().len == 0);
     try model.press(&event_ctx, .{ .codepoint = vaxis.Key.enter });
     try std.testing.expect(bridge.pending == null);
     try model.press(&event_ctx, .{ .codepoint = 'u', .mods = .{ .ctrl = true } });
@@ -3092,7 +3115,7 @@ test "tool inventory separates locations and grants, preserves unknown, and offe
     try model.editor.set("preserve unsent prompt");
     try model.command.appendSlice(a, "tools");
     try model.ex(&event);
-    try std.testing.expect(model.tools_view and bridge.pending == null);
+    try std.testing.expect(model.view == .tools and bridge.pending == null);
     ctx.max = .{ .width = 100, .height = 12 }; // Full view also works without sidebar.
     var all: std.ArrayList(u8) = .empty;
     while (true) {
@@ -3112,7 +3135,7 @@ test "tool inventory separates locations and grants, preserves unknown, and offe
     try std.testing.expectEqualStrings("preserve unsent prompt", model.editor.text.items);
     try std.testing.expect(bridge.pending == null);
     try model.press(&event, .{ .codepoint = vaxis.Key.escape });
-    try std.testing.expect(!model.tools_view);
+    try std.testing.expect(model.view != .tools);
     snap.toolInventory.?.mcp = &.{};
     ctx.max = .{ .width = 140, .height = 40 };
     try std.testing.expect(std.mem.indexOf(u8, try testSurfaceText(alloc, try Model.draw(&model, ctx)), "No profiles for this chat") != null);
@@ -3121,9 +3144,9 @@ test "tool inventory separates locations and grants, preserves unknown, and offe
         ctx.max = .{ .width = width, .height = height };
         model.sidebar_override = true;
         _ = try Model.draw(&model, ctx);
-        model.tools_view = true;
+        model.view = .tools;
         _ = try Model.draw(&model, ctx);
-        model.tools_view = false;
+        model.view = .chat;
     };
 }
 
@@ -3761,7 +3784,13 @@ test "automatic older intent waits for the slot, yields to sends, cancels on dow
     try model.flushOlder();
     try std.testing.expect(bridge.sequence == 0);
     model.queued_send = false;
-    for ([_]*bool{ &model.help_visible, &model.tools_view, &model.model_picker, &model.task_picker, &model.hosts_view, &model.rex_view, &model.brief_view, &model.task_form, &model.command_mode, &model.leader, &model.paste_mode }) |flag| {
+    for (std.enums.values(View)) |view| if (view != .chat) {
+        model.view = view;
+        try model.flushOlder();
+        try std.testing.expect(bridge.sequence == 0);
+        model.view = .chat;
+    };
+    for ([_]*bool{ &model.task_form, &model.command_mode, &model.leader, &model.paste_mode }) |flag| {
         flag.* = true;
         try model.flushOlder();
         try std.testing.expect(bridge.sequence == 0);
@@ -3854,7 +3883,7 @@ test "sidebar flickers only visible fresh active names and tool text, without ch
     children[0].status = .{ .state = .working };
     snap.activeTools = &.{"bash"};
     model.frame = 4;
-    model.tools_view = true;
+    model.view = .tools;
     const tools = try Model.draw(&model, ctx);
     try std.testing.expect(!model.sidebar_flickering);
     var static_green = false;
@@ -3862,7 +3891,7 @@ test "sidebar flickers only visible fresh active names and tool text, without ch
         static_green = true;
     };
     try std.testing.expect(static_green);
-    model.tools_view = false;
+    model.view = .chat;
     model.sidebar_override = false;
     _ = try Model.draw(&model, ctx);
     try std.testing.expect(!model.sidebar_flickering);
@@ -3908,7 +3937,13 @@ test "reaching the bottom returns historical views once, defers behind reads and
     try model.flushLatest();
     try std.testing.expect(model.latest_wanted and bridge.sequence == 0);
     model.queued_send = false;
-    for ([_]*bool{ &model.help_visible, &model.tools_view, &model.model_picker, &model.task_picker, &model.hosts_view, &model.rex_view, &model.brief_view, &model.task_form, &model.command_mode, &model.leader, &model.paste_mode }) |flag| {
+    for (std.enums.values(View)) |view| if (view != .chat) {
+        model.view = view;
+        try model.flushLatest();
+        try std.testing.expect(bridge.sequence == 0);
+        model.view = .chat;
+    };
+    for ([_]*bool{ &model.task_form, &model.command_mode, &model.leader, &model.paste_mode }) |flag| {
         flag.* = true;
         try model.flushLatest();
         try std.testing.expect(bridge.sequence == 0);
@@ -4090,9 +4125,9 @@ test "command Tab completion is local, preserves locked input, and Shift-Tab nev
     try model.press(&ctx, .{ .codepoint = ':' });
     try model.press(&ctx, .{ .codepoint = 'h', .text = "he" });
     try model.press(&ctx, .{ .codepoint = vaxis.Key.tab });
-    try std.testing.expect(!model.help_visible);
+    try std.testing.expect(model.view != .help);
     try model.press(&ctx, .{ .codepoint = vaxis.Key.enter });
-    try std.testing.expect(model.help_visible and !model.command_mode and !ctx.quit);
+    try std.testing.expect(model.view == .help and !model.command_mode and !ctx.quit);
 }
 
 test "subagent completion retains sibling names through inspection but clears unrelated parent scopes" {
@@ -4299,12 +4334,12 @@ test "message clicks wait for release and paint only a left border, preserving m
         }
         try std.testing.expect(model.selected_message == null);
         // Dialog and too-small layouts invalidate the map instead of retaining old hits.
-        model.tools_view = true;
+        model.view = .tools;
         _ = try Model.draw(&model, draw_ctx);
         try std.testing.expectEqual(0, model.message_hit_height);
         try Model.event(&model, &event_ctx, .{ .mouse = selectionTestMouse(0, @intCast(y)) });
         try std.testing.expect(model.selected_message == null);
-        model.tools_view = false;
+        model.view = .chat;
         _ = try Model.draw(&model, selectionTestDraw(arena.allocator(), 10, 8));
         try std.testing.expectEqual(0, model.message_hit_height);
     }
@@ -4406,7 +4441,7 @@ test "message mouse drags modifiers stale releases and context changes never ste
                 _ = try Model.draw(&model, draw_ctx);
             },
             .stale_hit => model.message_hits[@intCast(y)] = 11,
-            .dialog => model.help_visible = true,
+            .dialog => model.view = .help,
             .disabled => model.mouse_tracking = false,
         }
         try Model.event(&model, &ctx, .{ .mouse = release });
@@ -4558,6 +4593,46 @@ const SelectionTestPipe = struct {
         try Model.event(model, ctx, .tick);
     }
 };
+
+fn testCommand(model: *Model, ctx: *fw.EventContext, cmd: []const u8) !void {
+    try model.command.appendSlice(model.a, cmd);
+    try model.ex(ctx);
+}
+
+test "a late picker reply never covers the view the user moved to" {
+    const a = std.testing.allocator;
+    var pipe = try SelectionTestPipe.init();
+    defer pipe.deinit();
+    var model = try testChatModel(a, &pipe.bridge);
+    defer model.deinit();
+    var arena = std.heap.ArenaAllocator.init(a);
+    defer arena.deinit();
+    const draw_ctx = selectionTestDraw(arena.allocator(), 100, 24);
+    var ctx: fw.EventContext = .{ .io = std.testing.io, .alloc = a, .cmds = .empty };
+    defer ctx.cmds.deinit(a);
+    const page: wire.TuiTasks = .{ .items = &.{.{ .chatId = "1", .kind = .main, .title = "Hub", .machineId = "a", .cwd = "/" }} };
+    // :tools before the :tasks reply arrives. The pager the user opened stays,
+    // and keys act on the view that is drawn.
+    try testCommand(&model, &ctx, "tasks");
+    try testCommand(&model, &ctx, "tools");
+    var reply = model.state().?;
+    reply.tasks = page;
+    try pipe.reply(&model, &ctx, reply);
+    var text = try testSurfaceText(draw_ctx.arena, try Model.draw(&model, draw_ctx));
+    try std.testing.expect(std.mem.indexOf(u8, text, "TOOLS · chat") != null);
+    try std.testing.expect(std.mem.indexOf(u8, text, "TASKS") == null);
+    try model.press(&ctx, .{ .codepoint = vaxis.Key.escape });
+    text = try testSurfaceText(draw_ctx.arena, try Model.draw(&model, draw_ctx));
+    try std.testing.expect(std.mem.indexOf(u8, text, "TOOLS · chat") == null);
+    try std.testing.expect(std.mem.indexOf(u8, text, "TASKS") == null);
+    // With no view change since the request, the reply opens its picker.
+    try testCommand(&model, &ctx, "tasks");
+    reply = model.state().?;
+    reply.tasks = page;
+    try pipe.reply(&model, &ctx, reply);
+    text = try testSurfaceText(draw_ctx.arena, try Model.draw(&model, draw_ctx));
+    try std.testing.expect(std.mem.indexOf(u8, text, "TASKS ·") != null);
+}
 
 test "selection older boundary uses bounded automatic pages, skips sparse entries and anchors cached identity" {
     const a = std.testing.allocator;
