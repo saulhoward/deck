@@ -68,7 +68,7 @@ async function fixture(remote = false, fresh = false) {
   const saved = { chat: await runtime.harness.snapshot(ChatDoc, chat.id, context), agent: await runtime.harness.snapshot(AgentDoc, chat.id, context) };
   const id = randomUUID();
   const proc = { pid: process.ppid, ppid: 1, pgid: process.ppid, uid: process.getuid!(), start: "mock-birth", tty: "/dev/ttys001", executable: client.executable };
-  const record: RexBootstrapRecord = { version: 1, id, hubId: runtime.hubId, machineId, cwd: binding.cwd, client: client.executable, draftRoot: root, port: 52800, ...(remote ? { workerSocket: client.socket } : {}), target: { executable: "/tools/rex", server: "unix:///tmp/mock-rex.sock", hostId: randomUUID(), instanceId: randomUUID() }, binding: { sessionId: `session:${randomUUID()}`, windowId: `window:${randomUUID()}`, blockId: `block:${randomUUID()}`, pid: process.ppid }, here: { chatId, process: proc, terminal: { ...proc, pid: 1, executable: "/bin/zsh" } } };
+  const record: RexBootstrapRecord = { version: 1, id, hubId: runtime.hubId, machineId, cwd: binding.cwd, client: client.executable, draftRoot: root, port: 52800, ...(remote ? { workerSocket: client.socket } : {}), target: { executable: "/tools/rex", server: "unix:///tmp/mock-rex.sock", hostId: randomUUID(), instanceId: randomUUID() }, binding: { sessionId: `session:${randomUUID()}`, windowId: `window:${randomUUID()}`, blockId: `block:${randomUUID()}`, pid: process.ppid }, here: { chatId, process: proc, terminal: { ...proc, pid: 1, executable: "/no-zsh" } } };
   await mkdir(join(root, "startups"), { mode: 0o700 });
   await mkdir(bootstrapPath(root, id), { mode: 0o700 });
   const files = new StartupFiles(bootstrapPath(root, id));

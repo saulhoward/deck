@@ -196,6 +196,23 @@ in
           node scripts/generate-contracts.mjs --check
           touch "$out"
         '';
+    helpers =
+      pkgs.runCommand "deck-shared-helpers"
+        {
+          nativeBuildInputs = [ node ];
+        }
+        ''
+          cd ${
+            source [
+              ../.gitattributes
+              ../src
+              ../runtime/src
+              ../scripts
+            ]
+          }
+          node scripts/check-shared-helpers.mjs
+          touch "$out"
+        '';
     integration = checkRuntime "integration";
     terminal = checkRuntime "terminal";
   };

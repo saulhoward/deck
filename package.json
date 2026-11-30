@@ -8,7 +8,8 @@
     "contracts:generate": "node scripts/generate-contracts.mjs",
     "contracts:check": "node scripts/generate-contracts.mjs --check",
     "build": "tsc -p runtime/tsconfig.json",
-    "check": "npm run contracts:check && tsc -p runtime/tsconfig.json --noEmit",
+    "check:helpers": "node scripts/check-shared-helpers.mjs",
+    "check": "npm run contracts:check && npm run check:helpers && tsc -p runtime/tsconfig.json --noEmit",
     "test": "npm run build && node scripts/test-runtime.mjs"
   },
   "dependencies": {

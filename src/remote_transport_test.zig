@@ -25,7 +25,7 @@ const Fixture = struct {
         tcp.ignorePipe();
         const root = try relayTemp(a);
         errdefer std.Io.Dir.cwd().deleteTree(io, root) catch {};
-        const client: wire.WorkerRexClient = .{ .executable = "/bin/echo", .socket = try std.fs.path.join(a, &.{ root, "client.sock" }) };
+        const client: wire.WorkerRexClient = .{ .executable = "/no-client", .socket = try std.fs.path.join(a, &.{ root, "client.sock" }) };
         const address = try std.Io.net.IpAddress.parse("127.0.0.1", 0);
         const listener = try address.listen(io, .{ .reuse_address = true });
         const requests = try Native.pipe();
@@ -453,7 +453,7 @@ test "verified third channel relays exact task calls; detach/reconnect never rep
     // Independent effects/control still work with client capacity exhausted.
     try fixture.send(try fixture.request("1", journal, "write", .{ .path = "parallel", .content = "native" }));
     try std.testing.expect((try fixture.reply()).object.get("ok").?.bool);
-    const wrong_client = try std.json.Stringify.valueAlloc(a, wire.RexAllocationPlan{ .executable = "/bin/sh", .server = "unix:///tmp/not-contacted.sock", .hostId = scope.hubId, .instanceId = scope.hubId, .client = "/bin/false", .workerSocket = client.socket, .port = 52800, .hubId = scope.hubId, .chatId = scope.chatId, .label = "test", .allocationId = scope.allocationId }, .{});
+    const wrong_client = try std.json.Stringify.valueAlloc(a, wire.RexAllocationPlan{ .executable = "/bin/sh", .server = "unix:///tmp/not-contacted.sock", .hostId = scope.hubId, .instanceId = scope.hubId, .client = "/no-other-client", .workerSocket = client.socket, .port = 52800, .hubId = scope.hubId, .chatId = scope.chatId, .label = "test", .allocationId = scope.allocationId }, .{});
     try fixture.send(try fixture.request("2", journal, "rex_allocate", .{ .plan = wrong_client }));
     try std.testing.expectEqualStrings("invalid", (try fixture.reply()).object.get("code").?.string);
     try fixture.send(try fixture.request("3", journal, "bash", .{ .command = "sleep 20", .timeout = 30 }));

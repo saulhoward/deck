@@ -11,7 +11,7 @@ import { REX_UUID, REX_COMPATIBLE_API_MODES, REX_REJECTED_API_MODES } from "./re
 const args = process.argv.slice(2); const directory = dirname(args[0]!); const mode = process.env.DECK_REX_MODE;
 const point = process.env.DECK_REX_POINT;
 const files = new PipeFiles(Number(args[6]), Number(args[7]), Number(args[8]));
-const target: RexTarget = { executable: join(directory, "fake-rex"), server: "unix:///tmp/deck-rex-fake.sock", hostId: REX_UUID, instanceId: REX_UUID, client: mode === "bad_client" ? "/usr/bin/false" : await realpath(process.env.DECK_TEST_BINARY!), port: 52800 };
+const target: RexTarget = { executable: join(directory, "fake-rex"), server: "unix:///tmp/deck-rex-fake.sock", hostId: REX_UUID, instanceId: REX_UUID, client: mode === "bad_client" ? "/no-deck" : await realpath(process.env.DECK_TEST_BINARY!), port: 52800 };
 const binding = { machineId: mode === "offline" ? "offline-worker" : args[1]!, cwd: args[2]! };
 const { models } = provider(); let calls = 0;
 async function pause(taskId: string) { await checkpoint(join(directory, "checkpoint"), { pid: process.pid, taskId }); await new Promise<never>(() => {}); }
