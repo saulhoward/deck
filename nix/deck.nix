@@ -108,8 +108,32 @@ let
         ln -s ${runtime} "$out/libexec/deck"
         wrapProgram "$out/bin/deck-worker" --prefix PATH : "${bashPath}"
         wrapProgram "$out/bin/deck" --set DECK_RUNTIME_ROOT "$out/libexec/deck" --set DECK_NODE "${node}/bin/node" --prefix PATH : "${bashPath}"
-        DECK_PACKAGE_BINARY="$out/bin/deck" node --test ${runtime.testkit}/runtime/dist/package.test.js
+        # The runtime reads these digests instead of hashing once $out is an
+        # immutable store path. The package test fails the build if they differ
+        # from what the installed runtime hashes.
+        chmod u+w "$out/share"
+        mkdir "$out/share/deck"
+        ${node}/bin/node --input-type=module -e 'await (await import(process.argv[1])).recordImplementation(process.argv[2])' \
+          "$out/libexec/deck/runtime/dist/compatibility.js" "$out/bin/.deck-wrapped"
+        DECK_PACKAGE_BINARY="$out/bin/deck" DECK_PACKAGE_RECORD=hashed node --test ${runtime.testkit}/runtime/dist/package.test.js
       '';
+  # Store paths that hold the package's native binary beside a missing,
+  # malformed or another package's record. The runtime must hash for each.
+  recordVariants =
+    lib.mapAttrsToList
+      (
+        name: record:
+        pkgs.runCommand "deck-record-${name}" { } ''
+          mkdir -p "$out/bin" "$out/share/deck"
+          cp ${package}/bin/.deck-wrapped "$out/bin/"
+          ${record}
+        ''
+      )
+      {
+        missing = "";
+        malformed = ''echo '{"version":1,' > "$out/share/deck/implementation.json"'';
+        foreign = ''cp ${package}/share/deck/implementation.json "$out/share/deck/"'';
+      };
   terminalScripts = lib.fileset.unions [
     ../scripts/tui-pty-test.py
     ../scripts/tui_pty_screen.py
@@ -160,6 +184,20 @@ in
   packages.default = package;
   checks = {
     inherit package;
+    # The package test again, once the package is a registered store path,
+    # which is when the runtime reads the build record.
+    package-record =
+      pkgs.runCommand "deck-package-record-tests"
+        {
+          nativeBuildInputs = [ node ];
+          __darwinAllowLocalNetworking = true;
+        }
+        ''
+          export DECK_PACKAGE_BINARY="${package}/bin/deck" DECK_PACKAGE_RECORD=read
+          export DECK_PACKAGE_RECORD_VARIANTS="${lib.concatStringsSep " " recordVariants}"
+          node --test --test-name-pattern="build record" ${runtime.testkit}/runtime/dist/package.test.js
+          touch "$out"
+        '';
     native =
       pkgs.runCommand "deck-native-tests"
         {

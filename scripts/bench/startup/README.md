@@ -1,6 +1,6 @@
 # Startup benchmark
 
-These scripts time how long `deck serve` takes to answer its first command, and how much of that is the implementation fingerprint. The runtime computes the fingerprint once per start, before it opens the store. See the [implementation gate](../../../docs/reference/storage.md#implementation-gate).
+These scripts time how long `deck serve` takes to answer its first command, and how much of that is the implementation fingerprint. The runtime establishes its implementation once per start, before it opens the store. An installed package reads the digests its Nix build recorded. A checkout hashes every byte. See the [implementation gate](../../../docs/reference/storage.md#implementation-gate).
 
 The scripts start scratch hubs with their own state directories and port. They never contact the operator's hub.
 
@@ -9,8 +9,8 @@ The scripts start scratch hubs with their own state directories and port. They n
 | Script | What it measures |
 | --- | --- |
 | `startup.py ROUNDS NAME=BIN[,RUNTIME] ...` | Wall time from exec of `BIN serve --mock` until `status` answers. It alternates the variant order each round and records `uptime` and the reported `implementation` for every run. |
-| `fp-alone.mjs ROOT NATIVE [MODE]` | `fingerprintImplementation` alone in a fresh process, with the runtime's arguments. It prints wall time, user and system CPU, and the unbound digest. |
-| `stub-runtime.sh ROOT OUT` | Copies a runtime root with the fingerprint call replaced by a constant. Starting that copy gives the startup floor without a fingerprint. |
+| `fp-alone.mjs ROOT NATIVE [MODE]` | In a fresh process, with the runtime's arguments, `startupImplementation` and then the full `fingerprintImplementation`. It prints wall time, user and system CPU, and the unbound digest of each, and whether startup read the build record. |
+| `stub-runtime.sh ROOT OUT` | Copies a runtime root with the `startupImplementation` call replaced by a constant. Starting that copy gives the startup floor without any implementation check. |
 
 `startup.py` reads these environment variables.
 
@@ -62,6 +62,7 @@ Run these commands from the repository root, inside `nix develop`.
 ## Check the numbers
 
 - Every run must report `ok`, and every run of one variant must report the same `implementation`.
-- `fp-alone.mjs` prints the unbound digest. The hub reports `sha256(JSON.stringify({version: 1, code, nativeTools: true}))` of it, so bind it before you compare the two.
-- The package start minus the floor should be about the `fp-alone.mjs` time. If it is not, something else in startup changed between the variants.
+- `fp-alone.mjs` prints unbound digests, and its two digests must be equal. The hub reports `sha256(JSON.stringify({version: 1, code, nativeTools: true}))`, so bind a digest before you compare it with the hub.
+- `serve.log` gets one `deck: implementation from the build record` or `deck: implementation hashed` line per start. An installed package that hashes is not installed in a multi-user store, or was started as root.
+- A start minus the floor should be about the matching `fp-alone.mjs` time. If it is not, something else in startup changed between the variants.
 - On a shared machine, compare the `uptime` columns of the variants. Interleaving gives both sides the same noise, but a run under heavy load is not a startup number.

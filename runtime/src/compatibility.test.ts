@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { cp, mkdtemp, mkdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { cp, mkdtemp, mkdir, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -8,7 +8,7 @@ import { createModels } from "@earendil-works/pi-ai/models";
 import { fauxProvider, fauxAssistantMessage } from "@earendil-works/pi-ai/providers/faux";
 import { createRegistry, defineDoc, defineTask, Harness } from "@earendil-works/pi-durable";
 import { openNodeSqliteStorage } from "@earendil-works/pi-durable/storage/sqlite/node";
-import { bindImplementation, checkCompatibility, CompatibilityError, fingerprintImplementation, ImplementationDoc } from "./compatibility.js";
+import { bindImplementation, checkCompatibility, CompatibilityError, fingerprintImplementation, ImplementationDoc, startupImplementation } from "./compatibility.js";
 import { DeckRuntime } from "./deck.js";
 import { discardUnfinished } from "./force-start.js";
 const A = "a".repeat(64), B = "b".repeat(64);
@@ -47,6 +47,17 @@ test("implementation fingerprint covers actual runtime/dependency/lazy asset/Nod
     await put("node_modules/a/package.json", JSON.stringify({ name: "a", version: "1", dependencies: { b: "1" } }));
     await symlink(join(root, "native"), join(root, "node_modules/a/unsafe-link"));
     await assert.rejects(fingerprint(), /Unsupported implementation file type/);
+  } finally { await rm(directory, { recursive: true, force: true }); }
+});
+
+test("startup hashes a package outside the Nix store and ignores the build record beside its native binary", async () => {
+  const directory = await realpath(await mkdtemp(join(tmpdir(), "deck-record-")));
+  const put = async (path: string, text: string) => { await mkdir(join(directory, path, ".."), { recursive: true }); await writeFile(join(directory, path), text); };
+  try {
+    await put("package.json", "{}"); await put("runtime/dist/main.js", "MAIN"); await put("bin/native", "NATIVE"); await put("node", "NODE");
+    const paths = { root: directory, node: join(directory, "node"), native: join(directory, "bin/native"), entry: join(directory, "runtime/dist/main.js") };
+    await put("share/deck/implementation.json", JSON.stringify({ version: 1, paths, digests: { "--mock": B, "--chatgpt": B, "--api-key": B } }));
+    assert.deepEqual(await startupImplementation({ ...paths, mode: "--mock" }), { code: await fingerprintImplementation({ ...paths, mode: "--mock" }), recorded: false });
   } finally { await rm(directory, { recursive: true, force: true }); }
 });
 

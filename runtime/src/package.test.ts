@@ -2,13 +2,67 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { freeHubPort } from "./hub-port.test.support.js";
+import { encodeFrame } from "./protocol.js";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import test from "node:test";
+import { pathToFileURL } from "node:url";
 
 const binary = process.env.DECK_PACKAGE_BINARY;
+// The Nix checks say whether the runtime must read the package's own record:
+// "hashed" inside the package build, where $out is still writable, and "read"
+// once it is a registered store path. Elsewhere the source is not asserted.
+const expectRecord = process.env.DECK_PACKAGE_RECORD;
+// Store paths with the package's native binary beside a missing, malformed or another package's record.
+const variants = process.env.DECK_PACKAGE_RECORD_VARIANTS?.split(" ").filter(Boolean) ?? [];
+
+test("the build record matches the digest the runtime hashes, and only an installed package's own record is read", { skip: !binary, timeout: 60_000 }, async () => {
+  const pkg = dirname(dirname(await realpath(binary!)));
+  const record = JSON.parse(await readFile(join(pkg, "share/deck/implementation.json"), "utf8")) as { paths: Record<string, string>; digests: Record<string, string> };
+  assert.equal(record.paths.native, await realpath(join(pkg, "bin/.deck-wrapped")));
+  assert.equal(record.paths.root, await realpath(join(pkg, "libexec/deck")));
+  // The testkit has no node_modules, so bind with the installed package's own code.
+  const { bindImplementation, startupImplementation } = await import(pathToFileURL(join(pkg, "libexec/deck/runtime/dist/compatibility.js")).href) as typeof import("./compatibility.js");
+  const expected = bindImplementation(record.digests["--mock"]!, true);
+  const scratch = await realpath(await mkdtemp(join(tmpdir(), "deck-record-")));
+  const env = { HOME: scratch, PATH: "/missing-tools", DECK_CLIENT_STATE_DIRECTORY: join(scratch, "client"), DECK_RUNTIME_ROOT: join(pkg, "libexec/deck"), DECK_NODE: record.paths.node! };
+  const state = join(scratch, "state");
+  const serve = (executable: string, ...flags: string[]) => {
+    const run = spawnSync(executable, ["serve", "--stdio", "--mock", "--directory", state, "--workspace", scratch, ...flags], { env, input: encodeFrame({ version: 1, id: "status", command: "status", args: {} }), timeout: 20_000 });
+    assert.equal(run.status, 0, run.stderr.toString());
+    const reply = JSON.parse(run.stdout.subarray(4).toString()) as { ok: boolean; result: { implementation: string } };
+    assert.equal(reply.ok, true);
+    assert.equal(reply.result.implementation, expected);
+    return /deck: implementation (from the build record|hashed)\n/.exec(run.stderr.toString())?.[1];
+  };
+  const own = (source: string | undefined) => { if (expectRecord) assert.equal(source, expectRecord === "read" ? "from the build record" : "hashed"); };
+  try {
+    assert.equal(spawnSync(binary!, ["init", "--directory", state], { env }).status, 0);
+    own(serve(binary!));
+    // A writable root that links its packages from the store hashes every byte, and agrees.
+    const copy = join(scratch, "copy");
+    await mkdir(join(copy, "runtime"), { recursive: true });
+    await cp(join(pkg, "libexec/deck/package.json"), join(copy, "package.json"));
+    await cp(join(pkg, "libexec/deck/runtime/dist"), join(copy, "runtime/dist"), { recursive: true });
+    assert.equal(spawnSync("chmod", ["-R", "u+w", copy]).status, 0); // Store modes are read-only.
+    await symlink(join(pkg, "libexec/deck/node_modules"), join(copy, "node_modules"));
+    assert.equal(serve(binary!, "--runtime", join(copy, "runtime/dist/main.js")), "hashed");
+    // A writable directory that links the native binary from the store cannot plant a record beside the link.
+    const planted = join(scratch, "planted");
+    await mkdir(join(planted, "bin"), { recursive: true }); await mkdir(join(planted, "share/deck"), { recursive: true });
+    await symlink(join(pkg, "bin/.deck-wrapped"), join(planted, "bin/.deck-wrapped"));
+    await writeFile(join(planted, "share/deck/implementation.json"), JSON.stringify({ ...record, digests: { "--mock": "0".repeat(64), "--chatgpt": "0".repeat(64), "--api-key": "0".repeat(64) } }));
+    own(serve(join(planted, "bin/.deck-wrapped")));
+    // The native launcher passes its resolved path, so also ask with the link itself.
+    const linked = await startupImplementation({ native: join(planted, "bin/.deck-wrapped"), entry: record.paths.entry!, node: record.paths.node!, mode: "--mock" });
+    assert.equal(linked.code, record.digests["--mock"]); own(linked.recorded ? "from the build record" : "hashed");
+    assert.ok(expectRecord !== "read" || variants.length, "The installed check must pass record variants");
+    for (const variant of variants) assert.equal(serve(join(variant, "bin/.deck-wrapped")), "hashed", variant);
+  } finally { await rm(scratch, { recursive: true, force: true }); }
+});
+
 test("installed package runs hub, lazy provider imports and native tools outside the checkout without Node on PATH", { skip: !binary, timeout: 20_000 }, async () => {
   const scratch = await mkdtemp(join(tmpdir(), "deck-package-"));
   let state = join(scratch, "state");

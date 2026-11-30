@@ -13,5 +13,5 @@ ln -s "$ROOT/node_modules" "$OUT/node_modules"
 cp -R "$ROOT/runtime/dist" "$OUT/runtime/dist"
 chmod -R u+w "$OUT/runtime"
 DIGEST=abababababababababababababababababababababababababababababababab
-sed -E "s/^( +implementation: )await .*\),\$/\1\"$DIGEST\",/" "$ROOT/runtime/dist/main.js" > "$OUT/runtime/dist/main.js"
-[ "$(grep -c "implementation: \"$DIGEST\"" "$OUT/runtime/dist/main.js")" = 1 ] || { echo "$0: no fingerprint call to stub in main.js" >&2; exit 1; }
+sed -E "s/await startupImplementation\(\{[^}]*\}\)/{ code: \"$DIGEST\", recorded: false }/" "$ROOT/runtime/dist/main.js" > "$OUT/runtime/dist/main.js"
+[ "$(grep -c "code: \"$DIGEST\"" "$OUT/runtime/dist/main.js")" = 1 ] || { echo "$0: no startupImplementation call to stub in main.js" >&2; exit 1; }

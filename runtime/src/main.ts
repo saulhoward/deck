@@ -1,6 +1,6 @@
 // Private child entry point. Only Zig opens/owns the inherited writer lock.
 import { basename, dirname, join } from "node:path";
-import { CompatibilityError, fingerprintImplementation } from "./compatibility.js";
+import { CompatibilityError, startupImplementation } from "./compatibility.js";
 import { startupProviders } from "./providers.js";
 import { DeckError, DeckRuntime } from "./deck.js";
 import { PipeFiles } from "./host-files.js";
@@ -45,12 +45,14 @@ async function main() {
   process.once("SIGTERM", () => { void shutdown().then(() => process.exit(0)); });
   process.once("SIGINT", () => { void shutdown().then(() => process.exit(0)); });
   try {
+    const implementation = await startupImplementation({ native: nativeExecutable, entry: process.argv[1]!, mode: provider.mode });
+    process.stderr.write(`deck: implementation ${implementation.recorded ? "from the build record" : "hashed"}\n`);
     runtime = await DeckRuntime.open(path, {
       ...(automatic?.hubId ? { expectedHubId: automatic.hubId } : {}),
       ...(mcpCatalogPath ? {mcpCatalog:await loadCatalog(mcpCatalogPath,machineId)} : {}),
       models: provider.models, model: provider.model, admissionGuard: provider.guard, validateSavedModels: true,
       authentication: provider.mode === "--mock" ? "mock" : provider.mode === "--api-key" ? "api_key" : "chatgpt_oauth",
-      implementation: await fingerprintImplementation({ native: nativeExecutable, entry: process.argv[1]!, mode: provider.mode }),
+      implementation: implementation.code,
       rexClient: basename(nativeExecutable) === ".deck-wrapped" ? join(dirname(nativeExecutable), "deck") : nativeExecutable,
       binding: { machineId, cwd }, environment: () => undefined, ...(files ? { hostFiles: files } : {}),
     });
