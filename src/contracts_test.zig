@@ -91,13 +91,13 @@ test "discriminated response codecs select/serialize payloads without wrapper ta
 test "JSON integer semantics include integral float/exponent syntax; malformed text still refuses" {
     const allocator = std.testing.allocator;
     for ([_][]const u8{ "1", "1.0", "1e0" }) |number| {
-        const encoded = try std.fmt.allocPrint(allocator, "{{\"version\":{s},\"id\":\"x\",\"command\":\"status\"}}", .{number});
+        const encoded = try std.fmt.allocPrint(allocator, "{{\"version\":{s},\"id\":\"x\",\"command\":\"status\",\"args\":{{}}}}", .{number});
         defer allocator.free(encoded);
         const parsed = try contracts.parseRequestEnvelope(allocator, encoded);
         defer parsed.deinit();
         try std.testing.expectEqual(@as(i64, 1), parsed.value.version);
     }
-    for ([_][]const u8{ "null", "{", "{\"version\":1,\"id\":\"\\ud800\",\"command\":\"status\"}" }) |encoded| {
+    for ([_][]const u8{ "null", "{", "{\"version\":1,\"id\":\"\\ud800\",\"command\":\"status\",\"args\":{}}" }) |encoded| {
         if (contracts.parseRequestEnvelope(allocator, encoded)) |parsed| {
             parsed.deinit();
             return error.AcceptedInvalidContract;

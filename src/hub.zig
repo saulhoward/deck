@@ -515,12 +515,11 @@ test "HTTP subagent reads validate scope before forwarding and fence corrupt nes
 
 test "HTTP managed child mutations validate scope before forwarding and fence corrupt ACKs" {
     try testHttpFixtures(@embedFile("managed_children.test.json"), &.{
-        "problem-only requires description",                       "problem-only rejects null title",                  "problem-only rejects machine override",
-        "problem-only ACK exact",                                  "problem-only ACK missing description",             "problem-only ACK trimmed problem",
-        "child open exact ACK",                                    "child open reused ACK",                            "child open missing hub",
-        "child open invalid hub \"hub\"",                          "child open refuses {\"machineId\":\"override\"}",  "child open refuses {\"childId\":\"9007199254740992\"}",
-        "child open ACK rejects {\"parentChatId\":\"1\"}",         "child open nested ACK rejects {\"chatId\":\"2\"}", "child open nested ACK rejects {\"taskId\":\"9007199254740992\"}",
-        "child open nested ACK rejects {\"private\":\"PRIVATE\"}",
+        "problem-only requires description",                "problem-only rejects null title",                                 "problem-only rejects machine override",
+        "problem-only ACK exact",                           "problem-only ACK missing description",                            "problem-only ACK trimmed problem",
+        "child open exact ACK",                             "child open reused ACK",                                           "child open missing hub",
+        "child open refuses {\"machineId\":\"override\"}",  "child open refuses {\"childId\":\"9007199254740992\"}",           "child open ACK rejects {\"parentChatId\":\"1\"}",
+        "child open nested ACK rejects {\"chatId\":\"2\"}", "child open nested ACK rejects {\"taskId\":\"9007199254740992\"}", "child open nested ACK rejects {\"private\":\"PRIVATE\"}",
     });
 }
 

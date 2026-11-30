@@ -22,7 +22,7 @@ const parked = defineTask<{}, { phase: "parked" }, null>({ name: "test.force-par
 test("serve --force discards incompatible work offline and durably unlocks workers without losing pins or late handoff ACKs", { skip: !binary, timeout: 45000 }, async () => {
   const state = await mkdtemp(join(tmpdir(), "deck-force-native-")), db = join(state, "session.sqlite"), registry = join(state, "rex-workers.json");
   const env = { ...process.env, HOME: state, DECK_NODE: process.execPath, DECK_RUNTIME_ROOT: resolve(".") };
-  const invoke = (...args: string[]) => spawnSync(binary!, [...args, "--directory", state], { input: encodeFrame({ version: 1, id: "status", command: "status" }), env, timeout: 12000 });
+  const invoke = (...args: string[]) => spawnSync(binary!, [...args, "--directory", state], { input: encodeFrame({ version: 1, id: "status", command: "status", args: {} }), env, timeout: 12000 });
   const readRegistry = async (): Promise<RexWorkerRegistry> => JSON.parse(await readFile(registry, "utf8"));
   try {
     assert.equal(invoke("init").status, 0);

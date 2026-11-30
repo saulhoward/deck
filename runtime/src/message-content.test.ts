@@ -178,8 +178,8 @@ test("UTF-8 byte offsets work across all codepoint widths, and captured read res
     const [child] = await namedChildren(f.runtime, f.chatId), selected = await f.runtime.chat(child!.chatId);
     const entry = await f.append(child!.chatId, { kind: "deck.input", data: { text: "SECRET_AFTER_DRIFT" } });
     const { subagentView } = await import("./subagent-view.js");
-    await assert.rejects(subagentView(f.runtime, { chatId: f.chatId, childId: child!.chatId, operation: "message_content", options: { entryId: String(entry.id), offset: 0 } }, async (_command, args) => {
-      const page = await messageContent(f.runtime, args as MessageContentArgs);
+    await assert.rejects(subagentView(f.runtime, { chatId: f.chatId, childId: child!.chatId, operation: "message_content", options: { entryId: String(entry.id), offset: 0 } }, async (_operation, childId) => {
+      const page = await messageContent(f.runtime, { chatId: childId, entryId: String(entry.id), offset: 0 });
       await selected.commit(async tx => { (await tx.doc(ChatDoc, selected.id)).parentChatId = "999999"; }, context);
       return page;
     }), { code: "not_found" });

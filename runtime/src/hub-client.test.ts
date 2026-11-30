@@ -29,27 +29,27 @@ test("bounded client transport refuses oversized, invalid, redirected, lost and 
     response.end(JSON.stringify(reply));
   });
   server.listen(0, "127.0.0.1"); await once(server, "listening"); const address = server.address(); assert.ok(address && typeof address !== "string");
-  const args = { chatId: "1", requestId: "saved", mode: "steer", text: "original" };
+  const args = { chatId: "1", requestId: "saved", mode: "steer", text: "original" }, hubId = "00000000-0000-4000-8000-000000000001";
   try {
-    assert.deepEqual(await hubCommand(address.port, "admit", args, "hub"), { submissionId: "9" });
+    assert.deepEqual(await hubCommand(address.port, "admit", args, hubId), { submissionId: "9" });
     for (mode of ["large-header", "large-chunked", "utf8", "truncated", "redirect", "http-error", "lost", "aborted", "wrong-id", "unknown-error", "too-large-error"]) {
       const before = count; const abort = new AbortController();
       const timer = mode === "aborted" ? setTimeout(() => abort.abort(), 100) : undefined;
       try {
-        await assert.rejects(hubCommand(address.port, "admit", args, "hub", abort.signal), (error: unknown) => {
+        await assert.rejects(hubCommand(address.port, "admit", args, hubId, abort.signal), (error: unknown) => {
           assert.ok(error instanceof HubCallError || error instanceof HubError);
           assert.equal(error.policy.action, "retry_saved"); assert.equal(error.policy.outcome, "unconfirmed");
           assert.equal(error.policy.automaticMutationRetry, false); assert.equal(error.policy.preserveDrafts, true);
           assert.doesNotMatch(error.message, /PRIVATE/); return true;
         });
       } finally { clearTimeout(timer); }
-      assert.equal(count, before + 1); assert.deepEqual(requests.at(-1).args, args); assert.equal(requests.at(-1).hubId, "hub");
+      assert.equal(count, before + 1); assert.deepEqual(requests.at(-1).args, args); assert.equal(requests.at(-1).hubId, hubId);
     }
     assert.equal(redirected, 0);
     assert.equal(new Set(requests.map((request) => request.id)).size, requests.length);
     const before = count;
     for (const [command, invalid] of [["future_command", {}], ["admit", { ...args, text: "\ud800" }], ["admit", { ...args, text: "\u0000".repeat(200_000) }], ["admit", { ...args, chatId: "9007199254740992" }]] as const) {
-      await assert.rejects(hubCommand(address.port, command, invalid, "hub"), (error: unknown) => {
+      await assert.rejects(hubCommand(address.port, command, invalid, hubId), (error: unknown) => {
         assert.ok(error instanceof HubCallError); assert.equal(error.policy.outcome, "not_sent"); return true;
       });
     }

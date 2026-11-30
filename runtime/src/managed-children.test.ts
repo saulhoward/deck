@@ -182,7 +182,7 @@ test("IPC children are opt-in on activity/history, independent of subagents, wit
       const reply = (await frames.next()).value; assert.equal(reply.id, id); return reply;
     };
     try {
-      assert.equal((await call("activity")).result.children, undefined);
+      assert.equal((await call("activity", {})).result.children, undefined);
       for (const flag of [undefined, false, true]) {
         const args = { chatId: String(runtime.main.id), ...(flag === undefined ? {} : { includeChildren: flag }) };
         const live = await call("activity", args); assert.equal(live.ok, true); assert.equal(validActivity(live.result), true);

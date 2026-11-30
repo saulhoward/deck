@@ -7,7 +7,8 @@ import { attachedCommand } from "./attached-client.js";
 import { hubCommand } from "./hub-client.js";
 import { launcherCommand } from "./launcher-client.js";
 import { bootstrapRecord, StartupFiles, finishStartup } from "./agent-storage.js";
-import { validRexReply, validAdoptArgs } from "./rex-open-contracts.js";
+import { validRexReply } from "./rex-open-contracts.js";
+import { validArgs } from "./command-semantics.js";
 import { validStatusSnapshot, validRexHereContext, type RexHereContext, type RexBootstrapRecord, type RexAdoptArgs, type RexAdoptAck, type RexStatusSnapshot, type AgentWizardReady, validPiId } from "./generated/contracts.js";
 
 export type HereEndpoint = { hubId: string; machineId: string; port: number; workerSocket?: string };
@@ -73,7 +74,7 @@ export async function adoptHere(record: RexBootstrapRecord, files: StartupFiles,
   if (!record.here || !record.binding || !validPiId(record.here.chatId)) throw new Error("Missing HERE proof");
   const chatId = record.here.chatId;
   const args: RexAdoptArgs = { chatId, requestId: record.id, port: record.port, target: record.target, bootstrap: { id: record.id, root: record.draftRoot, blockId: record.binding.blockId, kind: "here" } };
-  if (!validAdoptArgs(args)) throw new Error("Invalid HERE adoption intent");
+  if (!validArgs("rex_adopt", args)) throw new Error("Invalid HERE adoption intent");
   const intent = { version: 1, args };
   const savedIntent = await files.read("adoption-intent.json");
   let ack = await files.read("adopted.json");

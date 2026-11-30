@@ -13,8 +13,8 @@ function array(x: unknown, min: number, max: number, item: (x: unknown) => boole
   return true;
 }
 function safeInteger(x: string): boolean { return /^[0-9]+$/.test(x) && Number.isSafeInteger(Number(x)); }
-export type RequestEnvelope = { version: 1; id: TransportId; command: string; args?: unknown; hubId?: unknown; [key: string]: unknown };
-export const validRequestEnvelope = (x: unknown): x is RequestEnvelope => object(x) && (Object.hasOwn(x, "version") && v_bad1f32a(x.version)) && (Object.hasOwn(x, "id") && validTransportId(x.id)) && (Object.hasOwn(x, "command") && v_2bee117b(x.command)) && (!Object.hasOwn(x, "args") || v_279924df(x.args)) && (!Object.hasOwn(x, "hubId") || v_279924df(x.hubId));
+export type RequestEnvelope = { version: 1; id: TransportId; hubId?: RexUuid; command: HubCommand; args: unknown };
+export const validRequestEnvelope = (x: unknown): x is RequestEnvelope => object(x) && (Object.hasOwn(x, "version") && v_bad1f32a(x.version)) && (Object.hasOwn(x, "id") && validTransportId(x.id)) && (!Object.hasOwn(x, "hubId") || validRexUuid(x.hubId)) && (Object.hasOwn(x, "command") && validHubCommand(x.command)) && (Object.hasOwn(x, "args") && v_279924df(x.args)) && Object.keys(x).every((key) => ["version","id","hubId","command","args"].includes(key));
 export type TransportId = string;
 export const validTransportId = (x: unknown): x is TransportId => string(x, 1, 200);
 export type KnownCommandErrorCode = "conflict" | "offline" | "not_found" | "invalid" | "auth_required" | "busy" | "settings_changed" | "invalid_response" | "too_large" | "runtime_failed";
@@ -537,7 +537,6 @@ function v_29030d69(x: unknown): boolean { return x === "idle" || x === "working
 function v_2967569a(x: unknown): boolean { return object(x) && (Object.hasOwn(x, "version") && v_bad1f32a(x.version)) && (Object.hasOwn(x, "id") && validRexUuid(x.id)) && (Object.hasOwn(x, "command") && v_62576cff(x.command)) && (Object.hasOwn(x, "args") && v_f710ba34(x.args)) && Object.keys(x).every((key) => ["version","id","command","args"].includes(key)); }
 function v_2a1f313e(x: unknown): boolean { return x === "poll" || x === "create" || x === "retry" || x === "discard"; }
 function v_2be5d1a6(x: unknown): boolean { return string(x, 0, 1024); }
-function v_2bee117b(x: unknown): boolean { return string(x, 0, Infinity); }
 function v_2d73ad99(x: unknown): boolean { return object(x) && (Object.hasOwn(x, "requestId") && validRexUuid(x.requestId)) && (Object.hasOwn(x, "chatId") && validPiId(x.chatId)) && (!Object.hasOwn(x, "confirmedOnly") || v_70d665be(x.confirmedOnly)) && Object.keys(x).every((key) => ["requestId","chatId","confirmedOnly"].includes(key)); }
 function v_2e4c238e(x: unknown): boolean { return string(x, 1, 1024); }
 function v_2e5657ce(x: unknown): boolean { return string(x, 1, 32); }
@@ -802,3 +801,5 @@ export const commands: { readonly [K in HubCommand]: CommandInfo<K> } = {
   subagent_view: { args: validSubagentViewArgs, result: validSubagentViewReply, failure: "read_paged", hub: "required", task: "started", attachment: true, subagent: false, scope: (args) => args.chatId },
   message_content: { args: validMessageContentArgs, result: validMessageContentPage, failure: "read", hub: "optional", task: "started", attachment: true, subagent: true, scope: (args) => args.chatId },
 };
+export type HubRequest<K extends HubCommand = HubCommand> = { [P in K]: Omit<RequestEnvelope, "command" | "args"> & { command: P; args: CommandArgs[P] } }[K];
+export const validHubRequest = (x: unknown): x is HubRequest => validRequestEnvelope(x) && commands[x.command].args(x.args) && (commands[x.command].hub === "optional" || x.hubId !== undefined);

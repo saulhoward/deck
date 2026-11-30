@@ -397,7 +397,7 @@ test("stop requests and unrelated admissions proceed while issued native files d
       await assert.rejects(native.configure(String(native.main.id), { instructions: "Too early; effects still drain" }), { code: "busy" });
       inputPipe.write(encodeFrame({ version: 1, id: "other", command: "admit", args: { chatId: String(task.id), requestId: "independent", text: "Hello", mode: "followUp" } }));
       const admission = await frames.next(); assert.equal(admission.value.id, "other"); assert.equal(admission.value.ok, true);
-      inputPipe.write(encodeFrame({ version: 1, id: "status", command: "status" }));
+      inputPipe.write(encodeFrame({ version: 1, id: "status", command: "status", args: {} }));
       assert.equal((await frames.next()).value.ok, true);
     } finally {
       release.release(); inputPipe.end(); await serving;

@@ -8,6 +8,8 @@ import { PassThrough } from "node:stream";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
 import { ChatDoc, type DeckRuntime } from "./deck.js";
 import { dispatch, serveIpc } from "./ipc.js";
+import { dispatchRaw } from "./hub-request.test.support.js";
+import { parseRequest } from "./command-semantics.js";
 import { FrameDecoder, encodeFrame } from "./protocol.js";
 import { responseResult } from "./responses.js";
 import { RexDoc } from "./rex-allocation.js";
@@ -92,9 +94,10 @@ test("managed child dispatch rejects unpinned task-client and non-closed creatio
   try {
     const args = { requestId: randomUUID(), parentChatId: String(f.runtime.main.id), title: "Not created" };
     const create = t.mock.method(f.runtime, "createManagedChild");
-    for (const [identity, code] of [[{}, "invalid"], [{ hubId: "another-hub" }, "conflict"], [{ hubId: "" }, "invalid"]] as const) {
+    for (const [identity, code] of [[{}, "invalid"], [{ hubId: "00000000-0000-4000-8000-000000000009" }, "conflict"]] as const) {
       const reply = await f.channel.call("create_managed_child", args, identity); assert.equal(reply.ok, false); if (!reply.ok) assert.equal(reply.error.code, code);
     }
+    for (const hubId of ["another-hub", ""]) assert.equal(parseRequest({ version: 1, id: "managed", command: "create_managed_child", args, hubId }), undefined);
     for (const invalid of [
       {}, { ...args, parentChatId: "0" }, { ...args, parentChatId: "9007199254740992" }, { ...args, title: " " },
       { ...args, machineId: machine }, { ...args, cwd: binding.cwd }, { ...args, chatId: args.parentChatId },
@@ -102,7 +105,7 @@ test("managed child dispatch rejects unpinned task-client and non-closed creatio
     ]) {
       const reply = await f.channel.call("create_managed_child", invalid); assert.equal(reply.ok, false, JSON.stringify(invalid)); if (!reply.ok) assert.equal(reply.error.code, "invalid");
     }
-    await assert.rejects(dispatch(f.runtime, { version: 1, id: randomUUID(), command: "create_managed_child", args, hubId: f.runtime.hubId }, undefined, true), { code: "invalid" });
+    await assert.rejects(dispatch({ version: 1, id: randomUUID(), command: "create_managed_child", args, hubId: f.runtime.hubId }, { runtime: f.runtime, taskClient: true }), { code: "invalid" });
     assert.equal(create.mock.callCount(), 0);
     assert.equal((await f.runtime.listChats()).items.length, 1); assert.equal(f.faux.state.callCount, 0); assert.deepEqual(f.effects, []);
   } finally { await f.close(); }
@@ -135,7 +138,7 @@ test("only canonical pinned task dispatch advertises managed actions; create sco
   const f = await fixture();
   try {
     const parent = await f.runtime.createTask("Parent", binding), parentId = String(parent.id);
-    const call = (command: string, args: object, pin?: string) => dispatch(f.runtime, { version: 1, id: randomUUID(), command, args, hubId: f.runtime.hubId }, undefined, true, pin);
+    const call = (command: string, args: object, pin?: string) => dispatchRaw({ version: 1, id: randomUUID(), command, args, hubId: f.runtime.hubId }, { runtime: f.runtime, taskClient: true, pinnedTaskId: pin });
     const status = await call("status", { chatId: parentId }, parentId) as StatusSnapshot;
     assert.equal(status.managedChildren, 1);
     const args = { parentChatId: parentId, requestId: randomUUID(), title: "Scoped" };
@@ -165,7 +168,7 @@ test("problem-only IPC preserves the pinned parent, returns exact brief ACKs and
     const parent = await f.runtime.createTask("Parent", binding), parentChatId = String(parent.id);
     const args = { parentChatId, requestId: randomUUID(), problem: "  Own exact problem 🧪\n", description: "" };
     const create = t.mock.method(f.runtime, "createManagedChild");
-    const call = (pin?: string) => dispatch(f.runtime, { version: 1, id: randomUUID(), hubId: f.runtime.hubId, command: "create_managed_child", args }, undefined, true, pin);
+    const call = (pin?: string) => dispatch({ version: 1, id: randomUUID(), hubId: f.runtime.hubId, command: "create_managed_child", args }, { runtime: f.runtime, taskClient: true, pinnedTaskId: pin });
     for (const pin of [undefined, String(f.runtime.main.id)]) await assert.rejects(call(pin), { code: "invalid" });
     assert.equal(create.mock.callCount(), 0);
     const ack = await call(parentChatId) as CreateManagedChildAck;

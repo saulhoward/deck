@@ -7,7 +7,8 @@ import test from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
 import { ChatDoc, DeckRuntime } from "./deck.js";
 import { IMPLEMENTATION, model, provider } from "./instructions.test.support.js";
-import { validStatusLoginArgs, validStatusLoginReply } from "./status-login-contracts.js";
+import { validArgs } from "./command-semantics.js";
+import { validStatusLoginReply } from "./status-login-contracts.js";
 import { projectLoginEvent, projectLoginPrompt } from "./login-view.js";
 import { loginJson } from "./login-client.js";
 import { responseFrame, responseResult } from "./responses.js";
@@ -27,12 +28,12 @@ test("status/login shared fixtures validate serialized egress and client ingress
       assert.throws(() => responseResult({ version: 1, id: "test", ok: true, result: fixture.result }, "test", fixture));
     }
   }
-  for (const name of ["login_start", "login_reply", "login_cancel"]) {
+  for (const name of ["login_start", "login_reply", "login_cancel"] as const) {
     const args = { requestId: "🌍".repeat(100001), loginId: "🌍".repeat(100001), promptId: "p", answer: "a" };
-    assert.equal(validStatusLoginArgs(name, args), false);
+    assert.equal(validArgs(name, args), false);
   }
-  assert.equal(validStatusLoginArgs("login_reply", { loginId: "l", promptId: "p", answer: "🌍".repeat(100000) }), true);
-  assert.equal(validStatusLoginArgs("login_reply", { loginId: "l", promptId: "p", answer: "\ud800" }), false);
+  assert.equal(validArgs("login_reply", { loginId: "l", promptId: "p", answer: "🌍".repeat(100000) }), true);
+  assert.equal(validArgs("login_reply", { loginId: "l", promptId: "p", answer: "\ud800" }), false);
   const request = { command: "login_reply", args: { loginId: "l", promptId: "p", answer: "a" } };
   const changed = { accepted: true, toJSON: () => ({ accepted: true, access: "PRIVATE" }) };
   const frame = responseFrame({ version: 1, id: "test", ok: true, result: changed }, request);
@@ -60,7 +61,8 @@ test("status/login IPC validates before dispatch, projects metadata without rewr
     const task = await runtime.createTask("Task", { machineId: "offline-worker", cwd: "/saved" });
     await task.commit(async (tx) => { Object.assign(await tx.doc(ChatDoc, task.id), { private: "PRIVATE" }); }, context);
     const requests = [
-      { id: "main", command: "status", args: null },
+      { id: "main", command: "status", args: {} },
+      { id: "null-args", command: "status", args: null },
       { id: "selected", command: "status", args: { chatId: String(task.id) } },
       { id: "bad-status", command: "status", args: { chatId: "9007199254740992" } },
       { id: "bad-start", command: "login_start", args: { requestId: null } },

@@ -1,7 +1,6 @@
 import { randomUUID } from "node:crypto";
-import type { FailurePolicy } from "./generated/contracts.js";
-import { validClientRequest } from "./command-contracts.js";
-export { validClientRequest, validCommandArgs } from "./command-contracts.js";
+import type { FailurePolicy, HubRequest } from "./generated/contracts.js";
+import { parseRequest } from "./command-semantics.js";
 import { encodeFrame, MAX_FRAME_BYTES } from "./protocol.js";
 import { HubError, responseResult } from "./responses.js";
 import { failurePolicy } from "./command-policy.js";
@@ -30,13 +29,13 @@ async function boundedJson(response: Response): Promise<unknown> {
 // Client-only transport: one bounded request, one correlated reply, no retries,
 // redirects, identity changes, draft mutations, execution or transcript storage.
 export async function hubCommand(port: number, command: string, args: Record<string, unknown> = {}, hubId?: string, signal?: AbortSignal): Promise<unknown> {
-  const id = randomUUID(); let body: string; let request: unknown;
+  const id = randomUUID(); let body: string; let request: HubRequest | undefined;
   try {
     signal?.throwIfAborted();
     if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error();
     body = encodeFrame({ version: 1, id, command, args, ...(hubId !== undefined ? { hubId } : {}) }).subarray(4).toString("utf8");
-    request = JSON.parse(body);
-    if (!validClientRequest(request) || request.id !== id || request.command !== command || request.hubId !== hubId) throw new Error();
+    request = parseRequest(JSON.parse(body));
+    if (!request || request.id !== id || request.command !== command || request.hubId !== hubId) throw new Error();
   } catch {
     const kind = command === "status" || command.startsWith("login_") ? "status/login" : command === "list_chats" ? "chat discovery" : command === "history" ? "history" : ["rex_open", "open_managed_child", "rex_status", "rex_inspect"].includes(command) ? "Rex" : ["activity", "progress", "instruction_status"].includes(command) ? "live view" : ["admit", "create_task", "create_managed_child", "import_instructions", "stop", "rex_startup"].includes(command) ? "mutation" : "command";
     throw new HubCallError(`Invalid ${kind} arguments; no request sent`, failurePolicy(command, "", "local"));

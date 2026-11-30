@@ -6,10 +6,10 @@ import { tmpdir } from "node:os";
 import { DatabaseSync } from "node:sqlite";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
 import { DeckRuntime, ChatDoc } from "./deck.js";
-import { dispatch } from "./ipc.js";
+import { dispatchRaw } from "./hub-request.test.support.js";
 import { responseFrame, responseResult } from "./responses.js";
-import { validClientRequest } from "./command-contracts.js";
-import { validSubagentViewArgs, validSubagentViewReply } from "./subagent-view-contracts.js";
+import { parseRequest, validArgs } from "./command-semantics.js";
+import { validSubagentViewReply } from "./subagent-view-contracts.js";
 import { TuiSession, validReply, validRequest } from "./tui-session.js";
 import { DraftStore } from "./drafts.js";
 import { namedChildren } from "./subagent-view.test.support.js";
@@ -21,7 +21,7 @@ async function fixture() {
   const parent = String(runtime.main.id), children = await namedChildren(runtime, parent, 18);
   const request = (args: object) => ({ version: 1, id: "read", command: "subagent_view", args, hubId: runtime.hubId });
   const read = async (args: object) => {
-    const req = request(args), result = await dispatch(runtime, req);
+    const req = request(args), result = await dispatchRaw(req, { runtime });
     const encoded = JSON.parse(responseFrame({ version: 1, id: "read", ok: true, result }, req).subarray(4).toString());
     return responseResult(encoded, "read", req) as any;
   };
@@ -62,8 +62,8 @@ test("subagent wrapper validates both operation result and parent/child correlat
   const f = await fixture();
   try {
     const child = f.children[0]!, args = { chatId: f.parent, childId: child.chatId, operation: "activity" };
-    assert.ok(validClientRequest(f.request(args)));
-    for (const bad of [{ ...args, operation: "stop" }, { ...args, options: { chatId: "1" } }, { ...args, name: child.name }, { ...args, childId: undefined }, { ...args, options: { unknown: true } }, { ...args, childId: f.parent }]) assert.equal(validSubagentViewArgs(bad), false);
+    assert.ok(parseRequest(f.request(args)));
+    for (const bad of [{ ...args, operation: "stop" }, { ...args, options: { chatId: "1" } }, { ...args, name: child.name }, { ...args, childId: undefined }, { ...args, options: { unknown: true } }, { ...args, childId: f.parent }]) assert.equal(validArgs("subagent_view", bad), false);
     const value = await f.read(args), request = f.request(args);
     for (const bad of [{ ...value, childId: f.children[1]!.chatId }, { ...value, parentChatId: child.chatId }, { ...value, operation: "progress" }, { ...value, result: { ...value.result, chatId: f.parent } }, { ...value, result: { ...value.result, busy: "yes" } }, { ...value, result: { ...value.result, subagents: { chatId: f.parent, items: [], hasMore: false } } }]) {
       assert.equal(validSubagentViewReply(request, bad), false);
@@ -84,7 +84,7 @@ for (const task of [false, true]) test(`TUI child inspection keeps ${task ? "att
     const calls: { command: string; args: Record<string, unknown> }[] = [];
     const draftRoot = join(f.root, "drafts"), store = new DraftStore(f.runtime.hubId, draftRoot);
     await store.save({ kind: "input", chatId: first.chatId, requestId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", text: "NEVER LOAD CHILD", mode: "steer" });
-    const session = new TuiSession(async (command, args, hubId) => { calls.push({ command, args }); return dispatch(f.runtime, { command, args, hubId, id: "read" }); }, parent, f.runtime.hubId, draftRoot);
+    const session = new TuiSession(async (command, args, hubId) => { calls.push({ command, args }); return dispatchRaw({ version: 1, id: "read", command, args, hubId }, { runtime: f.runtime }); }, parent, f.runtime.hubId, draftRoot);
     if (task) await session.registerAttachment("a".repeat(32));
     const act = (action: TuiRequest["action"], fields = {}) => session.handle({ version: 1, id: "a", action, ...fields });
     await act("poll");
@@ -130,7 +130,7 @@ test("subagent navigation never loses unresolved parent drafts or uncertain sett
     const session = new TuiSession(async (command, args, hubId) => {
       if (command === "subagent_view") subagentCalls++;
       if (command === "model_settings" && settingsFail) throw new Error("Settings unavailable");
-      return dispatch(f.runtime, { command, args, hubId });
+      return dispatchRaw({ version: 1, id: "read", command, args, hubId }, { runtime: f.runtime });
     }, f.parent, f.runtime.hubId, draftRoot);
     const action = (action: TuiRequest["action"], fields = {}) => session.handle({ version: 1, id: "a", action, ...fields });
     await assert.rejects(action("poll"), /Settings unavailable/);
@@ -149,7 +149,7 @@ test("failed first child or return history leaves the previous renderer selectio
     let failChild = false, failParent = false;
     const session = new TuiSession(async (command, args, hubId) => {
       if ((failChild && command === "subagent_view" && args.operation === "history") || (failParent && command === "history")) throw new Error("History read failed");
-      return dispatch(f.runtime, { command, args, hubId });
+      return dispatchRaw({ version: 1, id: "read", command, args, hubId }, { runtime: f.runtime });
     }, f.parent, f.runtime.hubId, join(f.root, "drafts"));
     const act = (action: TuiRequest["action"], fields = {}) => session.handle({ version: 1, id: "a", action, ...fields });
     await act("poll"); failChild = true;

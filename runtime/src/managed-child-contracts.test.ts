@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
-import { validClientRequest } from "./command-contracts.js";
+import { parseRequest } from "./command-semantics.js";
 import { validDiscoveryPage } from "./discovery-contracts.js";
 import { validStatusLoginReply } from "./status-login-contracts.js";
 import { validMutationAck, type ReplyContext } from "./mutation-contracts.js";
@@ -16,7 +16,7 @@ const fixtures = JSON.parse(await readFile(new URL("../../src/managed_children.t
 test("managed child shared request, ACK correlation, metadata and form contracts", () => {
   for (const f of fixtures) {
     switch (f.kind) {
-      case "request": assert.equal(validClientRequest(f.request), f.valid, f.name); break;
+      case "request": assert.equal(parseRequest(f.request) !== undefined, f.valid, f.name); break;
       case "reply": {
         if (f.valid) assert.deepEqual(responseResult(f.reply, "managed", f.request), f.reply.ok ? f.reply.result : undefined, f.name);
         else assert.throws(() => responseResult(f.reply, "managed", f.request), f.name);
@@ -32,7 +32,7 @@ test("managed child shared request, ACK correlation, metadata and form contracts
       case "metadata": {
         assert.equal(validDiscoveryPage({ items: [f.value] }), f.valid, `discovery: ${f.name}`);
         const { chatId, ...binding } = f.value;
-        assert.equal(validStatusLoginReply({ command: "status", args: { chatId }, hubId: "hub" }, { hubId: "hub", mainChatId: "1", chatId, tools: "offline", toolInventoryStatus: "unavailable", managedChildren: 1, binding }), f.valid, `status: ${f.name}`);
+        assert.equal(validStatusLoginReply({ command: "status", args: { chatId }, hubId: "00000000-0000-4000-8000-000000000001" }, { hubId: "00000000-0000-4000-8000-000000000001", mainChatId: "1", chatId, tools: "offline", toolInventoryStatus: "unavailable", managedChildren: 1, binding }), f.valid, `status: ${f.name}`);
         break;
       }
       case "form": assert.equal(validForm(f.value), f.valid, f.name); break;

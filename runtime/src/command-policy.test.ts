@@ -2,11 +2,13 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { failurePolicy } from "./command-policy.js";
-import { validCommandArgs, validClientRequest } from "./command-contracts.js";
+import { parseRequest, validArgs } from "./command-semantics.js";
+import { commands, type HubCommand } from "./generated/contracts.js";
 import { HubError, responseResult } from "./responses.js";
 const load = async (name: string) => JSON.parse(await readFile(new URL(`../../src/${name}.test.json`, import.meta.url), "utf8"));
 const policies = await load("command_policy"), args = await load("command_args");
 const { bases } = await load("contracts");
+const known = (command: string): command is HubCommand => Object.hasOwn(commands, command);
 test("client failure policies agree with Zig, including unknown codes and commands", () => {
   for (const { command, code, source, outcome, action } of policies) {
     assert.deepEqual(failurePolicy(command, code, source), { outcome, action, preserveDrafts: true, automaticMutationRetry: false });
@@ -25,14 +27,11 @@ test("client command argument fixtures agree with Zig, including legacy UTF-16 b
   for (const fixture of args) {
     const value = structuredClone(fixture.schema ? bases[fixture.schema] : fixture.args);
     if (fixture.repeat) value[fixture.repeat.field] = fixture.repeat.text.repeat(fixture.repeat.count);
-    assert.equal(validCommandArgs(fixture.command, value), fixture.valid, fixture.command);
+    assert.equal(known(fixture.command) && validArgs(fixture.command, value), fixture.valid, fixture.command);
   }
-  assert.throws(() => responseResult({ version: 1, id: "t", ok: true, result: {} }, "t", { command: "future_command" }), /Invalid command acknowledgement/);
   const request = { version: 1, id: "t", command: "stop", args: { chatId: "1" } };
-  assert.ok(validClientRequest(request));
-  assert.ok(validClientRequest({ ...request, hubId: "hub" }));
-  for (const hubId of [null, {}, "", "🌍".repeat(101)]) {
-    assert.equal(validClientRequest({ ...request, hubId }), false);
-    assert.throws(() => responseResult({ version: 1, id: "t", ok: true, result: { requested: true } }, "t", { ...request, hubId }), /Invalid command acknowledgement/);
-  }
+  assert.equal(parseRequest(request), request);
+  assert.ok(parseRequest({ ...request, hubId: "00000000-0000-4000-8000-000000000001" }));
+  for (const hubId of [null, {}, "", "hub", "🌍".repeat(101)]) assert.equal(parseRequest({ ...request, hubId }), undefined);
+  assert.equal(parseRequest({ ...request, command: "future_command" }), undefined);
 });

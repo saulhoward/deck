@@ -123,7 +123,7 @@ test("public model settings are pinned, closed and committed through the existin
   try {
     const chatId = String(f.runtime.main.id);
     const settings = (await command("model_settings", { chatId })).result;
-    assert.equal((await command("model_settings", { chatId }, "wrong")).error.code, "conflict");
+    assert.equal((await command("model_settings", { chatId }, "00000000-0000-4000-8000-000000000009")).error.code, "conflict");
     const args = { chatId, expected: settings.selection, selection: { ...settings.selection, thinkingLevel: "low" } };
     assert.equal((await command("set_model_settings", { ...args, cwd: "/other" })).error.code, "invalid");
     assert.equal((await command("set_model_settings", args)).result.selection.thinkingLevel, "low");

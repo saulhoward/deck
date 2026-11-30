@@ -4,13 +4,12 @@ import type { DeckRuntime } from "./deck.js";
 import { ChatDoc } from "./chat-doc.js";
 import { lookupAgentName } from "./agent-names.js";
 import { DeckError } from "./deck-error.js";
-import type { SubagentViewArgs, SubagentViewReply } from "./generated/contracts.js";
-import { subagentReadArgs } from "./subagent-view-contracts.js";
+import type { SubagentViewArgs, SubagentViewOperation, SubagentViewReply } from "./generated/contracts.js";
 
 // No tx.doc calls: even failed lookup must not initialize metadata/claims. Pi
 // ownership is immutable; Deck hints alone are never read authority. Recheck on
 // EVERY read request, including polls using a previously resolved child ID.
-export async function subagentView(runtime: DeckRuntime, args: SubagentViewArgs, read: (command: string, args: Record<string, unknown>) => Promise<unknown>): Promise<SubagentViewReply> {
+export async function subagentView(runtime: DeckRuntime, args: SubagentViewArgs, read: (operation: SubagentViewOperation, childId: string) => Promise<unknown>): Promise<SubagentViewReply> {
   const refuse = () => new DeckError("not_found", "No coherent direct subagent with that name/ID for this parent");
   const parent = await runtime.chat(args.chatId);
   const id = args.name === undefined ? args.childId : await lookupAgentName(runtime.harness, args.name, context);
@@ -29,7 +28,7 @@ export async function subagentView(runtime: DeckRuntime, args: SubagentViewArgs,
   };
   const childId = String(child.id);
   await verify();
-  const result = await read(args.operation, subagentReadArgs(args, childId));
+  const result = await read(args.operation, childId);
   // Suppress even a completed read if the saved binding became incoherent while
   // sampling. Never release private data under a stale child-scope check.
   await verify();

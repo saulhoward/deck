@@ -22,7 +22,7 @@ test("Rex startup wire requires explicit hub and exact intent/block arguments; n
     const task = await runtime.allocateTerminal(id, "allocate", { executable: "/tools/rex", client: "/tools/deck", server: "unix:///tmp/rex.sock", hostId: uuid, instanceId: uuid, port: 52800 }); await within(entered.promise);
     const args = { chatId: id, allocationId: plan.allocationId, blockId: `block:${uuid}` };
     assert.equal((await send("rex_startup", args)).error.code, "invalid");
-    assert.equal((await send("rex_startup", args, "other-hub")).error.code, "conflict");
+    assert.equal((await send("rex_startup", args, "00000000-0000-4000-8000-000000000009")).error.code, "conflict");
     assert.equal((await send("rex_startup", { ...args, label: "not-provenance" }, runtime.hubId)).error.code, "invalid");
     assert.equal((await send("rex_startup", { ...args, allocationId: uuid }, runtime.hubId)).error.code, "conflict");
     for (const change of [{ chatId: 2 }, { chatId: "9007199254740992" }, { allocationId: `${plan.allocationId}\n` }, { blockId: `block:${uuid}\n` }, { blockId: "block:short" }]) assert.equal((await send("rex_startup", { ...args, ...change }, runtime.hubId)).error.code, "invalid");

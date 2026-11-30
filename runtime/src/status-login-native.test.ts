@@ -21,7 +21,7 @@ for (const fixture of fixtures.filter((f) => selected.has(f.name))) test(`native
   try {
     for (let i = 0; i < 300 && !errors.includes("hub listening"); i++) await new Promise((r) => setTimeout(r, 10));
     assert.match(errors, /hub listening/);
-    const value = await fetch(`http://127.0.0.1:${port}/v1/command`, { method: "POST", body: JSON.stringify({ version: 1, id: "test", command: fixture.command, args: fixture.args, hubId: fixture.hubId }), signal: AbortSignal.timeout(3000) }).then((res) => res.json(), () => null);
+    const value = await fetch(`http://127.0.0.1:${port}/v1/command`, { method: "POST", body: JSON.stringify({ version: 1, id: "test", command: fixture.command, args: fixture.args ?? {}, hubId: fixture.hubId }), signal: AbortSignal.timeout(3000) }).then((res) => res.json(), () => null);
     if (fixture.valid) assert.deepEqual(value, { version: 1, id: "test", ok: true, result: fixture.result });
     else {
       assert.equal(value, null);

@@ -11,7 +11,7 @@ import { once } from "node:events";
 import { fileURLToPath } from "node:url";
 import { DeckRuntime } from "./deck.js";
 import { model, provider, IMPLEMENTATION } from "./instructions.test.support.js";
-import { dispatch } from "./ipc.js";
+import { dispatchRaw } from "./hub-request.test.support.js";
 import { responseFrame } from "./responses.js";
 import { launcherResponse } from "./launcher-hub.js";
 import { FrameDecoder, encodeFrame } from "./protocol.js";
@@ -27,7 +27,7 @@ async function fixture(remote: boolean) {
     const chunks = []; for await (const chunk of req) chunks.push(chunk);
     const request = JSON.parse(Buffer.concat(chunks).toString()); calls.push(request);
     let reply: ResponseEnvelope;
-    try { reply = { version: 1, id: request.id, ok: true, result: await dispatch(runtime, request) }; }
+    try { reply = { version: 1, id: request.id, ok: true, result: await dispatchRaw(request, { runtime }) }; }
     catch { reply = { version: 1, id: request.id, ok: false, error: { code: "invalid", message: "Refused" } }; }
     if (lost && request.command === "create_task") { lost = false; res.destroy(); return; }
     res.end(responseFrame(reply, request).subarray(4));

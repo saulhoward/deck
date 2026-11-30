@@ -12,7 +12,6 @@ import { validViewReply } from "./view-contracts.js";
 import { encodeFrame, FrameSizeError } from "./protocol.js";
 import { validResponseEnvelope, validTransportId, type ResponseEnvelope, type FailurePolicy } from "./generated/contracts.js";
 import { failurePolicy } from "./command-policy.js";
-import { validReplyContext } from "./command-contracts.js";
 
 export class HubError extends Error {
   readonly policy: FailurePolicy;
@@ -33,7 +32,6 @@ export function responseResult(value: unknown, expectedId: string, request?: Rep
   if (request && !validRexReply(request, value.result)) throw new Error("Invalid Rex response; outcome unknown, no automatic retry");
   if (request && !validViewReply(request.command, value.result, request.args)) throw new Error("Invalid live view response; observation unchanged");
   if (request && !validMutationAck(request, value.result)) throw new Error(request.command === "rex_startup" ? "Invalid Rex startup acknowledgement; no input sent" : "Invalid acknowledgement; request outcome unconfirmed");
-  if (request && !validReplyContext(request)) throw new Error("Invalid command acknowledgement; request outcome unconfirmed");
   return value.result;
 }
 // Validate the actual serialized egress, not only its pre-serialization type:
@@ -45,7 +43,7 @@ export function responseFrame(value: ResponseEnvelope, request?: ReplyContext): 
   try {
     const frame = encodeFrame(value);
     const encoded: unknown = JSON.parse(frame.subarray(4).toString("utf8"));
-    if (validResponseEnvelope(encoded) && encoded.id === id && (!encoded.ok || !request || (validReplyContext(request) && (request.command !== "message_content" || validMessageContentPage(encoded.result, request.args)) && validSubagentViewReply(request, encoded.result) && validMcpReply(request,encoded.result) && validHostReply(request.command, encoded.result) && validModelSettingsReply(request, encoded.result) && validStatusLoginReply(request, encoded.result) && validRexReply(request, encoded.result) && validMutationAck(request, encoded.result) && validViewReply(request.command, encoded.result, request.args) && (request.command !== "list_chats" || validDiscoveryPage(encoded.result, request.args)) && (request.command !== "history" || validHistoryPage(encoded.result, request.args))))) return frame;
+    if (validResponseEnvelope(encoded) && encoded.id === id && (!encoded.ok || !request || ((request.command !== "message_content" || validMessageContentPage(encoded.result, request.args)) && validSubagentViewReply(request, encoded.result) && validMcpReply(request,encoded.result) && validHostReply(request.command, encoded.result) && validModelSettingsReply(request, encoded.result) && validStatusLoginReply(request, encoded.result) && validRexReply(request, encoded.result) && validMutationAck(request, encoded.result) && validViewReply(request.command, encoded.result, request.args) && (request.command !== "list_chats" || validDiscoveryPage(encoded.result, request.args)) && (request.command !== "history" || validHistoryPage(encoded.result, request.args))))) return frame;
   } catch (error) {
     if (error instanceof FrameSizeError) { code = "too_large"; message = "Response exceeds IPC limit"; }
   }

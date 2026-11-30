@@ -46,7 +46,6 @@ test("Zig init/supervisor: private state, IPC, reopen and inherited lock after s
     assert.equal(conflict.ok, false); assert.equal(conflict.error.code, "conflict");
     const invalid = await rawRequest("invalid", "admit", { chatId, requestId: "new", mode: "bad", text: "Hello" });
     assert.equal(invalid.error.code, "invalid");
-    assert.equal((await rawRequest("unknown", "unknown")).error.code, "invalid");
     const blocked = invoke("serve", "--stdio", "--mock");
     assert.notEqual(blocked.status, 0); assert.match(blocked.stderr, /running writer/);
     const exited = once(writer, "exit");
@@ -63,7 +62,7 @@ test("Zig init/supervisor: private state, IPC, reopen and inherited lock after s
     input.close(); input = await independentStdin();
     writer = launch();
     const reopened = writer.stdout!.pipe(new FrameDecoder())[Symbol.asyncIterator]();
-    input.writer.write(encodeFrame({ version: 1, id: "reopen", command: "status" }));
+    input.writer.write(encodeFrame({ version: 1, id: "reopen", command: "status", args: {} }));
     assert.equal((await reopened.next()).value.result.mainChatId, chatId);
     const closed = once(writer, "close"); input.writer.end();
     const [code] = await closed; assert.equal(code, 0);

@@ -7,11 +7,11 @@ import { BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
 import { createModels } from "@earendil-works/pi-ai/models";
 import { fauxProvider, fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-ai/providers/faux";
 import { DeckRuntime } from "./deck.js";
-import { dispatch } from "./ipc.js";
 import { McpGrantsDoc, profileGrant, toolAlias, loadCatalog } from "./mcp-tools.js";
 import { schemaSupported, parseSchema, validCallPlan, validCatalog, validRpcReply, validToolResult, valueMatches } from "./mcp-contracts.js";
 import { parseMcpJson } from "./mcp-json.js";
-import { validCommandArgs, validReplyContext } from "./command-contracts.js";
+import { parseRequest, validArgs } from "./command-semantics.js";
+import { dispatchRaw } from "./hub-request.test.support.js";
 import { responseResult } from "./responses.js";
 import { counterTool, inputSchema, outputSchema, hash } from "./mcp.test.support.js";
 import type { McpCatalog, McpProfile } from "./generated/contracts.js";
@@ -48,10 +48,11 @@ test("MCP strict schema, JSON, byte bounds and correlated result validation",()=
 
 test("MCP command boundaries require explicit hub identity, exact grants and closed replies",()=>{
   const args={chatId:"1",expectedRevision:0,profiles:[profileGrant(profile)]};
-  assert.ok(validCommandArgs("set_tool_profiles",args));assert.equal(validReplyContext({command:"set_tool_profiles",args}),false);
-  assert.ok(validReplyContext({command:"set_tool_profiles",args,hubId:"hub"}));
-  assert.equal(validCommandArgs("set_tool_profiles",{...args,profiles:[...args.profiles,...args.profiles]}),false);
-  const request={command:"set_tool_profiles",args,hubId:"hub"},result={chatId:"1",revision:1,profiles:args.profiles};
+  const hubId="00000000-0000-4000-8000-000000000001";
+  assert.ok(validArgs("set_tool_profiles",args));assert.equal(parseRequest({version:1,id:"ack",command:"set_tool_profiles",args}),undefined);
+  assert.ok(parseRequest({version:1,id:"ack",command:"set_tool_profiles",args,hubId}));
+  assert.equal(validArgs("set_tool_profiles",{...args,profiles:[...args.profiles,...args.profiles]}),false);
+  const request={command:"set_tool_profiles",args,hubId},result={chatId:"1",revision:1,profiles:args.profiles};
   assert.deepEqual(responseResult({version:1,id:"ack",ok:true,result},"ack",request),result);
   for(const bad of [{...result,chatId:"2"},{...result,revision:3},{...result,profiles:[]},{...result,extra:"PRIVATE"}])assert.throws(()=>responseResult({version:1,id:"ack",ok:true,result:bad},"ack",request));
 });
@@ -68,7 +69,7 @@ test("Pi grants start empty, reject wrong hosts, preserve strict arguments and r
   let runtime=await DeckRuntime.open(join(root,"pi.sqlite"),options);const id=String(runtime.main.id),alias=toolAlias(profile,"counter");
   try {
     assert.equal((await runtime.main.agent(context)).tools.some(t=>t.name.startsWith("mcp_")),false);
-    await assert.rejects(dispatch(runtime,{command:"set_tool_profiles",args:{chatId:id,expectedRevision:0,profiles:[profileGrant(profile)]}}));
+    await assert.rejects(dispatchRaw({version:1,id:"grant",command:"set_tool_profiles",args:{chatId:id,expectedRevision:0,profiles:[profileGrant(profile)]}},{runtime}),{code:"invalid"});
     await assert.rejects(runtime.setToolProfiles({chatId:id,expectedRevision:0,profiles:[profileGrant(worker)]}),/binding/);
     await assert.rejects(runtime.setToolProfiles({chatId:id,expectedRevision:0,profiles:[profileGrant(third)]}),/binding/);
     assert.deepEqual(await runtime.toolProfiles(id),{chatId:id,revision:0,profiles:[]});

@@ -4,7 +4,8 @@ import { PassThrough } from "node:stream";
 import test from "node:test";
 import type { LiveState } from "@earendil-works/pi-durable";
 import { DeckRuntime } from "./deck.js";
-import { validViewArgs, validViewReply, validActivity, validProgress, validInstructions } from "./view-contracts.js";
+import { validArgs } from "./command-semantics.js";
+import { validViewReply, validActivity, validProgress, validInstructions } from "./view-contracts.js";
 import { validHistoryPage } from "./history-contracts.js";
 import { responseResult } from "./responses.js";
 import { serveIpc } from "./ipc.js";
@@ -33,7 +34,7 @@ test("shared live view fixtures agree with native scope/state/UTF-16 semantics w
     else assert.throws(() => responseResult(response, "read", { command, args }), /Invalid (live view|history) response/);
     assert.equal(JSON.stringify(result), before);
   }
-  assert.equal(validViewArgs("instruction_status", { taskId: "9", ignored: true }), false);
+  assert.equal(validArgs("instruction_status", { taskId: "9", ignored: true }), false);
   for (const value of ["\ud800", "\udfff"]) assert.equal(validProgress({ ...progress, runTaskId: "9", generation: { attempt: 1, phase: "generating", text: value } }), false);
   assert.equal(validActivity({ ...activity, tools: new Array(2) }), false);
   const many = { ...progress, runTaskId: "9", tools: Array(5).fill({ taskId: "10", name: "bash", text: "x" }) };
@@ -76,7 +77,7 @@ test("all read commands validate before dispatch and serialized egress, preserve
     assert.equal((await call("instruction_status", { text: "PRIVATE" })).error.code, "invalid");
     assert.equal(calls.length, 0);
     for (const command of ["activity", "progress", "instruction_status"]) {
-      assert.equal((await call(command)).ok, true); assert.equal((await call(command, null)).ok, true);
+      assert.equal((await call(command, {})).ok, true); assert.equal((await call(command, null)).error.code, "invalid");
       const original = values[command];
       const args = { chatId: "1", ...(command === "instruction_status" ? { taskId: "9" } : {}) };
       assert.equal((await call(command, args)).ok, true);

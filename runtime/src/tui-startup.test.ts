@@ -16,10 +16,10 @@ for (const mode of ["matched", "unbound", "hub_chat", "wrong_hub", "wrong_chat",
     const server = createServer(async (request, response) => {
       const chunks = []; for await (const chunk of request) chunks.push(chunk);
       const value = JSON.parse(Buffer.concat(chunks).toString()); calls.push(value.command);
-      assert.equal(value.hubId, "expected-hub");
+      assert.equal(value.hubId, "00000000-0000-4000-8000-000000000001");
       const reply = (result: object) => response.end(JSON.stringify({ version: 1, id: value.id, ok: true, result }));
-      if (value.command === "status") reply({ hubId: mode === "wrong_hub" ? "another-hub" : "expected-hub", mainChatId: mode === "hub_chat" ? "2" : "1", chatId: mode === "wrong_chat" ? "3" : "2", tools: "offline", toolInventoryStatus: "unavailable" });
-      else if (value.command === "model_settings") reply(modelSettings("expected-hub", "2"));
+      if (value.command === "status") reply({ hubId: mode === "wrong_hub" ? "00000000-0000-4000-8000-000000000002" : "00000000-0000-4000-8000-000000000001", mainChatId: mode === "hub_chat" ? "2" : "1", chatId: mode === "wrong_chat" ? "3" : "2", tools: "offline", toolInventoryStatus: "unavailable" });
+      else if (value.command === "model_settings") reply(modelSettings("00000000-0000-4000-8000-000000000001", "2"));
       else if (value.command === "history") reply(mode === "bad_history" ? { items: [{ id: "1" }] } : { items: [] });
       else if (value.command === "rex_startup") {
         assert.deepEqual(calls, ["status", "history", "rex_startup"]);
@@ -33,7 +33,7 @@ for (const mode of ["matched", "unbound", "hub_chat", "wrong_hub", "wrong_chat",
       else assert.fail(`Unexpected command ${value.command}`);
     });
     server.listen(0, "127.0.0.1"); await once(server, "listening"); const address = server.address(); assert.ok(address && typeof address !== "string");
-    const child = spawn(process.execPath, [fileURLToPath(new URL("./tui-bridge.js", import.meta.url)), "--port", String(address.port), "--hub-id", "expected-hub", "--task", "2", "--rex-allocation", allocation], { env: { ...local.env, REX_BLOCK: block } });
+    const child = spawn(process.execPath, [fileURLToPath(new URL("./tui-bridge.js", import.meta.url)), "--port", String(address.port), "--hub-id", "00000000-0000-4000-8000-000000000001", "--task", "2", "--rex-allocation", allocation], { env: { ...local.env, REX_BLOCK: block } });
     const closed = once(child, "close"); let errors = ""; child.stderr.on("data", (v) => { errors += v; });
     const decoder = child.stdout.pipe(new FrameDecoder()); const replies: any[] = []; decoder.on("data", (r) => { replies.push(r); if (r.id === "2") child.stdin.end(); });
     try {
@@ -46,7 +46,7 @@ for (const mode of ["matched", "unbound", "hub_chat", "wrong_hub", "wrong_chat",
       assert.equal(calls.filter((c) => c === "rex_startup").length, ["hub_chat", "wrong_hub", "wrong_chat", "bad_history"].includes(mode) ? 0 : 1);
       if (success) { assert.equal(replies[0].ok, true); assert.match(replies[0].snapshot.notice, /Rex startup registered/); }
       assert.doesNotMatch(errors + JSON.stringify(replies), /PRIVATE_ACK/);
-      assert.deepEqual(await new DraftStore("expected-hub", local.env.DECK_CLIENT_STATE_DIRECTORY).list(), []);
+      assert.deepEqual(await new DraftStore("00000000-0000-4000-8000-000000000001", local.env.DECK_CLIENT_STATE_DIRECTORY).list(), []);
     } finally {
       if (child.exitCode === null && child.signalCode === null) child.kill(); await closed;
       server.closeAllConnections(); await new Promise<void>((r) => server.close(() => r())); await local.close();
@@ -57,7 +57,7 @@ for (const mode of ["matched", "unbound", "hub_chat", "wrong_hub", "wrong_chat",
 for (const mode of ["missing_block", "short_block", "missing_hub", "missing_task"]) {
   test(`TUI startup ${mode} refuses before any connection`, async () => {
     const local = await clientEnv();
-    const child = spawn(process.execPath, [fileURLToPath(new URL("./tui-bridge.js", import.meta.url)), "--port", "1", "--rex-allocation", allocation, ...(mode === "missing_hub" ? [] : ["--hub-id", "expected-hub"]), ...(mode === "missing_task" ? [] : ["--task", "2"])], { env: { ...local.env, REX_BLOCK: mode === "missing_block" ? "" : mode === "short_block" ? "block:short" : block } });
+    const child = spawn(process.execPath, [fileURLToPath(new URL("./tui-bridge.js", import.meta.url)), "--port", "1", "--rex-allocation", allocation, ...(mode === "missing_hub" ? [] : ["--hub-id", "00000000-0000-4000-8000-000000000001"]), ...(mode === "missing_task" ? [] : ["--task", "2"])], { env: { ...local.env, REX_BLOCK: mode === "missing_block" ? "" : mode === "short_block" ? "block:short" : block } });
     child.stdout.resume(); child.stderr.resume(); child.stdin.end();
     try { assert.equal((await once(child, "close"))[0], 2); }
     finally { await local.close(); }

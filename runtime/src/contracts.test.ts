@@ -21,8 +21,8 @@ test("schema-derived TypeScript validators consume the shared positive and negat
 });
 
 test("invalid JS-only strings/numbers and malformed JSON never become typed contracts", () => {
-  for (const id of ["\ud800", "\udfff", undefined, false]) assert.equal(contracts.validRequestEnvelope({ version: 1, id, command: "status" }), false);
-  for (const version of [NaN, Infinity, -Infinity, 1.5]) assert.equal(contracts.validRequestEnvelope({ version, id: "id", command: "status" }), false);
-  for (const version of ["1", "1.0", "1e0"]) assert.equal(contracts.validRequestEnvelope(JSON.parse(`{"version":${version},"id":"id","command":"status"}`)), true);
+  for (const id of ["\ud800", "\udfff", undefined, false]) assert.equal(contracts.validRequestEnvelope({ version: 1, id, command: "status", args: {} }), false);
+  for (const version of [NaN, Infinity, -Infinity, 1.5]) assert.equal(contracts.validRequestEnvelope({ version, id: "id", command: "status", args: {} }), false);
+  for (const version of ["1", "1.0", "1e0"]) assert.equal(contracts.validRequestEnvelope(JSON.parse(`{"version":${version},"id":"id","command":"status","args":{}}`)), true);
   assert.throws(() => JSON.parse("{"));
 });

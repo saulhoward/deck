@@ -35,7 +35,7 @@ test("native launcher fingerprints actual code and reports incompatible unfinish
     const module = join(root, "runtime/dist/deck.js"); const original = await readFile(module, "utf8");
     await writeFile(module, `${original}\n// A different implementation, despite unchanged package version.\n`);
     const launch = (...flags: string[]) => spawnSync(binary!, ["serve", "--stdio", "--mock", "--directory", state, "--workspace", directory, "--runtime", join(root, "runtime/dist/main.js"), ...flags], {
-      input: encodeFrame({ version: 1, id: "status", command: "status" }), timeout: 10_000,
+      input: encodeFrame({ version: 1, id: "status", command: "status", args: {} }), timeout: 10_000,
     });
     const changed = launch(); assert.notEqual(changed.status, 0); assert.equal(changed.signal, null);
     assert.match(changed.stderr.toString(), /Unfinished work requires the original Deck implementation/);

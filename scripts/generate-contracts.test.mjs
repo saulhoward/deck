@@ -242,13 +242,14 @@ test("the command table generates the command and subagent-read enums and typed 
   assert.match(output.ts, new RegExp(`export type HubCommand = ${names.map((name) => `"${name}"`).join(" \\| ")};`));
   assert.match(output.ts, new RegExp(`export type SubagentViewOperation = ${names.filter((name) => schema.commands[name].subagent).map((name) => `"${name}"`).join(" \\| ")};`));
   const probe = {
-    $schema: schema.$schema, $id: "https://deck.invalid/command-table", $ref: "#/$defs/ReadArgs",
+    $schema: schema.$schema, $id: "https://deck.invalid/command-table", $ref: "#/$defs/RequestEnvelope",
     commands: {
       read: { args: { $ref: "#/$defs/ReadArgs" }, result: { $ref: "#/$defs/Ack" }, failure: "read", hub: "optional", task: "any", attachment: true, subagent: true, scope: "chatId" },
       spawn: { args: { $ref: "#/$defs/SpawnArgs" }, result: { $ref: "#/$defs/Ack" }, failure: "saved", hub: "required", task: "started", attachment: false, subagent: false, scope: "parentChatId" },
       reset: { args: { $ref: "#/$defs/Empty" }, result: { $ref: "#/$defs/Ack" }, failure: "explicit", hub: "required", task: "never", attachment: false, subagent: false },
     },
     $defs: {
+      RequestEnvelope: { type: "object", properties: { version: { const: 1 }, id: { type: "string", minLength: 1, maxLength: 8 }, hubId: { type: "string", minLength: 1, maxLength: 8 }, command: { $ref: "#/$defs/HubCommand" }, args: {} }, required: ["version", "id", "command", "args"], additionalProperties: false },
       ReadArgs: { type: "object", properties: { chatId: { type: "string", maxLength: 8 } }, required: [], additionalProperties: false },
       SpawnArgs: { type: "object", properties: { parentChatId: { type: "string", maxLength: 8 } }, required: ["parentChatId"], additionalProperties: false },
       Empty: { type: "object", properties: {}, required: [], additionalProperties: false },
@@ -265,6 +266,9 @@ test("the command table generates the command and subagent-read enums and typed 
   assert.equal(generated.commands.reset.result({ ok: true }), true);
   assert.deepEqual([generated.commands.read.scope({ chatId: "4" }), generated.commands.spawn.scope({ parentChatId: "5" }), generated.commands.reset.scope], ["4", "5", undefined]);
   assert.deepEqual(Object.fromEntries(Object.entries(generated.commands.spawn).filter(([, value]) => typeof value !== "function")), { failure: "saved", hub: "required", task: "started", attachment: false, subagent: false });
+  const request = (command, args, extra = {}) => ({ version: 1, id: "r", command, args, ...extra });
+  for (const value of [request("read", {}), request("read", { chatId: "1" }, { hubId: "h" }), request("spawn", { parentChatId: "1" }, { hubId: "h" })]) assert.equal(generated.validHubRequest(value), true, JSON.stringify(value));
+  for (const value of [request("spawn", { parentChatId: "1" }), request("read", { parentChatId: "1" }), request("future", {}), { version: 1, id: "r", command: "read" }, request("read", {}, { extra: 1 })]) assert.equal(generated.validHubRequest(value), false, JSON.stringify(value));
   const mutations = [
     (s) => { s.$defs.HubCommand = { enum: ["read"] }; },
     (s) => { s.$defs.SubagentViewOperation = { enum: ["read"] }; },
@@ -282,6 +286,8 @@ test("the command table generates the command and subagent-read enums and typed 
     (s) => { s.commands.reset.scope = "chatId"; },
     (s) => { s.commands.Reset = s.commands.reset; delete s.commands.reset; },
     (s) => { for (const row of Object.values(s.commands)) row.subagent = false; },
+    (s) => { s.$defs.RequestEnvelope.properties.command = { type: "string" }; },
+    (s) => { s.$defs.RequestEnvelope.properties.args = { type: "object", properties: {}, required: [], additionalProperties: true }; },
   ];
   for (const mutation of mutations) {
     const copy = structuredClone(probe); mutation(copy);

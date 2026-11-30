@@ -3,8 +3,9 @@ import test from "node:test";
 import { readFile } from "node:fs/promises";
 import { validManagedChildren } from "./view-contracts.js";
 import { validReply } from "./tui-session.js";
-import { validSubagentViewArgs } from "./subagent-view-contracts.js";
+import { validArgs } from "./command-semantics.js";
 
+const hubId = "00000000-0000-4000-8000-000000000001";
 const item = { chatId: "3", title: "Own problem", status: { state: "working", settledTaskId: "9" } };
 const children = { chatId: "2", items: [item], hasMore: false };
 test("managed child guard rejects JS-only invalid samples and pins its own parent independently", () => {
@@ -33,17 +34,17 @@ test("managed samples are unavailable in captured inspection and never extend cl
   }
   for (const operation of ["history", "activity"]) {
     const args = { chatId: "2", childId: "3", operation, options: { includeSubagents: true } };
-    assert.equal(validSubagentViewArgs(args), true);
-    for (const includeChildren of [true, false]) assert.equal(validSubagentViewArgs({ ...args, options: { ...args.options, includeChildren } }), false);
+    assert.equal(validArgs("subagent_view", args), true);
+    for (const includeChildren of [true, false]) assert.equal(validArgs("subagent_view", { ...args, options: { ...args.options, includeChildren } }), false);
   }
 });
 
 test("includeChildren does not broaden the existing self-scoped read allowlist", async () => {
   const { attachedRequest } = await import("./attachment-contracts.js");
   for (const command of ["history", "activity"]) {
-    const body = (chatId: string) => JSON.stringify({ version: 1, id: "1", hubId: "hub", command, args: { chatId, includeChildren: true } });
-    assert.ok(attachedRequest(body("2"), "2", "hub"));
-    for (const foreign of ["1", "3"]) assert.equal(attachedRequest(body(foreign), "2", "hub"), undefined);
+    const body = (chatId: string) => JSON.stringify({ version: 1, id: "1", hubId, command, args: { chatId, includeChildren: true } });
+    assert.ok(attachedRequest(body("2"), "2", hubId));
+    for (const foreign of ["1", "3"]) assert.equal(attachedRequest(body(foreign), "2", hubId), undefined);
   }
-  assert.equal(attachedRequest(JSON.stringify({ version: 1, id: "1", hubId: "hub", command: "list_chats", args: { chatId: "2", includeChildren: true } }), "2", "hub"), undefined);
+  assert.equal(attachedRequest(JSON.stringify({ version: 1, id: "1", hubId, command: "list_chats", args: { chatId: "2", includeChildren: true } }), "2", hubId), undefined);
 });

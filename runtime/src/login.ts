@@ -1,7 +1,8 @@
 import { randomUUID } from "node:crypto";
 import type { Models } from "@earendil-works/pi-ai";
-import type { LoginEvent, LoginPrompt } from "./generated/contracts.js";
-import { validLoginArgs, validLoginSnapshot } from "./status-login-contracts.js";
+import type { LoginCancelAck, LoginEvent, LoginPrompt, LoginReplyAck } from "./generated/contracts.js";
+import { validLoginSnapshot } from "./status-login-contracts.js";
+import { validArgs } from "./command-semantics.js";
 import { projectLoginEvent, projectLoginPrompt } from "./login-view.js";
 import { DeckError } from "./deck-error.js";
 
@@ -13,7 +14,7 @@ export class Login {
   private reply: ((answer: string) => void) | undefined;
   constructor(private readonly models: Models, private readonly machineId: string) {}
   start(requestId: string) {
-    if (!validLoginArgs("login_start", { requestId })) throw new DeckError("invalid", "Invalid login arguments");
+    if (!validArgs("login_start", { requestId })) throw new DeckError("invalid", "Invalid login arguments");
     if (this.state?.id === requestId) return this.snapshot();
     if (this.state?.status === "pending") throw new DeckError("conflict", "Another login is in progress");
     const controller = this.controller = new AbortController();
@@ -41,13 +42,13 @@ export class Login {
     if (!validLoginSnapshot(view)) throw new DeckError("invalid_response", "Invalid login snapshot");
     return structuredClone(view);
   }
-  answer(loginId: string, promptId: string, answer: string) {
-    if (!validLoginArgs("login_reply", { loginId, promptId, answer })) throw new DeckError("invalid", "Invalid login arguments");
+  answer(loginId: string, promptId: string, answer: string): LoginReplyAck {
+    if (!validArgs("login_reply", { loginId, promptId, answer })) throw new DeckError("invalid", "Invalid login arguments");
     if (this.state?.id !== loginId || this.state.prompt?.id !== promptId || !this.reply) throw new DeckError("conflict", "Login prompt is no longer active");
     this.reply(answer); return { accepted: true };
   }
-  async cancel(loginId: string) {
-    if (!validLoginArgs("login_cancel", { loginId })) throw new DeckError("invalid", "Invalid login arguments");
+  async cancel(loginId: string): Promise<LoginCancelAck> {
+    if (!validArgs("login_cancel", { loginId })) throw new DeckError("invalid", "Invalid login arguments");
     if (this.state?.id !== loginId) throw new DeckError("conflict", "Login interaction was replaced");
     await this.close(); return { cancelled: true };
   }

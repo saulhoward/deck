@@ -17,7 +17,8 @@ import { DraftStore, type Draft } from "./drafts.js";
 import { hubCommand } from "./hub-client.js";
 import { HubError } from "./responses.js";
 import { validInventoryToolName, validMachineIdentity, validRexUuid, validTuiRequest, validTuiResponse, type TuiRequest, type TuiSnapshot, type TuiEntry, type TuiResponse } from "./generated/contracts.js";
-import { validManagedChildProblem, validManagedParent, validMutationArgs } from "./mutation-contracts.js";
+import { validManagedChildProblem, validManagedParent } from "./mutation-contracts.js";
+import { validArgs } from "./command-semantics.js";
 
 import { validTaskTarget } from "./task-target.js";
 import { validForm, validBrief, taskCreationCommand, taskCreationArgs } from "./task-brief.js";
@@ -126,7 +127,7 @@ export class TuiSession {
     if (this.state || this.startupBlocked) throw new Error("Rex startup cannot be replayed in this client");
     this.startupBlocked = true;
     const args = { chatId: this.selected, allocationId, blockId };
-    if (!this.expectedHub || !validMutationArgs("rex_startup", args)) throw new Error("Rex startup requires a pinned hub/task and native full REX_BLOCK");
+    if (!this.expectedHub || !validArgs("rex_startup", args)) throw new Error("Rex startup requires a pinned hub/task and native full REX_BLOCK");
     this.mode = "task";
     await this.initialize();
     if (this.chatId === this.hubChatId) throw new Error("Rex task startup cannot target the hub chat");

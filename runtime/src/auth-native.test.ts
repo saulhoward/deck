@@ -26,7 +26,7 @@ process.env.OPENAI_API_KEY=${JSON.stringify(fakeKey)};
 process.execve(args[3],args.slice(3),process.env);
 `, { mode: 0o700 });
   const invoke = (args: string[], input?: Buffer, customEnv: NodeJS.ProcessEnv = env) => spawnSync(binary!, args, { env: customEnv, input, timeout: 15000 });
-  const serve = (customEnv: NodeJS.ProcessEnv = env) => invoke(["serve", "--stdio", "--directory", state], encodeFrame({ version: 1, id: "status", command: "status" }), customEnv);
+  const serve = (customEnv: NodeJS.ProcessEnv = env) => invoke(["serve", "--stdio", "--directory", state], encodeFrame({ version: 1, id: "status", command: "status", args: {} }), customEnv);
   const status = (output: Buffer) => { assert.equal(output.readUInt32BE(0), output.length - 4); const reply = JSON.parse(output.subarray(4).toString()); assert.equal(reply.ok, true); return reply.result; };
   return { root, state, env, mapping, record, invoke, serve, status, close: () => rm(root, { recursive: true, force: true }) };
 }
@@ -49,7 +49,7 @@ test("native default serve resolves private references once before state, strips
     // Mock never consults even an invalid mapping or op.
     await rm(f.record); await writeFile(f.mapping, "OPENAI_API_KEY=plaintext");
     const mockState = join(f.root, "mock"); assert.equal(f.invoke(["init", "--directory", mockState]).status, 0);
-    const mock = f.invoke(["serve", "--stdio", "--mock", "--directory", mockState], encodeFrame({version:1,id:"mock",command:"status"}));
+    const mock = f.invoke(["serve", "--stdio", "--mock", "--directory", mockState], encodeFrame({version:1,id:"mock",command:"status", args: {} }));
     assert.equal(mock.status, 0, mock.stderr.toString()); assert.equal(f.status(mock.stdout).authentication, "mock"); await assert.rejects(readFile(f.record), { code: "ENOENT" });
   } finally { await f.close(); }
 });

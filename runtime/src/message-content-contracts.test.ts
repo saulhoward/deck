@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { readFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
-import { validClientRequest } from "./command-contracts.js";
+import { parseRequest, validArgs } from "./command-semantics.js";
 import { responseFrame, responseResult } from "./responses.js";
-import { validMessageContentArgs, validMessageContentPage } from "./message-content-contracts.js";
+import { validMessageContentPage } from "./message-content-contracts.js";
 import { failurePolicy } from "./command-policy.js";
 import { validTuiRequest, validHubCommand, validSubagentViewOperation } from "./generated/contracts.js";
 
@@ -17,7 +17,7 @@ test("shared native/runtime message content request, byte, digest and nested cor
       target[f.repeat.path.at(-1)] = f.repeat.text.repeat(f.repeat.count);
     }
     const before = JSON.stringify(f);
-    if (!f.reply) assert.equal(validClientRequest(f.request), f.valid, f.name);
+    if (!f.reply) assert.equal(parseRequest(f.request) !== undefined, f.valid, f.name);
     else {
       if (f.valid) assert.equal(responseResult(f.reply, f.request.id, f.request), f.reply.result, f.name);
       else assert.throws(() => responseResult(f.reply, f.request.id, f.request), f.name);
@@ -33,7 +33,7 @@ test("public message export wire additions remain optional on the renderer bridg
   assert.ok(validTuiRequest({ version: 1, id: "a", action: "poll" }));
   assert.ok(validTuiRequest({ version: 1, id: "a", action: "messageContent", entryId: "4", offset: 0 }));
   for (const offset of [-1, 0.5, 16777217, "0"]) assert.equal(validTuiRequest({ version: 1, id: "a", action: "messageContent", entryId: "4", offset }), false);
-  for (const value of [null, {}, { chatId: "1", entryId: "2", offset: NaN }, { chatId: "1", entryId: "2", offset: Infinity }]) assert.equal(validMessageContentArgs(value), false);
+  for (const value of [null, {}, { chatId: "1", entryId: "2", offset: NaN }, { chatId: "1", entryId: "2", offset: Infinity }]) assert.equal(validArgs("message_content", value), false);
   const args = { chatId: "1", entryId: "2", offset: 0 };
   for (const text of ["\ud800", "\udfff"]) assert.equal(validMessageContentPage({ ...args, totalBytes: 3, text, sha256: createHash("sha256").update(text).digest("hex") }, args), false);
 });

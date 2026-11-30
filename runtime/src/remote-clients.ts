@@ -12,7 +12,7 @@ import { dispatch } from "./ipc.js";
 import { launcherResponse } from "./launcher-hub.js";
 import { validWorkerFrame, validRexRegistration } from "./remote-contracts.js";
 import { validRexRegistrationFrame, type RexWorkerRegistration, type RexRuntimeReady, validPiId } from "./generated/contracts.js";
-import { validClientRequest } from "./command-contracts.js";
+import { parseRequest } from "./command-semantics.js";
 import { validRexAllocationPlan, type TaskRelayFrame, type WorkerRexClient, type ResponseEnvelope } from "./generated/contracts.js";
 import { FrameDecoder, encodeFrame } from "./protocol.js";
 import { responseFrame } from "./responses.js";
@@ -21,8 +21,8 @@ const allowed = new Set(["create_managed_child", "open_managed_child", "subagent
 // allocation. A terminal cannot manufacture another terminal's authority.
 export async function taskClientResponse(runtime: DeckRuntime, machineId: string, client: WorkerRexClient, frame: TaskRelayFrame, previousClients: readonly WorkerRexClient[] = []): Promise<string> {
   if (!validWorkerFrame(frame) || !frame.scope || frame.launcher) throw new Error("Invalid task authority");
-  const request: unknown = JSON.parse(frame.body);
-  if (!validClientRequest(request)) throw new Error("Invalid task command");
+  const request = parseRequest(JSON.parse(frame.body));
+  if (!request) throw new Error("Invalid task command");
   const scope = frame.scope, args = request.args as Record<string, unknown>;
   const guard = async () => {
     const refuse = () => { throw new DeckError("conflict", "Remote task scope unavailable; earlier requests may have applied"); };
@@ -44,7 +44,7 @@ export async function taskClientResponse(runtime: DeckRuntime, machineId: string
     } catch { refuse(); } // No cross-task existence/ownership oracle or private lookup diagnostics.
   };
   let response: ResponseEnvelope;
-  try { response = { version: 1, id: request.id, ok: true, result: await runtime.guardedCommand(guard, () => dispatch(runtime, request, undefined, true, scope.chatId)) }; }
+  try { response = { version: 1, id: request.id, ok: true, result: await runtime.guardedCommand(guard, () => dispatch(request, { runtime, taskClient: true, pinnedTaskId: scope.chatId })) }; }
   catch (error) { response = { version: 1, id: request.id, ok: false, error: { code: error instanceof DeckError ? error.code : "runtime_failed", message: error instanceof DeckError ? error.message : "Task command failed; outcome unconfirmed" } }; }
   return responseFrame(response, request).subarray(4).toString("utf8");
 }

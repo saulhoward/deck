@@ -1,7 +1,5 @@
 import { messageContent } from "./message-content.js";
-import { validMessageContentArgs } from "./message-content-contracts.js";
 import { subagentView } from "./subagent-view.js";
-import { validSubagentViewArgs } from "./subagent-view-contracts.js";
 import { AgentDoc } from "@earendil-works/pi-durable";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
 import type { Readable, Writable } from "node:stream";
@@ -11,179 +9,139 @@ import type { DeckRuntime } from "./deck.js";
 import { independentDeckChat } from "./managed-child.js";
 import { agentNameFields } from "./agent-names.js";
 import { briefFields } from "./task-brief.js";
-import { validMcpArgs } from "./mcp-api.js";
-import { validHostArgs } from "./host-inventory.js";
-import { validModelSettingsArgs } from "./model-settings-contracts.js";
-import type { SetModelSettingsArgs } from "./generated/contracts.js";
-import { validStatusLoginArgs } from "./status-login-contracts.js";
-import { validOpenManagedChildArgs, validOpenArgs, validAdoptArgs, validRexReadArgs } from "./rex-open-contracts.js";
 import type { Login } from "./login.js";
 import { encodeFrame, FrameDecoder, FrameSizeError, PROTOCOL_VERSION } from "./protocol.js";
 import { responseFrame } from "./responses.js";
-import { validDiscoveryArgs } from "./discovery-contracts.js";
-import { validHistoryArgs } from "./history-contracts.js";
-import { validLiveArgs, validInstructionArgs } from "./view-contracts.js";
-import { validMutationArgs, type ReplyContext } from "./mutation-contracts.js";
-import { validRequestEnvelope, type ResponseEnvelope } from "./generated/contracts.js";
+import { parseRequest, subagentReadArgs } from "./command-semantics.js";
+import { validRequestEnvelope, type CommandArgs, type CommandResult, type HubCommand, type HubRequest, type ResponseEnvelope, type ToolInventory } from "./generated/contracts.js";
 
-function object(value: unknown): Record<string, unknown> {
-  if (!value || typeof value !== "object" || Array.isArray(value)) throw new DeckError("invalid", "Expected object");
-  return value as Record<string, unknown>;
-}
-function text(value: unknown, name: string): string {
-  if (typeof value !== "string" || !value || value.length > 200_000) throw new DeckError("invalid", `Invalid ${name}`);
-  return value;
-}
+export type Session = { runtime: DeckRuntime; login?: Login | undefined; taskClient?: boolean; pinnedTaskId?: string | undefined };
+type Context = Session & { id: string; hubId?: string | undefined };
+// Pi hands back readonly arrays; a result never needs mutating after dispatch.
+type Result<T> = T extends readonly (infer U)[] ? readonly Result<U>[] : T extends object ? { readonly [P in keyof T]: Result<T[P]> } : T;
+type Handlers = { readonly [K in HubCommand]: (args: CommandArgs[K], ctx: Context) => Promise<Result<CommandResult[K]>> };
+const loginRequired = (login: Login | undefined) => { if (!login) throw new DeckError("invalid", "Login unsupported in this mode"); return login; };
+const refuseTaskClient = ({ taskClient }: Context, message: string) => { if (taskClient) throw new DeckError("invalid", message); };
+const pinned = ({ taskClient, pinnedTaskId }: Context, chatId: string, message: string) => { if (taskClient && (!pinnedTaskId || chatId !== pinnedTaskId)) throw new DeckError("invalid", message); };
 
-export async function dispatch(runtime: DeckRuntime, request: Record<string, unknown>, login?: Login, taskClient = false, pinnedTaskId?: string): Promise<unknown> {
-  if (request.hubId !== undefined) {
-    if (typeof request.hubId !== "string" || !request.hubId || request.hubId.length > 200) throw new DeckError("invalid", "Invalid expected hub identity");
-    if (request.hubId !== runtime.hubId) throw new DeckError("conflict", "Hub identity changed; reconnect to the intended hub. No command applied");
-  }
-  const args = object(request.args ?? {});
-  if (!validStatusLoginArgs(String(request.command), args)) throw new DeckError("invalid", "Invalid status/login arguments");
-  switch (request.command) {
-    case "login_start": if (!login) throw new DeckError("invalid", "ChatGPT login requires a real-provider hub or offline deck login openai"); return login.start(text(args.requestId, "requestId"));
-    case "login_status": return login?.snapshot() ?? { status: "unsupported" };
-    case "login_cancel": {
-      if (!login) throw new DeckError("invalid", "Login unsupported in this mode");
-      return login.cancel(text(args.loginId, "loginId"));
-    }
-    case "login_reply": {
-      if (!login) throw new DeckError("invalid", "Login unsupported in this mode");
-      return login.answer(text(args.loginId, "loginId"), text(args.promptId, "promptId"), text(args.answer, "answer"));
-    }
-    case "subagent_view": {
-      if (request.hubId !== runtime.hubId || !validSubagentViewArgs(args)) throw new DeckError("invalid", "Subagent reads require parent scope, a selector and explicit hub identity");
-      return subagentView(runtime, args, (command, childArgs) => dispatch(runtime, { ...request, command, args: childArgs }, undefined, true));
-    }
-    case "status": {
-      const chat = args.chatId === undefined ? runtime.main : await runtime.chat(text(args.chatId, "chatId"));
-      const saved = await runtime.harness.snapshot(ChatDoc, chat.id, context);
-      const model = (await chat.agent(context)).model;
-      const savedAgent = await runtime.harness.snapshot(AgentDoc, chat.id, context);
-      const record = await runtime.harness.commit(tx => tx.conversation(chat.id), context);
-      const managed = (!taskClient || pinnedTaskId === String(chat.id)) && independentDeckChat(record, saved, runtime.main.id);
-      let inventory: { toolInventory?: import("./generated/contracts.js").ToolInventory; toolInventoryStatus: "ready" | "unavailable" };
-      try { inventory = { toolInventory: await runtime.toolInventory(String(chat.id)), toolInventoryStatus: "ready" }; }
-      catch { inventory = { toolInventoryStatus: "unavailable" }; } // No stale/partial projection or diagnostic payload.
+const handlers: Handlers = {
+  async login_start({ requestId }, { login }) {
+    if (!login) throw new DeckError("invalid", "ChatGPT login requires a real-provider hub or offline deck login openai");
+    return login.start(requestId);
+  },
+  async login_status(_args, { login }) { return login?.snapshot() ?? { status: "unsupported" }; },
+  async login_cancel({ loginId }, { login }) { return loginRequired(login).cancel(loginId); },
+  async login_reply({ loginId, promptId, answer }, { login }) { return loginRequired(login).answer(loginId, promptId, answer); },
+  async subagent_view(args, ctx) {
+    return subagentView(ctx.runtime, args, (command, chatId) => {
+      const nested = parseRequest({ version: 1, id: ctx.id, ...(ctx.hubId === undefined ? {} : { hubId: ctx.hubId }), command, args: subagentReadArgs(args, chatId) });
+      if (!nested) throw new DeckError("invalid", "Invalid subagent read options");
+      return dispatch(nested, { runtime: ctx.runtime, taskClient: true });
+    });
+  },
+  async status(args, { runtime, taskClient = false, pinnedTaskId }) {
+    const chat = args.chatId === undefined ? runtime.main : await runtime.chat(args.chatId);
+    const saved = await runtime.harness.snapshot(ChatDoc, chat.id, context);
+    const model = (await chat.agent(context)).model;
+    const savedAgent = await runtime.harness.snapshot(AgentDoc, chat.id, context);
+    const record = await runtime.harness.commit(tx => tx.conversation(chat.id), context);
+    const managed = (!taskClient || pinnedTaskId === String(chat.id)) && independentDeckChat(record, saved, runtime.main.id);
+    let inventory: { toolInventory?: ToolInventory; toolInventoryStatus: "ready" | "unavailable" };
+    try { inventory = { toolInventory: await runtime.toolInventory(String(chat.id)), toolInventoryStatus: "ready" }; }
+    catch { inventory = { toolInventoryStatus: "unavailable" }; } // No stale/partial projection or diagnostic payload.
 
-      // Project Deck metadata without rewriting retained documents. Pi model
-      // parameters and global inspection records remain compatible opaque data.
-      const binding = saved && { ...agentNameFields(saved), machineId: saved.machineId, cwd: saved.cwd, kind: saved.kind, title: saved.title, ...(saved.parentChatId === undefined ? {} : { parentChatId: saved.parentChatId }), ...(saved.ownerTaskId === undefined ? {} : { ownerTaskId: saved.ownerTaskId }), ...(saved.managedParentChatId === undefined ? {} : { managedParentChatId: saved.managedParentChatId }), ...(saved.brief ? { brief: saved.brief } : {}) };
-      return { ...inventory, ...(runtime.authentication ? { authentication: runtime.authentication } : {}), ...(!taskClient && runtime.localMachineId ? { machineId: runtime.localMachineId } : {}), implementation: runtime.implementation, hubId: runtime.hubId, ...(managed && saved?.kind === "task" && savedAgent?.cwd === saved.cwd && runtime.supportsHereAdoption(saved.machineId) ? { rexHereAdopt: 1 } : {}), ...(managed ? { managedChildren: 1 } : {}), ...(taskClient ? {} : { hostInventory: 1, rexAdopt: 1 }), rexOpen: runtime.rexClient && runtime.localFiles ? 1 : 0, mainChatId: String(runtime.main.id), chatId: String(chat.id), binding, ...(taskClient ? {} : { activity: await runtime.harness.inspect(context) }), provider: model?.provider, model: taskClient && model ? { provider: model.provider, modelId: model.modelId } : model, tools: runtime.localFiles ? "native-files + bash" : "offline" };
+    // Project Deck metadata without rewriting retained documents. Pi model
+    // parameters and global inspection records remain compatible opaque data.
+    const binding = saved && { ...agentNameFields(saved), machineId: saved.machineId, cwd: saved.cwd, kind: saved.kind, title: saved.title, ...(saved.parentChatId === undefined ? {} : { parentChatId: saved.parentChatId }), ...(saved.ownerTaskId === undefined ? {} : { ownerTaskId: saved.ownerTaskId }), ...(saved.managedParentChatId === undefined ? {} : { managedParentChatId: saved.managedParentChatId }), ...(saved.brief ? { brief: saved.brief } : {}) };
+    return { ...inventory, ...(runtime.authentication ? { authentication: runtime.authentication } : {}), ...(!taskClient && runtime.localMachineId ? { machineId: runtime.localMachineId } : {}), implementation: runtime.implementation, hubId: runtime.hubId, ...(managed && saved?.kind === "task" && savedAgent?.cwd === saved.cwd && runtime.supportsHereAdoption(saved.machineId) ? { rexHereAdopt: 1 } : {}), ...(managed ? { managedChildren: 1 } : {}), ...(taskClient ? {} : { hostInventory: 1, rexAdopt: 1 }), rexOpen: runtime.rexClient && runtime.localFiles ? 1 : 0, mainChatId: String(runtime.main.id), chatId: String(chat.id), ...(binding ? { binding } : {}), ...(taskClient ? {} : { activity: await runtime.harness.inspect(context) }), ...(model ? { provider: model.provider, model: taskClient ? { provider: model.provider, modelId: model.modelId } : model } : {}), tools: runtime.localFiles ? "native-files + bash" : "offline" };
+  },
+  async model_settings({ chatId }, { runtime }) { return runtime.modelSettings(chatId); },
+  async set_model_settings(args, { runtime }) { return runtime.setModelSettings(args); },
+  async rex_adopt(args, ctx) {
+    refuseTaskClient(ctx, "Bootstrap adoption requires the hub control surface");
+    return ctx.runtime.adoptTerminal(args);
+  },
+  async rex_open(args, ctx) {
+    refuseTaskClient(ctx, "Rex open requires the hub control surface");
+    return ctx.runtime.openTerminal(args);
+  },
+  async rex_status({ chatId }, { runtime }) { return runtime.terminalStatus(chatId); },
+  async rex_inspect({ chatId }, { runtime }) { return runtime.inspectTerminal(chatId); },
+  async rex_startup({ chatId, allocationId, blockId }, { runtime }) { return runtime.registerTerminalStartup(chatId, allocationId, blockId); },
+  async activity(args, { runtime }) { return runtime.activity(args.chatId ?? String(runtime.main.id), args.includeAgentStatus === true, args.includeSubagents === true, args.includeChildren === true); },
+  async progress(args, { runtime }) { return runtime.progress(args.chatId ?? String(runtime.main.id)); },
+  async mcp_catalog(_args, ctx) {
+    refuseTaskClient(ctx, "MCP configuration requires the hub control surface");
+    return ctx.runtime.mcpCatalog();
+  },
+  async tool_profiles({ chatId }, ctx) {
+    refuseTaskClient(ctx, "MCP configuration requires the hub control surface");
+    return ctx.runtime.toolProfiles(chatId);
+  },
+  async set_tool_profiles(args, ctx) {
+    refuseTaskClient(ctx, "MCP configuration requires the hub control surface");
+    return ctx.runtime.setToolProfiles(args);
+  },
+  async list_hosts(_args, { runtime }) { return runtime.hosts(); },
+  async list_chats(args, { runtime }) { return runtime.listChats(args); },
+  async create_managed_child(args, ctx) {
+    pinned(ctx, args.parentChatId, "Managed child creation requires the pinned parent");
+    const brief = briefFields(args);
+    const chat = await ctx.runtime.createManagedChild(args.parentChatId, args.title, args.requestId, brief);
+    return { chatId: String(chat.id), parentChatId: args.parentChatId, brief };
+  },
+  async open_managed_child(args, ctx) {
+    pinned(ctx, args.chatId, "Managed child open requires the pinned parent");
+    return ctx.runtime.openManagedChild(args);
+  },
+  async create_task(args, ctx) {
+    refuseTaskClient(ctx, "Task creation requires the hub control surface");
+    const brief = briefFields(args);
+    const chat = await ctx.runtime.createTask(args.title, { machineId: args.machineId, cwd: args.cwd }, args.requestId, undefined, brief);
+    return { chatId: String(chat.id), ...(Object.keys(brief).length ? { brief } : {}) };
+  },
+  async import_instructions(args, { runtime }) {
+    const { chatId, requestId } = args;
+    const taskId = await runtime.importInstructions(chatId, requestId, undefined, { machineId: args.machineId, cwd: args.cwd }, args.source);
+    return { chatId, requestId, taskId: String(taskId), admitted: true, completion: "not_waited" };
+  },
+  async instruction_status(args, { runtime }) { return runtime.instructionsStatus(args.chatId ?? String(runtime.main.id), args.taskId); },
+  async admit(args, { runtime }) {
+    const submission = await runtime.admit(args.chatId, { requestId: args.requestId, text: args.text, mode: args.mode });
+    return { submissionId: String(submission.id) };
+  },
+  async message_content(args, { runtime }) { return messageContent(runtime, args); },
+  async history(args, { runtime, id }) {
+    const chatId = args.chatId;
+    const page = await runtime.history(chatId, { ...(args.limit === undefined ? {} : { limit: args.limit }), ...(args.before === undefined ? {} : { before: args.before }), ...(args.after === undefined ? {} : { after: args.after }) });
+    const canonical = { ...page, ...(args.includeActivity ? { activity: await runtime.activity(chatId, args.includeAgentStatus === true, args.includeSubagents === true, args.includeChildren === true) } : {}) };
+    if (!args.includeProgress && !args.includeInstructions) return canonical;
+    const combined = { ...canonical, ...(args.includeProgress ? { progress: await runtime.progress(chatId) } : {}), ...(args.includeInstructions ? { instructions: await runtime.instructionsStatus(chatId) } : {}) };
+    // Optional previews/instruction samples never make fitting canonical history fail.
+    // Canonical oversize pages still get the usual too_large/adaptive retry path.
+    try { encodeFrame({ version: PROTOCOL_VERSION, id, ok: true, result: combined }); }
+    catch (error) {
+      if (error instanceof FrameSizeError) return canonical;
+      throw new DeckError("invalid_response", "Runtime response invalid; observation unchanged");
     }
-    case "model_settings":
-    case "set_model_settings": {
-      if (request.hubId !== runtime.hubId || !validModelSettingsArgs(String(request.command), args)) throw new DeckError("invalid", "Model settings require a selected chat and explicit hub identity");
-      return request.command === "model_settings" ? runtime.modelSettings(text(args.chatId, "chatId")) : runtime.setModelSettings(args as SetModelSettingsArgs);
+    return combined;
+  },
+  async stop({ chatId }, { runtime, taskClient }) {
+    // Remote scope is checked again inside admission. Keep trusted-local stop
+    // independent of other admission requests; neither path waits for drainage.
+    if (taskClient) await runtime.requestStop(chatId);
+    else {
+      const chat = await runtime.chat(chatId);
+      void chat.abort(context).catch(() => { process.stderr.write("deck runtime: stop failed; inspect activity\n"); });
     }
-    case "rex_adopt": {
-      if (taskClient || request.hubId !== runtime.hubId || !validAdoptArgs(args)) throw new DeckError("invalid", "Bootstrap adoption requires valid arguments and explicit hub identity");
-      return runtime.adoptTerminal(args);
-    }
-    case "rex_open": {
-      if (taskClient || request.hubId !== runtime.hubId || !validOpenArgs(args)) throw new DeckError("invalid", "Rex open requires valid arguments and explicit hub identity");
-      return runtime.openTerminal(args);
-    }
-    case "rex_status":
-    case "rex_inspect": {
-      if (request.hubId !== runtime.hubId || !validRexReadArgs(args)) throw new DeckError("invalid", "Rex reads require a selected chat and explicit hub identity");
-      return request.command === "rex_status" ? runtime.terminalStatus(args.chatId) : runtime.inspectTerminal(args.chatId);
-    }
-    case "rex_startup": {
-      if (request.hubId !== runtime.hubId) throw new DeckError("invalid", "Rex startup requires an explicit expected hub identity");
-      if (!validMutationArgs("rex_startup", args)) throw new DeckError("invalid", "Invalid Rex startup arguments");
-      return runtime.registerTerminalStartup(args.chatId, args.allocationId, args.blockId);
-    }
-    case "activity":
-    case "progress": {
-      if (!validLiveArgs(args)) throw new DeckError("invalid", "Invalid live view arguments");
-      const id = args.chatId ?? String(runtime.main.id);
-      return request.command === "activity" ? runtime.activity(id, args.includeAgentStatus === true, args.includeSubagents === true, args.includeChildren === true) : runtime.progress(id);
-    }
-    case "mcp_catalog":
-    case "tool_profiles":
-    case "set_tool_profiles": {
-      if(taskClient || request.hubId!==runtime.hubId || !validMcpArgs(request.command,args)) throw new DeckError("invalid","MCP configuration requires the hub control surface, valid arguments and explicit hub identity");
-      return request.command==="mcp_catalog" ? runtime.mcpCatalog() : request.command==="tool_profiles" ? runtime.toolProfiles(String(args.chatId)) : runtime.setToolProfiles(args as unknown as import("./generated/contracts.js").McpGrantArgs);
-    }
-    case "list_hosts": {
-      if (!validHostArgs("list_hosts", args)) throw new DeckError("invalid", "Host inventory takes no arguments");
-      return runtime.hosts();
-    }
-    case "list_chats": {
-      if (!validDiscoveryArgs(args)) throw new DeckError("invalid", "Invalid chat discovery arguments");
-      return runtime.listChats({
-        ...(args.limit === undefined ? {} : { limit: args.limit }),
-        ...(args.after === undefined ? {} : { after: args.after }),
-        ...(args.includeObservations === undefined ? {} : { includeObservations: args.includeObservations }),
-      });
-    }
-    case "create_managed_child": {
-      if (request.hubId !== runtime.hubId || !validMutationArgs("create_managed_child", args) || (taskClient && (!pinnedTaskId || args.parentChatId !== pinnedTaskId))) throw new DeckError("invalid", "Managed child creation requires the pinned parent and explicit hub identity");
-      const brief = briefFields(args);
-      const chat = await runtime.createManagedChild(args.parentChatId, args.title, args.requestId, brief);
-      return { chatId: String(chat.id), parentChatId: args.parentChatId, brief };
-    }
-    case "open_managed_child": {
-      if (request.hubId !== runtime.hubId || !validOpenManagedChildArgs(args) || (taskClient && (!pinnedTaskId || args.chatId !== pinnedTaskId))) throw new DeckError("invalid", "Managed child open requires the pinned parent and explicit hub identity");
-      return runtime.openManagedChild(args);
-    }
-    case "create_task": {
-      if (taskClient || !validMutationArgs("create_task", args)) throw new DeckError("invalid", "Invalid task creation arguments");
-      const brief = briefFields(args);
-      const chat = await runtime.createTask(args.title, { machineId: args.machineId, cwd: args.cwd }, args.requestId, undefined, brief);
-      return { chatId: String(chat.id), ...(Object.keys(brief).length ? { brief } : {}) };
-    }
-    case "import_instructions": {
-      if (!validMutationArgs("import_instructions", args)) throw new DeckError("invalid", "Instruction import requires a saved chat/binding, request ID and a supported fixed source");
-      const { chatId, requestId } = args;
-      const taskId = await runtime.importInstructions(chatId, requestId, undefined, { machineId: args.machineId, cwd: args.cwd }, args.source);
-      return { chatId, requestId, taskId: String(taskId), admitted: true, completion: "not_waited" };
-    }
-    case "instruction_status": {
-      if (!validInstructionArgs(args)) throw new DeckError("invalid", "Invalid instruction status arguments");
-      return runtime.instructionsStatus(args.chatId ?? String(runtime.main.id), args.taskId);
-    }
-    case "admit": {
-      if (!validMutationArgs("admit", args)) throw new DeckError("invalid", "Invalid admission arguments");
-      const submission = await runtime.admit(args.chatId, { requestId: args.requestId, text: args.text, mode: args.mode });
-      return { submissionId: String(submission.id) };
-    }
-    case "message_content": {
-      if (!validMessageContentArgs(args)) throw new DeckError("invalid", "Invalid message content arguments");
-      return messageContent(runtime, args);
-    }
-    case "history": {
-      if (!validHistoryArgs(args)) throw new DeckError("invalid", "Invalid history arguments");
-      const id = args.chatId;
-      const page = await runtime.history(id, { ...(args.limit === undefined ? {} : { limit: args.limit }), ...(args.before === undefined ? {} : { before: args.before }), ...(args.after === undefined ? {} : { after: args.after }) });
-      const canonical = { ...page, ...(args.includeActivity ? { activity: await runtime.activity(id, args.includeAgentStatus === true, args.includeSubagents === true, args.includeChildren === true) } : {}) };
-      if (!args.includeProgress && !args.includeInstructions) return canonical;
-      const combined = { ...canonical, ...(args.includeProgress ? { progress: await runtime.progress(id) } : {}), ...(args.includeInstructions ? { instructions: await runtime.instructionsStatus(id) } : {}) };
-      // Optional previews/instruction samples never make fitting canonical history fail.
-      // Canonical oversize pages still get the usual too_large/adaptive retry path.
-      try { encodeFrame({ version: PROTOCOL_VERSION, id: request.id, ok: true, result: combined }); }
-      catch (error) {
-        if (error instanceof FrameSizeError) return canonical;
-        throw new DeckError("invalid_response", "Runtime response invalid; observation unchanged");
-      }
-      return combined;
-    }
-    case "stop": {
-      if (!validMutationArgs("stop", args)) throw new DeckError("invalid", "Invalid stop arguments");
-      // Remote scope is checked again inside admission. Keep trusted-local stop
-      // independent of other admission requests; neither path waits for drainage.
-      if (taskClient) await runtime.requestStop(args.chatId);
-      else {
-        const chat = await runtime.chat(args.chatId);
-        void chat.abort(context).catch(() => { process.stderr.write("deck runtime: stop failed; inspect activity\n"); });
-      }
-      return { requested: true };
-    }
-    default: throw new DeckError("invalid", "Unknown command");
-  }
+    return { requested: true };
+  },
+};
+
+// Requests arrive parsed: the table checked the args and the hub-ID rule.
+export function dispatch<K extends HubCommand>(request: HubRequest<K>, session: Session): Promise<Result<CommandResult[K]>> {
+  if (request.hubId !== undefined && request.hubId !== session.runtime.hubId) return Promise.reject(new DeckError("conflict", "Hub identity changed; reconnect to the intended hub. No command applied"));
+  return handlers[request.command](request.args, { ...session, id: request.id, hubId: request.hubId });
 }
 
 // Admission returns promptly; long-running stop commands cannot monopolize the input loop.
@@ -195,7 +153,7 @@ export async function serveIpc(runtime: DeckRuntime, input: Readable, output: Wr
   output.on("error", fail);
   const active = new Set<Promise<void>>();
   let writes: Promise<void> = Promise.resolve();
-  const send = (value: ResponseEnvelope, request?: ReplyContext) => {
+  const send = (value: ResponseEnvelope, request?: HubRequest) => {
     const frame = responseFrame(value, request);
     const write = writes.then(() => new Promise<void>((resolve, reject) => {
       output.write(frame, (error) => error ? reject(error) : resolve());
@@ -205,15 +163,15 @@ export async function serveIpc(runtime: DeckRuntime, input: Readable, output: Wr
   };
   try {
     for await (const value of decoder) {
-      const request = object(value);
-      if (!validRequestEnvelope(request)) throw new DeckError("invalid", "Invalid IPC envelope or version");
-      if (active.size >= 16) {
-        await send({ version: 1, id: request.id, ok: false, error: { code: "busy", message: "Too many outstanding commands" } });
+      if (!validRequestEnvelope(value)) throw new DeckError("invalid", "Invalid IPC envelope or version");
+      const envelope = value, request = parseRequest(value);
+      if (active.size >= 16 || !request) {
+        await send({ version: 1, id: envelope.id, ok: false, error: request ? { code: "busy", message: "Too many outstanding commands" } : { code: "invalid", message: `Invalid ${envelope.command} arguments or hub identity` } });
         continue;
       }
       const job = (async () => {
         let response: ResponseEnvelope;
-        try { response = { version: 1, id: request.id, ok: true, result: await dispatch(runtime, request, login) }; }
+        try { response = { version: 1, id: request.id, ok: true, result: await dispatch(request, { runtime, login }) }; }
         catch (error) { response = { version: 1, id: request.id, ok: false, error: { code: error instanceof DeckError ? error.code : "runtime_failed", message: error instanceof DeckError ? error.message : "Runtime command failed" } }; }
         await send(response, request);
       })();

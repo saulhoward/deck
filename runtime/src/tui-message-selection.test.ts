@@ -65,8 +65,8 @@ async function fixture(retained: HistoryEntry[], pageSize = 80, content = new Ma
       const chunks = []; for await (const chunk of request) chunks.push(chunk);
       const value = JSON.parse(Buffer.concat(chunks).toString()); requests.push(value);
       const { id, command, args } = value; let result;
-      if (command === "status") result = { hubId: "tui-message-selection", mainChatId: "1", chatId: "1", model: { provider: "mock", modelId: "echo" }, tools: "offline", toolInventoryStatus: "unavailable" };
-      else if (command === "model_settings") result = modelSettings("tui-message-selection", "1");
+      if (command === "status") result = { hubId: "00000000-0000-4000-8000-0000000000dd", mainChatId: "1", chatId: "1", model: { provider: "mock", modelId: "echo" }, tools: "offline", toolInventoryStatus: "unavailable" };
+      else if (command === "model_settings") result = modelSettings("00000000-0000-4000-8000-0000000000dd", "1");
       else if (command === "history") {
         assert.equal(args.chatId, "1");
         if (args.after !== undefined) await hooks.forward?.();
@@ -193,7 +193,7 @@ test("TUI adapter: full-message chunks are scoped transient replies, preserving 
   const text = "retained multibyte 🧪 text\n".repeat(3000), retained = [user(7, text), assistant(21, "Latest answer")];
   const original = JSON.stringify(retained), f = await fixture(retained, 1, new Map([["7", text]]));
   try {
-    const store = new DraftStore("tui-message-selection", f.local.env.DECK_CLIENT_STATE_DIRECTORY);
+    const store = new DraftStore("00000000-0000-4000-8000-0000000000dd", f.local.env.DECK_CLIENT_STATE_DIRECTORY);
     const draft = { kind: "input" as const, chatId: "1", requestId: randomUUID(), text: "  exact saved draft 🧪\n  trailing  \n", mode: "steer" as const };
     await store.save(draft);
     const path = join(store.directory, `${draft.requestId}.json`), savedBytes = await readFile(path);
@@ -215,7 +215,7 @@ test("TUI adapter: full-message chunks are scoped transient replies, preserving 
       assert.deepEqual(viewport, before, "Export must not replace the historical page, activity, notice or draft");
       assert.equal(f.requests.at(-1)!.command, "message_content"); assert.deepEqual(f.requests.at(-1)!.args, { chatId: "1", entryId: "7", offset });
       const reply = { version: 1, id: "reply", ok: true, snapshot };
-      const valid = (entryId: string, expectedOffset: number, action: TuiRequest["action"] = "messageContent") => validReply(reply, "reply", "tui-message-selection", "1", action, undefined, undefined, "hub", "1", undefined, entryId, expectedOffset);
+      const valid = (entryId: string, expectedOffset: number, action: TuiRequest["action"] = "messageContent") => validReply(reply, "reply", "00000000-0000-4000-8000-0000000000dd", "1", action, undefined, undefined, "hub", "1", undefined, entryId, expectedOffset);
       assert.equal(valid("7", offset), true); assert.equal(valid("21", offset), false); assert.equal(valid("7", offset + 1), false); assert.equal(valid("7", offset, "poll"), false);
       complete += page.text;
       if (page.next === undefined) break;

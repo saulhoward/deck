@@ -48,7 +48,7 @@ for (const mode of ["killed", "clean exit", "in-flight killed", "active shell ki
       assert.ok(pid && errors.includes("hub listening"), errors);
       let pending: Promise<boolean> | undefined;
       if (mode === "in-flight killed") {
-        pending = fetch(`http://127.0.0.1:${port}/v1/command`, { method: "POST", body: JSON.stringify({ version: 1, id: "stalled", command: "status" }), signal: transport.signal }).then((response) => !response.ok, () => true);
+        pending = fetch(`http://127.0.0.1:${port}/v1/command`, { method: "POST", body: JSON.stringify({ version: 1, id: "stalled", command: "status", args: {} }), signal: transport.signal }).then((response) => !response.ok, () => true);
         let received = false;
         for (let i = 0; i < 200; i++) {
           try { await readFile(join(directory, "session.sqlite.request")); received = true; break; } catch { await new Promise((resolve) => setTimeout(resolve, 10)); }

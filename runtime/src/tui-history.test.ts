@@ -12,7 +12,7 @@ import { flattenParts, partBytes } from "./tui-content.js";
 import { TuiSession, validReply } from "./tui-session.js";
 import type { HistoryEntry, TuiRequest, TuiSnapshot } from "./generated/contracts.js";
 
-const hubId = "tui-history-budget", answer = "Latest answer after the large tool results", followup = "Follow-up answer remains visible";
+const hubId = "00000000-0000-4000-8000-0000000000cc", answer = "Latest answer after the large tool results", followup = "Follow-up answer remains visible";
 async function fixture(count = 96) {
   const local = await clientEnv(), requests: any[] = [];
   const payload = "\x1b]52;c;DO_NOT_RENDER\x07\x1b[31m" + "🧪".repeat(2200);

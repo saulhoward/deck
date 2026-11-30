@@ -5,7 +5,8 @@ import test from "node:test";
 import { serveIpc } from "./ipc.js";
 import { FrameDecoder, encodeFrame } from "./protocol.js";
 import type { DeckRuntime } from "./deck.js";
-import { validHistoryArgs, validHistoryPage } from "./history-contracts.js";
+import { validArgs } from "./command-semantics.js";
+import { validHistoryPage } from "./history-contracts.js";
 import { responseResult } from "./responses.js";
 
 const entry = (id: number) => ({ id, kind: "deck.input", data: { text: "Retained 🤖" } });
@@ -19,7 +20,7 @@ test("history semantic fixtures agree with Zig and preserve original records", a
     else assert.throws(() => responseResult(reply, "read", { command: "history", args }), /Invalid history response; cursor unchanged/);
     assert.equal(JSON.stringify(page), before);
   }
-  for (const args of [null, {}, { chatId: "1", limit: "2" }, { chatId: "1", after: "1\n" }]) assert.equal(validHistoryArgs(args), false);
+  for (const args of [null, {}, { chatId: "1", limit: "2" }, { chatId: "1", after: "1\n" }]) assert.equal(validArgs("history", args), false);
   assert.equal(validHistoryPage({ items: new Array(2) }, { chatId: "1" }), false);
   for (const text of ["\ud800", "\udfff"]) assert.equal(validHistoryPage({ items: [{ ...entry(1), data: { text } }] }, { chatId: "1" }), false);
 });

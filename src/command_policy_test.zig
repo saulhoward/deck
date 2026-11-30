@@ -50,11 +50,11 @@ test "Zig client command args agree with TypeScript without execution or storage
     try std.testing.expect(hub.validReply(request, future_error));
     try std.testing.expect(hub.validClientRequest(request));
     var scoped = request;
-    try scoped.object.put(a, "hubId", .{ .string = "hub" });
+    try scoped.object.put(a, "hubId", .{ .string = "00000000-0000-4000-8000-000000000001" });
     try std.testing.expect(hub.validClientRequest(scoped));
     var astral: [404]u8 = undefined;
     for (0..101) |i| @memcpy(astral[i * 4 ..][0..4], "🌍");
-    for ([_]V{ .null, .{ .object = .empty }, .{ .string = "" }, .{ .string = &astral } }) |invalid_hub| {
+    for ([_]V{ .null, .{ .object = .empty }, .{ .string = "" }, .{ .string = "hub" }, .{ .string = &astral } }) |invalid_hub| {
         try scoped.object.put(a, "hubId", invalid_hub);
         try std.testing.expect(!hub.validClientRequest(scoped));
         // Wrong/malformed expected identity is not accepted on successful ACKs.

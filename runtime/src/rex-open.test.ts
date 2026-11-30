@@ -9,7 +9,8 @@ import { BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
 import type { TaskId } from "@earendil-works/pi-durable";
 import { DeckRuntime } from "./deck.js";
 import { RexDoc, type RexPlan, type RexResult } from "./rex-allocation.js";
-import { validOpenArgs, validRexReply } from "./rex-open-contracts.js";
+import { validArgs } from "./command-semantics.js";
+import { validRexReply } from "./rex-open-contracts.js";
 import { rexSocketPath } from "./rex-endpoint.js";
 import { IMPLEMENTATION, model, provider } from "./instructions.test.support.js";
 import { serveIpc } from "./ipc.js";
@@ -25,7 +26,7 @@ test("shared local Rex endpoint fixtures", async () => {
   const cases = JSON.parse(await readFile(new URL("../../src/rex_endpoint.test.json", import.meta.url), "utf8")) as { server: string; valid: boolean; same?: string }[];
   for (const sample of cases) {
     assert.equal(rexSocketPath(sample.server) !== undefined, sample.valid, sample.server);
-    assert.equal(validOpenArgs({ chatId: "2", requestId: uuid, port: 52800, target: { server: sample.server } }), sample.valid);
+    assert.equal(validArgs("rex_open", { chatId: "2", requestId: uuid, port: 52800, target: { server: sample.server } }), sample.valid);
     if (sample.same) assert.equal(rexSocketPath(sample.server), rexSocketPath(sample.same));
   }
 });
@@ -40,8 +41,8 @@ test("shared Rex open/read contracts reject malformed replies at serialized egre
     else { assert.equal(reply.error.code, "invalid_response"); assert.doesNotMatch(JSON.stringify(reply), /PRIVATE/); assert.throws(() => responseResult({ version: 1, id: "test", ok: true, result: fixture.result }, "test", fixture)); }
   }
   const args = { chatId: "2", requestId: uuid, port: 52800, target };
-  assert.ok(validOpenArgs(args));
-  for (const change of [{ chatId: "9007199254740992" }, { port: 0 }, { port: "52800" }, { requestId: "new" }, { target: { ...target, client: "/arbitrary" } }, { target: { ...target, executable: "rex" } }, { target: { ...target, server: "unix:///tmp/secret?x" } }, { target: { ...target, server: "unix:///" + "🌍".repeat(30) } }]) assert.equal(validOpenArgs({ ...args, ...change }), false);
+  assert.ok(validArgs("rex_open", args));
+  for (const change of [{ chatId: "9007199254740992" }, { port: 0 }, { port: "52800" }, { requestId: "new" }, { target: { ...target, client: "/arbitrary" } }, { target: { ...target, executable: "rex" } }, { target: { ...target, server: "unix:///tmp/secret?x" } }, { target: { ...target, server: "unix:///" + "🌍".repeat(30) } }]) assert.equal(validArgs("rex_open", { ...args, ...change }), false);
 });
 
 test("public open reuses running clients, replaces exited/missing ones, and explicitly retries uncertainty without input replay", async () => {

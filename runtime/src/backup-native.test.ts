@@ -67,7 +67,7 @@ test("backup refuses a live Pi writer and its orphaned surviving child, without 
   const decoder = supervisor.stdout!.pipe(new FrameDecoder()); const frames = decoder[Symbol.asyncIterator]();
   try {
     await until(async () => { try { writer = Number(await readFile(pidPath, "utf8")); return !!writer; } catch { return false; } });
-    input.writer.write(encodeFrame({ version: 1, id: "ready", command: "status" }));
+    input.writer.write(encodeFrame({ version: 1, id: "ready", command: "status", args: {} }));
     let timer: ReturnType<typeof setTimeout> | undefined;
     try { assert.equal((await Promise.race([frames.next(), new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error(`Writer readiness timed out (exit=${supervisor.exitCode}, signal=${supervisor.signalCode}): ${errors}`)), 5000); })])).value.ok, true, errors); }
     finally { clearTimeout(timer); }

@@ -14,7 +14,8 @@ import { configurationIdle, importingInstructions, instructionHash, instructionI
 import { rexSocketPath } from "./rex-endpoint.js";
 import { RexInspector } from "./rex-inspection.js";
 import { rexReconciliation, RexReconcileRequest, allocationRequest, type ReconcileResult } from "./rex-reconciliation.js";
-import { validOpenManagedChildArgs, validOpenArgs, validAdoptArgs, validResolvedTarget } from "./rex-open-contracts.js";
+import { validResolvedTarget } from "./rex-open-contracts.js";
+import { validArgs } from "./command-semantics.js";
 import { validRexAllocationPlan, validRexAllocationReceiptQuery, type OpenManagedChildArgs, type OpenManagedChildAck, type RexOpenArgs, type RexOpenAck, type RexAdoptArgs, type RexAdoptAck, type RexStatusSnapshot, type ChatListPage, type ActivitySnapshot } from "./generated/contracts.js";
 import { prefixUnits } from "./view-text.js";
 import { REX_KIND, rexAllocation, RexDoc, RexRequest, RexHereBlock, rexHereBlockConflict, rexCoherent, rexTarget, rexUuid, rexBlock, rexStartup, type RexInput, type RexTarget, type RexResult } from "./rex-allocation.js";
@@ -583,7 +584,7 @@ export class DeckRuntime {
   // native worker checks its private record, exact process and saved task host.
   // Exact retries retrieve the same Pi allocation task; they do not re-adopt.
   async adoptTerminal(args: RexAdoptArgs): Promise<RexAdoptAck> {
-    if (!validAdoptArgs(args) || !this.rexClient || !this.localFiles) throw new DeckError("invalid", "Invalid bootstrap adoption");
+    if (!validArgs("rex_adopt", args) || !this.rexClient || !this.localFiles) throw new DeckError("invalid", "Invalid bootstrap adoption");
     const chat = await this.chat(args.chatId);
     const binding = await this.harness.snapshot(ChatDoc, chat.id, context);
     if (!binding || binding.kind !== "task") throw new DeckError("invalid", "Bootstrap adoption requires a saved task");
@@ -599,7 +600,7 @@ export class DeckRuntime {
 
   // Best-effort explicit terminal management, not a model tool or replay loop.
   async openTerminal(args: RexOpenArgs): Promise<RexOpenAck> {
-    if (!validOpenArgs(args)) throw new DeckError("invalid", "Invalid Rex open arguments");
+    if (!validArgs("rex_open", args)) throw new DeckError("invalid", "Invalid Rex open arguments");
     if (!this.rexClient || !this.localFiles) throw new DeckError("offline", "Public Rex open requires the native hub launcher");
     const chat = await this.chat(args.chatId);
     const doc = await this.harness.snapshot(RexDoc, chat.id, context);
@@ -641,7 +642,7 @@ export class DeckRuntime {
   openManagedChild(args: OpenManagedChildArgs): Promise<OpenManagedChildAck> {
     const guard = this.commandGuard.getStore();
     return this.serial(async () => {
-      if (!validOpenManagedChildArgs(args)) throw new DeckError("invalid", "Invalid managed child open arguments");
+      if (!validArgs("open_managed_child", args)) throw new DeckError("invalid", "Invalid managed child open arguments");
       const parent = await this.chat(args.chatId), child = await this.chat(args.childId);
       if (parent.id === child.id) throw new DeckError("invalid", "Managed child open requires a direct child");
       if (!this.rexClient || !this.localFiles) throw new DeckError("offline", "Same-session child opening requires a verified parent Rex binding and native launcher; no fallback");
@@ -803,7 +804,8 @@ export class DeckRuntime {
         if (!await rexCoherent(tx, chat.id, input.binding)) throw new DeckError("settings_changed", "Rex startup requires the original ownerless task worker/cwd");
         if ((doc.startup && doc.startup.blockId !== blockId) || (doc.binding && doc.binding.blockId !== blockId)) throw new DeckError("conflict", "Rex startup block conflicts with saved allocation evidence");
         doc.startup = { blockId };
-        return { ...rexStartup(id, doc), allocationId, blockId, registered: true as const };
+        // Startup was just recorded and a conflicting binding refused above.
+        return { ...rexStartup(id, doc), taskId: String(task.id), observation: doc.binding ? "matched" as const : "unbound" as const, allocationId, blockId, registered: true as const };
       }, context);
     });
   }

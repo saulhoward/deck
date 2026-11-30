@@ -4,7 +4,7 @@ import { taskCommand, taskScope } from "./task-client.js";
 import { displayText, TuiSession, TuiRequestNotSent, localSession, validRequest, validReply } from "./tui-session.js";
 import { validRexUuid, validMachineIdentity, validPiId, type TuiResponse } from "./generated/contracts.js";
 import { attachedCommand } from "./attached-client.js";
-import { validMutationArgs } from "./mutation-contracts.js";
+import { validArgs } from "./command-semantics.js";
 import { bootstrapRecord, hereRecord, bootstrapPath, StartupFiles, finishStartup } from "./agent-storage.js";
 import { startupDraft } from "./agent-wizard.js";
 
@@ -30,7 +30,7 @@ try {
   if (hereStartup && ((!attachMachine && !allocationId) || !clientState || bootstrapId)) throw new Error();
   if (attachMachine && (allocationId || bootstrapId || !validRexUuid(hubId) || !chatId)) throw new Error();
   if (workerSocket && !attachMachine) taskScope(hubId, chatId, allocationId, process.env.REX_BLOCK);
-  if (allocationId && (!hubId || !validMutationArgs("rex_startup", { chatId, allocationId, blockId: process.env.REX_BLOCK }))) throw new Error();
+  if (allocationId && (!hubId || !validArgs("rex_startup", { chatId, allocationId, blockId: process.env.REX_BLOCK }))) throw new Error();
 } catch { process.exit(2); }
 const abort = new AbortController();
 const decoder = process.stdin.pipe(new FrameDecoder());

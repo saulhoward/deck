@@ -33,9 +33,9 @@ fn safeInteger(value: []const u8) bool {
 pub const RequestEnvelope = struct {
     version: i64,
     id: TransportId,
-    command: []const u8,
-    args: ?std.json.Value = null,
-    hubId: ?std.json.Value = null,
+    hubId: ?RexUuid = null,
+    command: HubCommand,
+    args: std.json.Value,
     // Omit absent nonnullable fields. Encoding them as null would violate the
     // schema. Nullable optional fields retain their legacy null normalization.
     pub fn jsonStringify(self: @This(), writer: anytype) !void {
@@ -44,16 +44,14 @@ pub const RequestEnvelope = struct {
         try writer.write(self.version);
         try writer.objectField("id");
         try writer.write(self.id);
-        try writer.objectField("command");
-        try writer.write(self.command);
-        if (self.args) |value| {
-            try writer.objectField("args");
-            try writer.write(value);
-        }
         if (self.hubId) |value| {
             try writer.objectField("hubId");
             try writer.write(value);
         }
+        try writer.objectField("command");
+        try writer.write(self.command);
+        try writer.objectField("args");
+        try writer.write(self.args);
         try writer.endObject();
     }
 };
@@ -65,14 +63,17 @@ pub fn validRequestEnvelope(x: std.json.Value) bool {
     if (x.object.get("id")) |value| {
         if (!validTransportId(value)) return false;
     } else return false;
+    if (x.object.get("hubId")) |value| {
+        if (!validRexUuid(value)) return false;
+    }
     if (x.object.get("command")) |value| {
-        if (!v_2bee117b(value)) return false;
+        if (!validHubCommand(value)) return false;
     } else return false;
     if (x.object.get("args")) |value| {
         if (!v_279924df(value)) return false;
-    }
-    if (x.object.get("hubId")) |value| {
-        if (!v_279924df(value)) return false;
+    } else return false;
+    for (x.object.keys()) |key| {
+        if (!(std.mem.eql(u8, key, "version") or std.mem.eql(u8, key, "id") or std.mem.eql(u8, key, "hubId") or std.mem.eql(u8, key, "command") or std.mem.eql(u8, key, "args"))) return false;
     }
     return true;
 }
@@ -9431,12 +9432,6 @@ fn v_2be5d1a6(x: std.json.Value) bool {
     if (x != .string) return false;
     const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
     if (length > 1024) return false;
-    return true;
-}
-fn v_2bee117b(x: std.json.Value) bool {
-    if (x != .string) return false;
-    const length = std.unicode.utf8CountCodepoints(x.string) catch return false;
-    _ = length;
     return true;
 }
 fn v_2d73ad99(x: std.json.Value) bool {

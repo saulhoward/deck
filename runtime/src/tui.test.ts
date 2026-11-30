@@ -27,7 +27,7 @@ async function fixture(withProgramStatus = false, withStyle = false, withTools =
     gates.set(command, { entered, reply }); pendingGates.add(reply);
     return { entered: entered.promise, release: (outcome: "ok" | "fail" = "ok") => reply.resolve(outcome) };
   };
-  const settings: ModelSettingsSnapshot = { hubId: "tui-test", chatId: "1", selection: { provider: "mock", modelId: "echo", thinkingLevel: "medium" }, defaultModel: { provider: "mock", modelId: "echo" }, models: ["echo", "zeta"].map((modelId) => ({ provider: "mock", modelId, name: modelId, thinkingLevels: ["off", "low", "medium", "high"], defaultThinkingLevel: "medium" })) };
+  const settings: ModelSettingsSnapshot = { hubId: "00000000-0000-4000-8000-0000000000bb", chatId: "1", selection: { provider: "mock", modelId: "echo", thinkingLevel: "medium" }, defaultModel: { provider: "mock", modelId: "echo" }, models: ["echo", "zeta"].map((modelId) => ({ provider: "mock", modelId, name: modelId, thinkingLevels: ["off", "low", "medium", "high"], defaultThinkingLevel: "medium" })) };
   let statusReads = 0, statusOutcome: "done" | "error" = "done", statusId = 0;
   const activity: ActivitySnapshot = { ...(withProgramStatus ? { agentStatus: { state: "idle" as const } } : {}), chatId: "1", busy: false, queued: 0, tools: [], omittedTools: 0, compactions: 0, compactionFailed: false };
   const progress = { version: 1, chatId: "1", provisional: true };
@@ -51,14 +51,14 @@ async function fixture(withProgramStatus = false, withStyle = false, withTools =
       builtins: [{ name: "read", location: "worker" }, { name: "bash", location: "worker" }, { name: "task_list", location: "hub" }, { name: "custom_environment_tool", location: "environment" }],
       mcp: [{ profileId: "hub_search", machineId: "a".repeat(32), location: "hub", workspace: "fixed", revision: "c".repeat(64), state: "enabled", tools: [{ name: "search", alias: "mcp_hub_search_alias" }] },
         { profileId: "worker_browser", machineId: "b".repeat(32), location: "worker", workspace: "task", revision: "d".repeat(64), state: "not_granted", tools: [{ name: "browse", alias: "mcp_worker_browser_alias" }] }],
-    } } : { toolInventoryStatus: "unavailable" }), ...(withStyle ? { machineId: "local", binding: { machineId: "local", cwd: process.cwd(), kind: "main", title: "Hub", agentName: "wintermute", agentNameAlgorithm: "wintermute-v1", agentRune: "Δ" } } : {}), hubId: "tui-test", mainChatId: "1", chatId: "1", provider: "mock", model: { provider: "mock", modelId: "echo" }, tools: "offline" };
+    } } : { toolInventoryStatus: "unavailable" }), ...(withStyle ? { machineId: "local", binding: { machineId: "local", cwd: process.cwd(), kind: "main", title: "Hub", agentName: "wintermute", agentNameAlgorithm: "wintermute-v1", agentRune: "Δ" } } : {}), hubId: "00000000-0000-4000-8000-0000000000bb", mainChatId: "1", chatId: "1", provider: "mock", model: { provider: "mock", modelId: "echo" }, tools: "offline" };
     else if (command === "subagent_view") {
       assert.equal(args.chatId, "1");
       const childId = args.childId ?? (args.name.toUpperCase() === "WM001" ? "2" : args.name.toUpperCase() === "WM002" ? "3" : undefined);
       if (!childId) { response.end(JSON.stringify({ version: 1, id, ok: false, error: { code: "not_found", message: "Subagent not found" } })); return; }
       const childActivity = { ...activity, chatId: childId, subagents: { chatId: childId, items: [], hasMore: false } };
       let childResult: unknown;
-      if (args.operation === "status") childResult = { hubId: "tui-test", mainChatId: "1", chatId: childId, provider: "mock", model: { provider: "mock", modelId: "echo" }, tools: "offline", toolInventoryStatus: "unavailable", binding: { machineId: "local", cwd: process.cwd(), kind: "subagent", title: "Review implementation", agentName: childId === "2" ? "WM001" : "WM002", agentNameAlgorithm: "subagent-v1", parentChatId: "1", ownerTaskId: "1" } };
+      if (args.operation === "status") childResult = { hubId: "00000000-0000-4000-8000-0000000000bb", mainChatId: "1", chatId: childId, provider: "mock", model: { provider: "mock", modelId: "echo" }, tools: "offline", toolInventoryStatus: "unavailable", binding: { machineId: "local", cwd: process.cwd(), kind: "subagent", title: "Review implementation", agentName: childId === "2" ? "WM001" : "WM002", agentNameAlgorithm: "subagent-v1", parentChatId: "1", ownerTaskId: "1" } };
       else if (args.operation === "history") {
         const newest = args.options?.before ? Number(args.options.before) - 1 : 200;
         const items = Array.from({ length: Math.min(20, newest) }, (_, i) => ({ id: newest - i, kind: "deck.input", data: { text: `CHILD ${childId} HISTORY ${newest - i}` } }));
@@ -67,7 +67,7 @@ async function fixture(withProgramStatus = false, withStyle = false, withTools =
       else if (args.operation === "progress") childResult = { ...progress, chatId: childId };
       else if (args.operation === "model_settings") childResult = { ...settings, chatId: childId };
       else assert.fail(`Unexpected child operation ${args.operation}`);
-      result = { hubId: "tui-test", parentChatId: "1", childId, operation: args.operation, ...(args.name === undefined ? {} : { name: args.name }), result: childResult };
+      result = { hubId: "00000000-0000-4000-8000-0000000000bb", parentChatId: "1", childId, operation: args.operation, ...(args.name === undefined ? {} : { name: args.name }), result: childResult };
     }
     else if (command === "model_settings") result = settingsInvalid ? { ...settings, chatId: "2" } : settings;
     else if (command === "set_model_settings") {
@@ -106,11 +106,11 @@ test("TUI adapter holds bounded canonical pages, samples independently, reduces 
   const f = await fixture();
   try {
     const first = await f.action("poll"); assert.equal(first.entries.length, 20); assert.equal(first.entries[0]!.id, 101);
-    assert.equal(first.hubId, "tui-test"); assert.doesNotMatch(JSON.stringify(first), /DO_NOT_RENDER|\\u001b/);
-    assert.ok(validReply({ version: 1, id: "1", ok: true, snapshot: first }, "1", "tui-test", "1"));
-    assert.ok(validReply({ version: 1, id: "1", ok: true, snapshot: first }, "1", "tui-test", "1", "configure"));
+    assert.equal(first.hubId, "00000000-0000-4000-8000-0000000000bb"); assert.doesNotMatch(JSON.stringify(first), /DO_NOT_RENDER|\\u001b/);
+    assert.ok(validReply({ version: 1, id: "1", ok: true, snapshot: first }, "1", "00000000-0000-4000-8000-0000000000bb", "1"));
+    assert.ok(validReply({ version: 1, id: "1", ok: true, snapshot: first }, "1", "00000000-0000-4000-8000-0000000000bb", "1", "configure"));
     const { modelSettings: _, ...unconfigured } = first;
-    assert.equal(validReply({ version: 1, id: "1", ok: true, snapshot: unconfigured }, "1", "tui-test", "1", "configure"), false);
+    assert.equal(validReply({ version: 1, id: "1", ok: true, snapshot: unconfigured }, "1", "00000000-0000-4000-8000-0000000000bb", "1", "configure"), false);
     assert.equal(validReply({ version: 1, id: "1", ok: true, snapshot: first }, "2"), false);
     assert.equal(validReply({ version: 1, id: "1", ok: true, snapshot: first }, "1", "wrong"), false);
     assert.equal(validReply({ version: 1, id: "1", ok: true, snapshot: { ...first, entries: first.entries.slice().reverse() } }, "1"), false);
@@ -126,7 +126,7 @@ test("TUI adapter holds bounded canonical pages, samples independently, reduces 
     assert.deepEqual(f.requests.slice(since).filter(v => v.command === "history").map(v => v.args.limit), [1]);
     await f.action("older"); // The two directions learn independently.
     assert.deepEqual(f.requests.slice(-7).map(v => v.args.limit), [80, 40, 20, 10, 5, 2, 1]);
-    assert.ok(f.requests.slice(1).every((v) => v.hubId === "tui-test"));
+    assert.ok(f.requests.slice(1).every((v) => v.hubId === "00000000-0000-4000-8000-0000000000bb"));
     assert.ok(f.requests.every((v) => ["status", "model_settings", "history", "activity", "progress"].includes(v.command)));
   } finally { await f.close(); }
 });
@@ -135,8 +135,8 @@ test("a fitting history reply without optional samples cannot replay an old live
   const local = await clientEnv();
   let includeSample = true;
   const session = new TuiSession(async name => {
-    if (name === "status") return { hubId: "test", chatId: "1", mainChatId: "1", tools: "offline" };
-    if (name === "model_settings") return modelSettings("test", "1");
+    if (name === "status") return { hubId: "00000000-0000-4000-8000-0000000000aa", chatId: "1", mainChatId: "1", tools: "offline" };
+    if (name === "model_settings") return modelSettings("00000000-0000-4000-8000-0000000000aa", "1");
     assert.equal(name, "history");
     return { items: [], ...(includeSample ? { activity: { busy: true, queued: 1, tools: [{ status: "running", name: "bash" }, { status: "done", name: "read" }, { status: "running", name: "bash" }, { status: "running", name: "mcp_service" }] }, progress: { generation: { text: "partial" } } } : {}) };
   }, undefined, undefined, local.env.DECK_CLIENT_STATE_DIRECTORY);
@@ -150,14 +150,14 @@ test("a fitting history reply without optional samples cannot replay an old live
 });
 
 test(":agentsmd keeps the source/binding on lost admission; polls only the receipt before reporting missing or applied", async () => {
-  const local = await clientEnv(), store = new DraftStore("test", local.env.DECK_CLIENT_STATE_DIRECTORY);
+  const local = await clientEnv(), store = new DraftStore("00000000-0000-4000-8000-0000000000aa", local.env.DECK_CLIENT_STATE_DIRECTORY);
   const binding = { machineId: "assigned", cwd: "/work" };
   const admissions: Record<string, unknown>[] = [];
   let terminal = false, applied = false, available = false, taskId = "20";
   const session = new TuiSession(async (name, args, expected) => {
-    if (name === "status") return { hubId: "test", mainChatId: "1", chatId: "1", binding, tools: "native", toolInventoryStatus: "ready", toolInventory: { chatId: "1", builtins: [], mcp: [], ...(applied ? { agentsMdLoaded: true } : {}) } };
-    assert.equal(expected, "test");
-    if (name === "model_settings") return modelSettings("test", "1");
+    if (name === "status") return { hubId: "00000000-0000-4000-8000-0000000000aa", mainChatId: "1", chatId: "1", binding, tools: "native", toolInventoryStatus: "ready", toolInventory: { chatId: "1", builtins: [], mcp: [], ...(applied ? { agentsMdLoaded: true } : {}) } };
+    assert.equal(expected, "00000000-0000-4000-8000-0000000000aa");
+    if (name === "model_settings") return modelSettings("00000000-0000-4000-8000-0000000000aa", "1");
     if (name === "history") return { items: [] };
     if (name === "import_instructions") {
       admissions.push(args); assert.deepEqual((await store.load(String(args.requestId))).request, { kind: "instructions", ...args });
@@ -185,7 +185,7 @@ test(":agentsmd keeps the source/binding on lost admission; polls only the recei
 });
 
 test("TUI saves exact input before admission; loss/malformed ACK preserves bytes, no replay until explicit retry", async () => {
-  const f = await fixture(); const store = new DraftStore("tui-test", f.local.env.DECK_CLIENT_STATE_DIRECTORY);
+  const f = await fixture(); const store = new DraftStore("00000000-0000-4000-8000-0000000000bb", f.local.env.DECK_CLIENT_STATE_DIRECTORY);
   try {
     await f.action("poll"); f.loss(true);
     const text = "original\n  preserve spaces 👩🏽‍💻\n";
@@ -210,14 +210,14 @@ test("TUI disk refusal is not mistaken for a saved draft and sends no admission"
     const state = await f.action("poll"); assert.equal(state.draft!.saved, false);
     assert.equal(f.requests.filter((v) => v.command === "admit").length, 0);
     await chmod(root, 0o700);
-    assert.deepEqual(await new DraftStore("tui-test", root).list(), []);
+    assert.deepEqual(await new DraftStore("00000000-0000-4000-8000-0000000000bb", root).list(), []);
     await f.action("retry");
     assert.equal(f.requests.filter((v) => v.command === "admit").length, 1);
     assert.equal(f.requests.at(-1).args.requestId, state.draft!.requestId);
   } finally { await chmod(root, 0o700); await f.close(); }
 });
 test("TUI stop and draft discard are distinct explicit actions", async () => {
-  const f = await fixture(); const store = new DraftStore("tui-test", f.local.env.DECK_CLIENT_STATE_DIRECTORY);
+  const f = await fixture(); const store = new DraftStore("00000000-0000-4000-8000-0000000000bb", f.local.env.DECK_CLIENT_STATE_DIRECTORY);
   try {
     await store.save({ kind: "instructions", chatId: "1", requestId: "11111111-1111-4111-8111-111111111111", machineId: "saved-worker", cwd: "/saved" });
     const snapshot = await f.action("poll"); assert.equal(snapshot.draft!.kind, "instructions"); assert.equal(snapshot.draft!.saved, true);
@@ -244,7 +244,7 @@ test("TUI settings loss observes before new input, never replays changes or alte
     f.settingsInvalid(false); f.settingsLoss(false);
     const observed = await f.action("poll"); assert.deepEqual(observed.modelSettings!.selection, change.selection);
     f.loss(true); await assert.rejects(f.action("send", "saved input"));
-    const store = new DraftStore("tui-test", f.local.env.DECK_CLIENT_STATE_DIRECTORY);
+    const store = new DraftStore("00000000-0000-4000-8000-0000000000bb", f.local.env.DECK_CLIENT_STATE_DIRECTORY);
     const draft = (await store.list())[0]!; const path = join(store.directory, `${draft.requestId}.json`), bytes = await readFile(path);
     await assert.rejects(f.action("configure", undefined, undefined, { expected: change.selection, selection: before.selection }), /saved requests/);
     assert.deepEqual(await readFile(path), bytes);
@@ -386,7 +386,7 @@ test("real PTY: Vim editing, literal bracketed paste, Unicode, resize, explicit 
   } finally { await f.close(); }
 });
 test("real PTY: uncertain input stays locked, survives detach and retries only by explicit command", { skip: !testBinary, timeout: 20_000 }, async () => {
-  const f = await fixture(); const store = new DraftStore("tui-test", f.local.env.DECK_CLIENT_STATE_DIRECTORY);
+  const f = await fixture(); const store = new DraftStore("00000000-0000-4000-8000-0000000000bb", f.local.env.DECK_CLIENT_STATE_DIRECTORY);
   try {
     f.loss(true);
     await pty(f.port, f.local.env, [
@@ -407,7 +407,7 @@ test("real PTY: uncertain input stays locked, survives detach and retries only b
 });
 test("real PTY: a send queued behind a delayed poll freezes exact input and dispatches once before another poll", { skip: !testBinary, timeout: 15000 }, async () => {
   const f = await fixture(), screens: Record<string, string> = {};
-  const store = new DraftStore("tui-test", f.local.env.DECK_CLIENT_STATE_DIRECTORY);
+  const store = new DraftStore("00000000-0000-4000-8000-0000000000bb", f.local.env.DECK_CLIENT_STATE_DIRECTORY);
   const text = "  queued 👩🏽‍💻 é\nsecond line  \n";
   let poll: ReturnType<typeof f.holdNext>, admission: ReturnType<typeof f.holdNext>, followingPoll: ReturnType<typeof f.holdNext>;
   let heldRequest: any;
@@ -486,7 +486,7 @@ for (const outcome of ["escape", "read failure"] as const) {
       assert.match(screens.cancelled!, outcome === "escape" ? /Queued send cancelled; prompt preserved\./ : /Queued message not sent; prompt preserved\./);
       assert.notDeepEqual(promptRegion(screens.editable!).prompt, promptRegion(screens.original!).prompt);
       assert.equal(f.requests.filter(r => r.command === "admit").length, 0);
-      assert.deepEqual(await new DraftStore("tui-test", f.local.env.DECK_CLIENT_STATE_DIRECTORY).list(), []);
+      assert.deepEqual(await new DraftStore("00000000-0000-4000-8000-0000000000bb", f.local.env.DECK_CLIENT_STATE_DIRECTORY).list(), []);
       assert.ok(!f.requests.some(r => ["stop", "create_task"].includes(r.command)));
     } finally { await f.close(); }
   });
@@ -514,7 +514,7 @@ test("real PTY: an uncertain queued admission remains saved and locked without a
     assert.deepEqual(promptRegion(screens.locked!).prompt, promptRegion(screens.original!).prompt);
     assert.doesNotMatch(screens.locked!, /SEND QUEUED|SENDING/);
     const admits = f.requests.filter(r => r.command === "admit"); assert.equal(admits.length, 1); assert.equal(admits[0].args.text, text);
-    const store = new DraftStore("tui-test", f.local.env.DECK_CLIENT_STATE_DIRECTORY), saved = await store.list(); assert.equal(saved.length, 1);
+    const store = new DraftStore("00000000-0000-4000-8000-0000000000bb", f.local.env.DECK_CLIENT_STATE_DIRECTORY), saved = await store.list(); assert.equal(saved.length, 1);
     assert.deepEqual((await store.load(saved[0]!.requestId)).request, { kind: "input", ...admits[0].args });
   } finally { await f.close(); }
 });
@@ -1280,8 +1280,8 @@ test("admitted inputs remain distinct from history and drafts until an exact ret
   let items: any[] = [{ id: 1, kind: "deck.input", data: { text: "same text", requestId: "old" } }];
   let failRead = false, loseAck = false;
   const session = new TuiSession(async (name, args) => {
-    if (name === "status") return { hubId: "test", chatId: "1", mainChatId: "1", tools: "offline" };
-    if (name === "model_settings") return modelSettings("test", "1");
+    if (name === "status") return { hubId: "00000000-0000-4000-8000-0000000000aa", chatId: "1", mainChatId: "1", tools: "offline" };
+    if (name === "model_settings") return modelSettings("00000000-0000-4000-8000-0000000000aa", "1");
     if (name === "admit") { admissions.push(args); if (loseAck) throw new Error("Lost ACK"); return { submissionId: "9" }; }
     if (name === "history") { if (failRead) throw new Error("Read failed"); return { items, activity: { chatId: "1", busy: false, queued: 0, tools: [] } }; }
     if (name === "activity") return { chatId: "1", busy: false, queued: 0, tools: [] };

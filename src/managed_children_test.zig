@@ -31,8 +31,8 @@ test "managed child shared request, ACK correlation, metadata and form contracts
             var binding = try parse(a, row);
             _ = binding.object.swapRemove("chatId");
             const chat_id = row.object.get("chatId").?;
-            const status_request = try parse(a, .{ .version = 1, .id = "managed", .hubId = "hub", .command = "status", .args = .{ .chatId = chat_id } });
-            const status_reply = try parse(a, .{ .version = 1, .id = "managed", .ok = true, .result = .{ .hubId = "hub", .mainChatId = "1", .chatId = chat_id, .tools = "offline", .toolInventoryStatus = "unavailable", .managedChildren = 1, .binding = binding } });
+            const status_request = try parse(a, .{ .version = 1, .id = "managed", .hubId = "00000000-0000-4000-8000-000000000001", .command = "status", .args = .{ .chatId = chat_id } });
+            const status_reply = try parse(a, .{ .version = 1, .id = "managed", .ok = true, .result = .{ .hubId = "00000000-0000-4000-8000-000000000001", .mainChatId = "1", .chatId = chat_id, .tools = "offline", .toolInventoryStatus = "unavailable", .managedChildren = 1, .binding = binding } });
             const status = hub.validReply(status_request, status_reply);
             if (discovery != expected or status != expected) {
                 std.debug.print("managed metadata fixture failed: {s} (discovery={}, status={})\n", .{ fixture.object.get("name").?.string, discovery, status });

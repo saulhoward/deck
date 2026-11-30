@@ -56,8 +56,8 @@ for (const remote of [false, true]) test(`managed child open uses parent's exact
     const before = await f.runtime.harness.snapshot(RexDoc, f.parent.id, context);
     const parentMeta = await f.runtime.harness.snapshot(ChatDoc, f.parent.id, context), parentAgent = await f.runtime.harness.snapshot(AgentDoc, f.parent.id, context);
     f.setClient({ executable: "/upgraded/deck", socket: "/private/new-worker.sock" });
-    const request = { version: 1, id: randomUUID(), command: "open_managed_child", args: f.args, hubId: f.runtime.hubId };
-    const opened = await dispatch(f.runtime, request, undefined, true, f.parentId) as Awaited<ReturnType<typeof f.runtime.openManagedChild>>;
+    const request = { version: 1 as const, id: randomUUID(), command: "open_managed_child" as const, args: f.args, hubId: f.runtime.hubId };
+    const opened = await dispatch(request, { runtime: f.runtime, taskClient: true, pinnedTaskId: f.parentId });
     responseResult({ version: 1, id: request.id, ok: true, result: opened }, request.id, request);
     assert.equal(opened.parentChatId, f.parentId); assert.equal(opened.childId, f.childId); assert.equal(opened.ack.chatId, f.childId);
     await f.settle(opened.ack.taskId);

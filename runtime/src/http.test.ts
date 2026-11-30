@@ -33,10 +33,11 @@ test("loopback hub: admission, security checks, task isolation", { skip: !binary
     assert.equal((await raw("not json")).status, 400);
     assert.equal((await raw('{"version":2}')).status, 400);
     // The public Zig guard and private TS guard consume the same schema.
-    for (const envelope of [{ version: 1, id: "id" }, { version: 1, id: "id", command: [] }, { version: 1, id: "🤖".repeat(201), command: "status" }, { version: 1, id: null, command: "status" }]) {
+    for (const envelope of [{ version: 1, id: "id", args: {} }, { version: 1, id: "id", command: [], args: {} }, { version: 1, id: "🤖".repeat(201), command: "status", args: {} }, { version: 1, id: null, command: "status", args: {} },
+      { version: 1, id: "id", command: "status" }, { version: 1, id: "id", command: "future", args: {} }, { version: 1, id: "id", command: "status", args: {}, extension: true }, { version: 1, id: "id", command: "status", args: {}, hubId: "hub" }]) {
       assert.equal((await raw(JSON.stringify(envelope))).status, 400);
     }
-    const unicode = await raw(JSON.stringify({ version: 1, id: "🤖".repeat(200), command: "status", extension: true }));
+    const unicode = await raw(JSON.stringify({ version: 1, id: "🤖".repeat(200), command: "status", args: {} }));
     assert.equal(unicode.status, 200);
     const echoed = await unicode.json() as { ok: boolean; id: string };
     assert.equal(echoed.ok, true); assert.equal(echoed.id, "🤖".repeat(200));

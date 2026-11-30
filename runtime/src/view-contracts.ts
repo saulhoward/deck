@@ -1,19 +1,9 @@
 // Read-view semantic guards. Generated schemas own shapes; these checks bind
 // samples to requests and preserve legacy UTF-16 caps and Pi result consistency.
 import * as wire from "./generated/contracts.js";
+import { validArgs } from "./command-semantics.js";
 
 export const PREVIEW_UNITS = 2048, TOOL_PREVIEW_UNITS = 512, TOOL_PREVIEW_LIMIT = 4;
-export function validLiveArgs(value: unknown): value is wire.LiveViewArgs {
-  return wire.validLiveViewArgs(value) && (value.chatId === undefined || wire.validPiId(value.chatId));
-}
-export function validInstructionArgs(value: unknown): value is wire.InstructionStatusArgs {
-  return wire.validInstructionStatusArgs(value) && (value.chatId === undefined || wire.validPiId(value.chatId)) && (value.taskId === undefined || wire.validPiId(value.taskId));
-}
-export function validViewArgs(command: string, args: unknown): boolean {
-  if (command === "activity" || command === "progress") return validLiveArgs(args ?? {});
-  if (command === "instruction_status") return validInstructionArgs(args ?? {});
-  return true;
-}
 function scope(actual: string, expected?: string) { return wire.validPiId(actual) && (expected === undefined || actual === expected); }
 export function validAgentStatus(value: unknown): value is wire.AgentStatus {
   return wire.validAgentStatus(value)
@@ -75,8 +65,8 @@ export function validInstructions(value: unknown, chatId?: string, taskId?: stri
 }
 export function validViewReply(command: string, value: unknown, args: unknown): boolean {
   const request = args ?? {};
-  if (command === "activity" || command === "progress") return validLiveArgs(request) && (command === "activity" ? validActivity(value, request.chatId) : validProgress(value, request.chatId));
-  if (command === "instruction_status") return validInstructionArgs(request) && validInstructions(value, request.chatId, request.taskId);
+  if (command === "activity" || command === "progress") return validArgs(command, request) && (command === "activity" ? validActivity(value, request.chatId) : validProgress(value, request.chatId));
+  if (command === "instruction_status") return validArgs(command, request) && validInstructions(value, request.chatId, request.taskId);
   return true;
 }
 export function validHistoryViews(page: wire.HistoryPage, args: wire.HistoryArgs): boolean {

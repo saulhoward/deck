@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
-import { validActivity, validLiveArgs, validSubagents } from "./view-contracts.js";
+import { validArgs } from "./command-semantics.js";
+import { validActivity, validSubagents } from "./view-contracts.js";
 import { validReply } from "./tui-session.js";
 
 const child = { chatId: "3", title: "Helper", status: { state: "working", settledTaskId: "9" } };
@@ -29,7 +30,7 @@ test("shared subagent semantics also fence runtime renderer replies, including u
     const field = fixture.name.startsWith("children ") ? "children" : "subagents";
     if (!fixture.name.startsWith(`${field} `)) continue;
     const args = fixture.args ?? {};
-    if (!validLiveArgs(args) || (args.chatId !== undefined && args.chatId !== fixture.result.chatId)) continue;
+    if (!validArgs("activity", args) || (args.chatId !== undefined && args.chatId !== fixture.result.chatId)) continue;
     const snapshot = { ...bases.TuiSnapshot, chatId: fixture.result.chatId };
     if (Object.hasOwn(fixture.result, field)) snapshot[field] = fixture.result[field];
     const response = { version: 1, id: "1", ok: true, snapshot };

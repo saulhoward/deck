@@ -8,7 +8,7 @@
   {"command":"set_tool_profiles","args":{"chatId":"1","expectedRevision":0,"profiles":[]},"valid":true},
   {"command":"set_tool_profiles","args":{"chatId":"1","expectedRevision":0,"profiles":[],"automatic":true},"valid":false},
   {"command":"set_tool_profiles","args":{"chatId":"1","expectedRevision":9007199254740991,"profiles":[]},"valid":false},
-  {"command":"status","args":null,"valid":true},
+  {"command":"status","args":{},"valid":true},
   {"command":"login_start","schema":"LoginStartArgs","valid":true},
   {"command":"login_status","schema":"LoginStatusArgs","valid":true},
   {"command":"login_reply","schema":"LoginReplyArgs","valid":true},

@@ -79,7 +79,7 @@ for (const mode of ["wrong-id", "missing-result", "truthy-ok", "mixed-payloads",
       version: 1, id: "original-transport-id",
       command: mode.startsWith("history-") ? "history" : mode.startsWith("list-") ? "list_chats" : mode.startsWith("startup-") ? "rex_startup" : mode.startsWith("stop-") ? "stop" : mode.startsWith("import-") ? "import_instructions" : "create_task",
       args: mode.startsWith("history-") ? { chatId: "1", limit: mode === "history-request-limit" ? 1 : 2, ...(mode === "history-valid-older" ? { before: "3" } : { after: "3" }) } : mode.startsWith("list-") ? { limit: mode === "list-request-limit" ? 1 : 2, after: "3" } : mode.startsWith("startup-") ? { chatId: "2", allocationId: "11111111-1111-4111-8111-111111111111", blockId: "block:11111111-1111-4111-8111-111111111111" } : mode.startsWith("stop-") ? { chatId: "2" } : { requestId: "saved-durable-id", machineId: "saved-host", cwd: "/saved", ...(mode.startsWith("import-") ? { chatId: "2" } : { title: "Original" }) },
-      ...(mode.startsWith("startup-") && mode !== "startup-no-hub" ? { hubId: "expected-hub" } : {}),
+      ...(mode.startsWith("startup-") && mode !== "startup-no-hub" ? { hubId: "00000000-0000-4000-8000-000000000001" } : {}),
     };
     const result = await fetch(`http://127.0.0.1:${port}/v1/command`, { method: "POST", body: JSON.stringify(request).replace('"limit":2', '"limit":2.0').replace('"limit":1', '"limit":1e0'), signal: AbortSignal.timeout(3000) }).then(async (response) => ({ status: response.status, body: await response.text() }), () => null);
     if (mode.includes("-valid-")) {

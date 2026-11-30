@@ -35,17 +35,17 @@
   },
   "$defs": {
     "RequestEnvelope": {
-      "description": "Transport envelope only. Command arguments and hub identity remain semantic dispatch checks during incremental migration. Extensions remain accepted for v1 compatibility.",
+      "description": "One hub command. The commands table decides the args shape and whether hubId, the expected hub identity, is required.",
       "type": "object",
       "properties": {
         "version": { "const": 1 },
         "id": { "$ref": "#/$defs/TransportId" },
-        "command": { "type": "string" },
-        "args": {},
-        "hubId": {}
+        "hubId": { "$ref": "#/$defs/RexUuid" },
+        "command": { "$ref": "#/$defs/HubCommand" },
+        "args": {}
       },
-      "required": ["version", "id", "command"],
-      "additionalProperties": true
+      "required": ["version", "id", "command", "args"],
+      "additionalProperties": false
     },
     "TransportId": { "type": "string", "minLength": 1, "maxLength": 200 },
     "KnownCommandErrorCode": { "enum": ["conflict", "offline", "not_found", "invalid", "auth_required", "busy", "settings_changed", "invalid_response", "too_large", "runtime_failed"] },

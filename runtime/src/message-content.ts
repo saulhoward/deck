@@ -5,7 +5,8 @@ import type { DeckRuntime } from "./deck.js";
 import { DeckError } from "./deck-error.js";
 import type { MessageContentArgs, MessageContentPage } from "./generated/contracts.js";
 import { validHistoryAgentOrigin } from "./generated/contracts.js";
-import { validMessageContentArgs, messageContentChunkBytes, messageContentMaxBytes } from "./message-content-contracts.js";
+import { messageContentChunkBytes, messageContentMaxBytes } from "./message-content-contracts.js";
+import { validArgs } from "./command-semantics.js";
 import { sanitizeText } from "./tui-content.js";
 
 // This is a display-defense export, NOT a raw Pi archive. Keep all visible TEXT
@@ -44,7 +45,7 @@ export function retainedMessageText(entry: Pick<EntryRecord, "kind" | "data" | "
 }
 
 export async function messageContent(runtime: DeckRuntime, args: MessageContentArgs): Promise<MessageContentPage> {
-  if (!validMessageContentArgs(args)) throw new DeckError("invalid", "Invalid message content arguments");
+  if (!validArgs("message_content", args)) throw new DeckError("invalid", "Invalid message content arguments");
   const chat = await runtime.chat(args.chatId);
   // Exact immutable ID lookup, never latest/text matching or a nearby row. A
   // global Pi entry read is scoped before any private payload is projected.

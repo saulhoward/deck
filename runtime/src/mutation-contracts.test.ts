@@ -4,7 +4,8 @@ import test from "node:test";
 import type { DeckRuntime } from "./deck.js";
 import { validAdmitArgs, validInstructionImportAck, validPiId } from "./generated/contracts.js";
 import { serveIpc } from "./ipc.js";
-import { validMutationAck, validMutationArgs } from "./mutation-contracts.js";
+import { validArgs } from "./command-semantics.js";
+import { validMutationAck } from "./mutation-contracts.js";
 import { encodeFrame, FrameDecoder } from "./protocol.js";
 import { responseFrame, responseResult } from "./responses.js";
 
@@ -17,21 +18,21 @@ const acks = { admit: { submissionId: "9" }, create_task: { chatId: "3" }, impor
 const commands = ["admit", "create_task", "import_instructions"] as const;
 
 test("generated mutation arguments retain safe-ID/legacy UTF-16 semantic caps without pretending to validate authority", () => {
-  for (const command of commands) assert.equal(validMutationArgs(command, args[command]), true);
+  for (const command of commands) assert.equal(validArgs(command, args[command]), true);
   assert.equal(validPiId("9007199254740991"), true); assert.equal(validPiId("9007199254740992"), false);
-  for (const id of ["0", 2, "2\n", "02", "2e0", "9007199254740992"]) assert.equal(validMutationArgs("admit", { ...args.admit, chatId: id }), false);
+  for (const id of ["0", 2, "2\n", "02", "2e0", "9007199254740992"]) assert.equal(validArgs("admit", { ...args.admit, chatId: id }), false);
   const unicode = { ...args.admit, requestId: "🤖".repeat(101) };
-  assert.equal(validAdmitArgs(unicode), true); assert.equal(validMutationArgs("admit", unicode), false);
+  assert.equal(validAdmitArgs(unicode), true); assert.equal(validArgs("admit", unicode), false);
   const text = { ...args.admit, text: "🤖".repeat(100001) };
-  assert.equal(validAdmitArgs(text), true); assert.equal(validMutationArgs("admit", text), false);
-  assert.equal(validMutationArgs("admit", { ...args.admit, text: "\ud800" }), false);
+  assert.equal(validAdmitArgs(text), true); assert.equal(validArgs("admit", text), false);
+  assert.equal(validArgs("admit", { ...args.admit, text: "\ud800" }), false);
   // Nonblank input, cwd coherence, ownership, online worker and admission remain
   // runtime checks, not inferred from shape. Unknown fields refuse.
-  assert.equal(validMutationArgs("admit", { ...args.admit, text: "   " }), true);
-  assert.equal(validMutationArgs("admit", { ...args.admit, origin: { kind: "forged" } }), false);
-  assert.equal(validMutationArgs("create_task", { ...args.create_task, cwd: "relative" }), true);
-  assert.equal(validMutationArgs("create_task", { ...args.create_task, ignored: true }), false);
-  assert.equal(validMutationArgs("import_instructions", { ...args.import_instructions, path: "other.md" }), false);
+  assert.equal(validArgs("admit", { ...args.admit, text: "   " }), true);
+  assert.equal(validArgs("admit", { ...args.admit, origin: { kind: "forged" } }), false);
+  assert.equal(validArgs("create_task", { ...args.create_task, cwd: "relative" }), true);
+  assert.equal(validArgs("create_task", { ...args.create_task, ignored: true }), false);
+  assert.equal(validArgs("import_instructions", { ...args.import_instructions, path: "other.md" }), false);
 });
 
 test("command ACKs need generated shape, lossless safe IDs and exact import identity, not just a valid envelope", () => {

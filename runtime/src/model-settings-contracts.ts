@@ -1,14 +1,10 @@
 import * as wire from "./generated/contracts.js";
 import { type ReplyContext } from "./mutation-contracts.js";
+import { validArgs } from "./command-semantics.js";
 
 export const thinkingLevels: readonly wire.ThinkingLevel[] = ["off", "minimal", "low", "medium", "high", "xhigh", "max"];
 export function sameSelection(a: wire.ModelSelection, b: wire.ModelSelection): boolean {
   return a.provider === b.provider && a.modelId === b.modelId && a.thinkingLevel === b.thinkingLevel;
-}
-export function validModelSettingsArgs(command: string, value: unknown): boolean {
-  if (command === "model_settings") return wire.validModelSettingsArgs(value) && wire.validPiId(value.chatId);
-  if (command === "set_model_settings") return wire.validSetModelSettingsArgs(value) && wire.validPiId(value.chatId);
-  return true;
 }
 export function validModelSettingsSnapshot(value: unknown): value is wire.ModelSettingsSnapshot {
   if (!wire.validModelSettingsSnapshot(value) || !wire.validPiId(value.chatId)) return false;
@@ -21,8 +17,8 @@ export function validModelSettingsSnapshot(value: unknown): value is wire.ModelS
   });
 }
 export function validModelSettingsReply(request: ReplyContext, value: unknown): boolean {
-  if (!["model_settings", "set_model_settings"].includes(request.command)) return true;
-  if (!validModelSettingsArgs(request.command, request.args) || request.hubId === undefined) return false;
+  if (request.command !== "model_settings" && request.command !== "set_model_settings") return true;
+  if (!validArgs(request.command, request.args) || request.hubId === undefined) return false;
   const args = request.args as wire.SetModelSettingsArgs;
   if (request.command === "model_settings") return validModelSettingsSnapshot(value) && value.hubId === request.hubId && value.chatId === args.chatId;
   return wire.validModelSettingsAck(value) && value.hubId === request.hubId && value.chatId === args.chatId && sameSelection(value.selection, args.selection);

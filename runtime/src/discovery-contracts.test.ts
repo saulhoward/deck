@@ -5,14 +5,15 @@ import { serveIpc } from "./ipc.js";
 import { FrameDecoder, encodeFrame } from "./protocol.js";
 import type { DeckRuntime } from "./deck.js";
 import { validChatListPage } from "./generated/contracts.js";
-import { validDiscoveryArgs, validDiscoveryPage } from "./discovery-contracts.js";
+import { validArgs } from "./command-semantics.js";
+import { validDiscoveryPage } from "./discovery-contracts.js";
 import { responseResult } from "./responses.js";
 
 const row = (chatId: string) => ({ chatId, kind: "task", title: "Saved", machineId: "offline-worker", cwd: "/saved/cwd" });
 
 test("discovery requires bounded, safe, ordered and request-scoped pages, not health/ownership evidence", () => {
-  for (const args of [{}, { limit: 1 }, { after: "9007199254740991" }]) assert.equal(validDiscoveryArgs(args), true);
-  for (const args of [{ limit: 1, ignored: true }, { limit: 0 }, { limit: null }, { limit: "1" }, { after: "1\n" }, { after: "9007199254740992" }]) assert.equal(validDiscoveryArgs(args), false);
+  for (const args of [{}, { limit: 1 }, { after: "9007199254740991" }]) assert.equal(validArgs("list_chats", args), true);
+  for (const args of [{ limit: 1, ignored: true }, { limit: 0 }, { limit: null }, { limit: "1" }, { after: "1\n" }, { after: "9007199254740992" }]) assert.equal(validArgs("list_chats", args), false);
   for (const page of [{ items: [] }, { items: [], next: "8" }, { items: [row("4")], next: "9" }, { items: [row("4")], next: "4" }]) {
     assert.equal(validDiscoveryPage(page, { limit: 1, after: "3" }), true);
     assert.deepEqual(responseResult({ version: 1, id: "read", ok: true, result: page }, "read", { command: "list_chats", args: { limit: 1, after: "3" } }), page);
@@ -68,7 +69,7 @@ test("IPC rejects invalid discovery args before reading and invalid serialized p
       assert.equal((await call({ limit: 1, includeObservations })).ok, true);
       assert.deepEqual(calls.at(-1), { limit: 1, includeObservations });
     }
-    assert.equal((await call()).ok, true); assert.equal((await call(null)).ok, true);
+    assert.equal((await call({})).ok, true); assert.equal(((await call(null)).error as { code: string }).code, "invalid");
     for (const invalid of [
       { items: [row("4"), row("5")] }, // Too many for original request limit.
       { items: [row("3")] }, { items: [], next: "3" },
