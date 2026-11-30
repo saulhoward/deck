@@ -2,8 +2,9 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { PassThrough } from "node:stream";
 import test from "node:test";
-import type { LiveState } from "@earendil-works/pi-durable";
-import { DeckRuntime } from "./deck.js";
+import type { Harness, LiveState } from "@earendil-works/pi-durable";
+import type { DeckRuntime } from "./deck.js";
+import { Views } from "./views.js";
 import { validArgs } from "./command-semantics.js";
 import { validActivity, validProgress, validInstructions } from "./view-contracts.js";
 import { fixtureRequest, validFixtureReply } from "./hub-request.test.support.js";
@@ -53,8 +54,8 @@ test("Unicode clipping preserves well-formed pairs and original UTF-16 budgets w
   const snapshot = instructionSnapshot("1", source, null);
   assert.equal(validInstructions(snapshot), true); assert.equal(snapshot.source!.machineId.length, 79); assert.equal(snapshot.source!.cwd.length, 255); assert.equal(snapshot.source!.labelsClipped, true);
   const state = { items: [], tools: [{ callId: "x".repeat(127) + "🤖", name: "x".repeat(79) + "🤖", status: "running" }] };
-  const fake = { chat: async () => ({ id: 1 }), harness: { snapshot: async () => state } } as unknown as DeckRuntime;
-  const projected = await DeckRuntime.prototype.activity.call(fake, "1");
+  const fake = { chat: async () => ({ id: 1 }) } as unknown as DeckRuntime;
+  const projected = await new Views(fake, { snapshot: async () => state } as unknown as Harness).activity("1");
   assert.equal(validActivity(projected), true); assert.equal(projected.tools[0]!.callId.length, 127); assert.equal(projected.tools[0]!.name.length, 79);
 });
 

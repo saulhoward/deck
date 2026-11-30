@@ -32,7 +32,7 @@ The reference files describe implemented behavior unless a section is marked **t
 | `src/agent_form*.zig`, `runtime/src/agent-{wizard,storage,control-main}*.ts` | Creation form, exact client startup stages and list/resume/recovery |
 | `runtime/src/rex-routes.ts`, `startup-status.ts` | Dynamic pinned native routes and client-only canonical readiness observation |
 | `src/tui*.zig` | TUI widget, Vesper theme/layout, Markdown cells, modal editor, bridge and terminal status |
-| `runtime/src/deck.ts`, `chat-doc.ts` | Pi adapter, saved chat bindings, admission, and settings |
+| `runtime/src/deck.ts`, `runtime-open.ts`, `chat-doc.ts` | Pi adapter facade, store open, saved chat bindings, admission, and settings |
 | `runtime/src/main.ts`, `ipc.ts`, `protocol.ts` | Runtime startup, command dispatch, and framing |
 | `runtime/src/host-files.ts`, `runtime/src/remote-files.ts` | Saved-worker tool adapters/routing; no Node filesystem or cross-host fallback |
 | `src/worker_main.zig`, `src/remote_worker.zig` | `deck-worker` CLI and Rex worker session: native effects and receipts, no Node, Pi or provider store |
@@ -51,7 +51,7 @@ The reference files describe implemented behavior unless a section is marked **t
 | `src/user_resources.zig`, `runtime/src/skill-tools.ts`, `user-paths.ts` | Skills and personal `AGENTS.md` on the executing machine, at fixed user paths |
 | `runtime/src/agent-names.ts` | Versioned name algorithms, central transactional sequence and permanent name reservations |
 | `runtime/src/instruction-import.ts`, `instructions-view.ts` | Explicit import task and read-only provenance |
-| `runtime/src/progress.ts`, `agent-status.ts` | Bounded live projections from Pi records |
+| `runtime/src/views.ts`, `progress.ts`, `agent-status.ts` | Bounded live projections from Pi records |
 | `src/message_content.zig`, `runtime/src/message-content.ts`, `tui-content.ts`, `view-text.ts` | Chunked full-message export for the viewers, and sanitized, budgeted display text |
 | `runtime/src/rex-*.ts` | Pi-owned Rex attempts, startup, inspection, and receipt repair |
 | `runtime/src/providers.ts`, `credentials.ts`, `login*.ts` | Startup auth selection, private OAuth credentials, online/offline login |

@@ -10,12 +10,12 @@ Each subsystem's reference file holds its contracts and rules. [docs/DEVELOPER.m
 
 | Subsystem | Zig in `src/` | TypeScript in `runtime/src/` | Reference |
 | --- | --- | --- | --- |
-| Hub, CLI and state | `main.zig`, `state.zig`, `hub.zig`, `hub_session.zig` | `main.ts`, `ipc.ts`, `protocol.ts`, `deck.ts`, `chat-doc.ts` | [architecture](docs/reference/architecture.md) |
+| Hub, CLI and state | `main.zig`, `state.zig`, `hub.zig`, `hub_session.zig` | `main.ts`, `ipc.ts`, `protocol.ts`, `deck.ts`, `runtime-open.ts`, `chat-doc.ts` | [architecture](docs/reference/architecture.md) |
 | Wire contracts | `generated/contracts.zig`, `*_contracts.zig` | `generated/contracts.ts`, `*-contracts.ts` | [contracts](docs/reference/contracts.md) |
 | Tasks, subagents and settings | `managed_child.zig`, `views.zig`, `model_settings.zig` | `task-*.ts`, `subagent*.ts`, `agent-names.ts`, `providers.ts` | [hub](docs/reference/hub.md) |
 | Effects, storage and recovery | `native.zig`, `private_store.zig`, `worker.zig`, `shell.zig` | `backup*.ts`, `compatibility.ts`, `credentials.ts`, `force-start*.ts` | [storage](docs/reference/storage.md) |
 | Workers and Rex | `worker*.zig`, `remote*.zig`, `rex*.zig`, `frame.zig`, `agent_startup.zig`, `task_relay.zig` | `rex-*.ts`, `worker-*.ts`, `here-adoption.ts`, `launcher-*.ts` | [workers](docs/reference/workers.md) |
-| TUI and read views | `tui*.zig`, `agent_form*.zig` | `tui-*.ts`, `view-text.ts` | [tui](docs/reference/tui.md) |
+| TUI and read views | `tui*.zig`, `agent_form*.zig` | `tui-*.ts`, `views.ts`, `view-text.ts` | [tui](docs/reference/tui.md) |
 | MCP | `mcp_*.zig` | `mcp-*.ts` | [mcp](docs/reference/mcp.md) |
 | Build and tests | `build.zig`, `*_test.zig`, `*.test.json` | `*.test.ts` | [build-and-test](docs/reference/build-and-test.md) |
 
