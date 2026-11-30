@@ -19,6 +19,9 @@ const testCode = path => /\.(zig|ts|mjs|js|py|sh)$/.test(path) && (isTest(path) 
 // A rule with `tests: false` skips test files and top-level Zig test blocks,
 // which zig fmt keeps between `test` and `}` at column 0.
 
+// Hub command names come from the command table, so the rule follows it.
+const commandName = `["'\`](?:${Object.keys(JSON.parse(readFileSync(new URL("../contracts/wire.schema.json", import.meta.url), "utf8")).commands).join("|")})["'\`]`;
+
 export const rules = [
   {
     name: "pi-id-bound",
@@ -81,6 +84,19 @@ export const rules = [
     tests: false,
     message: "Verify the inherited writer lock with verifyWriterLock in runtime/src/writer-lock.ts.",
     allow: { "runtime/src/writer-lock.ts": "the owner" },
+  },
+  {
+    name: "command-list",
+    // Two command names as neighbouring elements: an array or set, a union
+    // type, or a chain of comparisons such as `=== "a" || x === "b"` or
+    // `eql(u8, x, "a") or eql(u8, x, "b")`.
+    pattern: new RegExp(`${commandName}\\s*[,|]\\s*${commandName}|${commandName}\\)?\\s*(?:\\|\\||&&|\\bor\\b|\\band\\b)\\s*!?[\\w.]*(?:\\(u8, [\\w.]+, |\\s*[!=]==?\\s*)${commandName}`),
+    scope: isDeck,
+    tests: false,
+    message: "List hub commands only in the commands table in contracts/wire.schema.json. Read a column from the generated commands (TypeScript) or command_info (Zig), and put a command's own rules in command-semantics.ts or command_semantics.zig.",
+    allow: {
+      "runtime/src/tui-session.ts": "Pick<HistoryPage, ...> names page fields that share command names",
+    },
   },
   {
     name: "host-binary",

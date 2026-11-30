@@ -4,13 +4,13 @@ import { validLoginSnapshot } from "./status-login-contracts.js";
 import { validResult } from "./command-semantics.js";
 import { HubError } from "./responses.js";
 import { failurePolicy } from "./command-policy.js";
-import type { CommandArgs, CommandResult } from "./generated/contracts.js";
+import type { CommandArgs, CommandResult, HubCommand } from "./generated/contracts.js";
 
 export function loginJson(value: unknown): string {
   return JSON.stringify(value).replace(/[\u007f-\u009f]/g, (char) => `\\u${char.charCodeAt(0).toString(16).padStart(4, "0")}`);
 }
 
-export type LoginCommand = "login_start" | "login_status" | "login_reply" | "login_cancel";
+export type LoginCommand = Extract<HubCommand, `login_${string}`>;
 // The hub's login commands, or an offline stand-in that answers only these.
 export type LoginCall = <K extends LoginCommand>(command: K, args: CommandArgs[K]) => Promise<CommandResult[K]>;
 export async function loginClient(command: LoginCall) {

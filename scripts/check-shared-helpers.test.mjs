@@ -15,6 +15,10 @@ const violations = [
   ["rex-cli", "src/new_rex.zig", "    const argv = &.{ executable, \"--autostart=false\", \"whoami\" };"],
   ["writer-lock", "runtime/src/new-main.ts", "if (!fstatSync(lockFd).isFile()) throw new Error(\"Missing inherited writer lock\");"],
   ["writer-lock", "runtime/src/new-main.ts", "const expected = statSync(join(state, \"writer.lock\"));"],
+  ["command-list", "runtime/src/new-access.ts", "const allowed = new Set([\"status\", \"history\", \"rex_startup\"]);"],
+  ["command-list", "runtime/src/new-policy.ts", "else if (command === \"rex_open\" || command === \"open_managed_child\") action = \"inspect_terminal\";"],
+  ["command-list", "runtime/src/new-login.ts", "type Login = \"login_start\" | \"login_reply\";"],
+  ["command-list", "src/new_ingress.zig", "    if (std.mem.eql(u8, command, \"subagent_view\") or std.mem.eql(u8, command, \"message_content\")) return true;"],
   ["host-binary", "runtime/src/new.test.ts", "await invoke(\"/usr/bin/env\", [\"node\", script]);"],
   ["host-binary", "src/new_test.zig", "    const argv = &.{ \"/bin/cat\", path };"],
   ["host-binary", "scripts/new-pty-test.py", "os.execv('/bin/sleep', ['/bin/sleep', '60'])"],
@@ -40,6 +44,12 @@ test("rules without tests skip test files and Zig test blocks only", () => {
   assert.deepEqual(errorsFor("runtime/src/new.test.ts", "assert.ok(valid(String(Number.MAX_SAFE_INTEGER)));"), []);
   const zig = ["test \"boundary\" {", "    try check(\"9007199254740991\");", "}", "const bound = 9007199254740991;"].join("\n");
   assert.deepEqual(errorsFor("src/new_route.zig", zig).map(error => error.split(" ")[0]), ["src/new_route.zig:4:"]);
+});
+
+test("one command name, or names apart in code, is not a list", () => {
+  assert.deepEqual(errorsFor("runtime/src/new-client.ts", "if (request.command === \"rex_startup\") refuse(); await call(send, \"status\", {});"), []);
+  assert.deepEqual(errorsFor("runtime/src/new-client.ts", "validResult(\"rex_status\", args, status, hub) || validResult(\"rex_inspect\", args, inspection, hub)"), []);
+  assert.deepEqual(errorsFor("src/new_bridge.zig", "    const status = s.object.get(\"status\"); if (std.mem.eql(u8, kind, \"history\")) return;"), []);
 });
 
 test("tests may run /bin/sh and tools from PATH", () => {

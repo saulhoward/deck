@@ -63,7 +63,8 @@ The reference files describe implemented behavior unless a section is marked **t
 | `scripts/generate-contracts.mjs` | Deterministic Zig/TypeScript contract generation |
 | `scripts/check-shared-helpers.mjs`, `scripts/any-allowlist.json`, `scripts/check-doc-links.mjs` | One-owner helper rules, the runtime's `any` limits, and Markdown link and anchor checks |
 | `src/generated/`, `runtime/src/generated/` | Generated contract bindings; never hand-edited |
-| `src/views.zig`, `src/model_settings.zig`, `src/status_login.zig`, `src/task_brief.zig`, `src/*_contracts.zig`, `runtime/src/*-contracts.ts`, `host-inventory.ts`, `responses.ts` | Semantic checks over generated shapes: byte bounds, reply correlation and cross-field rules |
+| `runtime/src/command-semantics.ts`, `src/command_semantics.zig` | Per-command rules the command table cannot state: argument refinement, reply correlation and caller access |
+| `src/views.zig`, `src/model_settings.zig`, `src/task_brief.zig`, `src/*_contracts.zig`, `runtime/src/*-contracts.ts`, `host-inventory.ts`, `responses.ts` | Semantic checks over generated shapes: byte bounds, reply correlation and cross-field rules |
 | `src/*.test.json`, `src/*test*.zig`, `runtime/src/*.test.ts` | Shared fixtures, native tests, and runtime/fault tests |
 | `scripts/tui-pty-test.py` | Real-PTY input, screen, status, and restoration checks |
 | `flake.nix`, `nix/deck.nix`, `flake.lock`, `build.zig*`, `package*.json` | Toolchain, dependency, build, and package definitions |

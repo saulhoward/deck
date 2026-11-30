@@ -6,7 +6,7 @@
 
 `contracts/wire.schema.json` is the single source for Deck-owned shapes. The generator supports a bounded subset of JSON Schema Draft 2020-12: local nonrecursive references, objects, bounded arrays and integers, strings, constants, enums, nullable pairs, and discriminated object unions. Unsupported keywords or shapes fail generation. Identifier-only string enums become Zig enums; bounded literal string enums (including `AgentRune`) become validated `[]const u8` values, with the same closed-membership guards in both languages.
 
-Generated types are not sufficient validation. Validate at client send, command dispatch, serialized egress, native forwarding, and client ingress. Add semantic checks for:
+Generated types are not sufficient validation. Validate at client send, the hub's HTTP ingress, command dispatch, serialized egress, and client ingress. Add semantic checks for:
 
 - Exact transport, hub, chat, request, and task identities.
 - Ownership, saved host/cwd, and supported capabilities.
@@ -14,7 +14,7 @@ Generated types are not sufficient validation. Validate at client send, command 
 - UTF-8 byte limits and existing UTF-16 limits, in addition to schema code-point limits.
 - Effect uncertainty, retained hashes, and permitted retry behavior.
 
-Keep unknown-field policies explicit. The request envelope and some Pi record projections accept extensions; request arguments, closed snapshots and ACKs reject them. Do not turn malformed data into a valid observation by coercing, trimming, or inventing defaults. External Rex JSON needs its own bounded adapter; Deck's schema is not the Rex API.
+Keep unknown-field policies explicit. Some Pi record projections accept extensions; the request envelope, request arguments, closed snapshots and ACKs reject them. Do not turn malformed data into a valid observation by coercing, trimming, or inventing defaults. External Rex JSON needs its own bounded adapter; Deck's schema is not the Rex API.
 
 Generated typed codecs are views, not lossless archive codecs. They can omit extensions or normalize some optional values. Forward original validated bytes and retain original request hashes, receipts, and captures. Never re-encode stored data merely to make it fit a new type.
 
@@ -80,17 +80,21 @@ Coverage includes exact Unicode/empty briefs, changed-byte conflicts, grant pres
 
 ### Commands
 
-Use the schema and `runtime/src/ipc.ts` for exact fields. The local command surface is:
+The root `commands` table in `contracts/wire.schema.json` holds every hub command once. Each row has these columns:
 
-| Group | Commands | Meaning |
-| --- | --- | --- |
-| Inspection | `status`, `list_chats`, `history`, `activity`, `progress`, `instruction_status` | Read saved state or bounded samples |
-| Saved mutations | `admit`, `create_task`, `create_managed_child`, `import_instructions` | Durable input, conversation creation, or import-task admission |
-| Control | `stop` | Request scoped abort; ACK is exactly `{requested:true}` |
-| Settings | `model_settings`, `set_model_settings` | Read catalog/selection or commit an idle-only selection |
-| Login | `login_start`, `login_status`, `login_reply`, `login_cancel` | Manage one transient hub-owned login |
-| Rex | `rex_open`, `rex_status`, `rex_inspect` | Explicit best-effort open and separate status/inspection |
-| Internal startup | `rex_startup` | Record allocation-bound historical client startup |
+| Column | Meaning |
+| --- | --- |
+| `args`, `result` | The argument and result definitions |
+| `failure` | The failure class that picks the client's guidance below |
+| `hub` | `required` means the request must carry the expected `hubId` |
+| `task` | Whether a Rex task client may send it: `never`, `started` (after its startup was observed), or `any` |
+| `attachment` | Whether a launcher attachment may send it |
+| `subagent` | Whether `subagent_view` may read it for a child |
+| `scope` | The argument naming the one chat a task or attachment may reach |
+
+The generator derives `HubCommand` and `SubagentViewOperation` from the table and fails if either is written by hand. For TypeScript it emits `commands`, `CommandArgs`, `CommandResult`, `HubRequest` and `validHubRequest`. For Zig it emits `HubRequest`, `command_info`, `parseHubRequest` and `validCommandResult`. Rules the schema cannot state live in one module per language: `runtime/src/command-semantics.ts` (`refine`, `correlate` and `permitted`) and `src/command_semantics.zig` (`refine`). Both list every command, so a new row does not compile until its rules exist. `npm run check` fails on a handwritten list of command names anywhere else.
+
+Every boundary parses a request once: the hub's HTTP ingress, the private IPC, the worker link and launcher attachments. Parsing checks and never copies, so durable request hashes see the caller's exact fields. Clients use one typed `call(send, command, args, hubId)` over HTTP, the worker socket or the launcher. It returns the command's result type after checking the reply on receipt.
 
 Model settings and public Rex operations require an explicit expected hub ID. Startup registration has its own exact allocation/block checks. `serve --stdio --mock` exposes the framed bridge for development, without an HTTP listener. It is not line-oriented JSON.
 
@@ -100,20 +104,20 @@ Transport IDs are not durable request IDs. Pi conversation, submission, task, an
 
 Fresh native Rex inspect/resolve IDs use the high half of unsigned 64-bit values. Progress IDs are `progress:TARGET`. Cancellation uses eight-byte big-endian numeric records in approved namespaces. Reject zero, leading zeros, unsafe gaps, and overflow where the contract forbids them.
 
-Shared Zig/TypeScript failure policies always preserve drafts and forbid automatic mutation retry:
+Failure guidance follows the command's failure class. It always preserves drafts and forbids automatic mutation retry:
 
-| Failure context | Next action |
+| Failure | Next action |
 | --- | --- |
 | Local validation before send | Fix the request; only this path proves it was not sent |
-| Read | Retry the read; retain the cursor |
-| Validated history `too_large` | Reduce the page at the same cursor, down to one entry |
-| Saved input/task/import | Explicitly retry original bytes, or review a conflict/settings change |
-| Rex open | Inspect the attempt and terminal before a new explicit attempt |
-| Login | Observe the existing interaction; do not replay an unconfirmed answer |
-| Stop or settings change | Observe state; any new action must be explicit |
-| Unknown well-shaped error | Inspect the outcome; do not infer rollback or non-execution |
+| `read` | Retry the read; retain the cursor |
+| `read_paged` with a remote `too_large` | Reduce the page at the same cursor, down to one entry |
+| `saved` | Explicitly retry original bytes, or review a conflict or settings change |
+| `terminal` | Inspect the attempt and terminal before a new explicit attempt |
+| `login`, `login_answer` | Observe the existing interaction; do not replay an unconfirmed answer |
+| `explicit` | Observe state; any new action must be explicit |
+| A launcher error, outside the table | Inspect the outcome; do not infer rollback or non-execution |
 
-Malformed, duplicate, unsolicited, miscorrelated, or lost native replies permanently fence the adapter: reject issued work as uncertain and refuse new calls. Late replies cannot restore success. There is no automatic reconnect/resend. An invalid private command reply also stops the out-of-sync bridge rather than forwarding an ACK.
+Malformed, duplicate, unsolicited, miscorrelated, or lost native replies permanently fence the adapter: reject issued work as uncertain and refuse new calls. Late replies cannot restore success. There is no automatic reconnect/resend. A malformed private command reply, or one for another request, also stops the out-of-sync bridge. The hub forwards a well-formed reply byte for byte, and the client checks that it answers its request.
 
 ## Admission and drafts
 

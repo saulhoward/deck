@@ -61,6 +61,7 @@ nix flake check                         # the full gate that CI runs
 | `any` in `runtime/src` | Per-file limits in `scripts/any-allowlist.json`. Lower a limit when you remove a use. | `any` |
 | Private files | `openFile`, `readPrivate` and `identity` in `src/private_store.zig`. `absolute` and `sha256Hex` in `src/native.zig`. | none yet |
 | Wire shapes | Edit `contracts/wire.schema.json`, then run `npm run contracts:generate` | `contracts:check` |
+| Hub command names and their access, hub-ID and failure policy | The `commands` table in `contracts/wire.schema.json`, read through generated `commands` and `command_info`. A command's own rules go in `command-semantics.ts` and `command_semantics.zig`. | `command-list` |
 
 Never hand-edit `src/generated/contracts.zig` or `runtime/src/generated/contracts.ts`. `.gitattributes` marks them generated. `node scripts/contract-churn.mjs` measures how far a schema edit spreads.
 
