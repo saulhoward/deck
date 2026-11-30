@@ -1,5 +1,5 @@
 import { validMessageContentPage } from "./message-content-contracts.js";
-import { validAgentNameQuery, validPiId } from "./generated/contracts.js";
+import { commands, validAgentNameQuery, validPiId } from "./generated/contracts.js";
 // Client-only adapter: shared HTTP validation and existing local drafts, no Pi
 // session, store, execution or replay loop. The renderer owns presentation.
 import { displayText, projectEntry, partBytes, entryBytes } from "./tui-content.js";
@@ -7,19 +7,19 @@ export { displayText, thinkingUsage } from "./tui-content.js";
 import { validInventoryFields } from "./tool-inventory-contracts.js";
 import { localGitBranch } from "./tui-workspace.js";
 import { canParticipate, requireParticipation, requireNavigation, requireCreation, inspectOnly } from "./client-access.js";
-import type { HistoryPage, TuiClientMode } from "./generated/contracts.js";
+import type { CommandArgs, CommandResult, HistoryPage, StatusSnapshot, SubagentViewOperation, TuiClientMode } from "./generated/contracts.js";
 import { validAgentStatus, validSubagents, validManagedChildren } from "./view-contracts.js";
 import { sameSelection, validModelSettingsSnapshot } from "./model-settings-contracts.js";
 import { randomUUID } from "node:crypto";
 import { DraftStore, type Draft } from "./drafts.js";
-import { hubCommand } from "./hub-client.js";
+import { hubCommand, type Call } from "./hub-client.js";
 import { HubError } from "./responses.js";
 import { validInventoryToolName, validMachineIdentity, validRexUuid, validTuiRequest, validTuiResponse, type TuiRequest, type TuiSnapshot, type TuiEntry, type TuiResponse } from "./generated/contracts.js";
 import { validManagedChildProblem, validManagedParent } from "./mutation-contracts.js";
 import { validArgs, validResult } from "./command-semantics.js";
 
 import { validTaskTarget } from "./task-target.js";
-import { validForm, validBrief, taskCreationCommand, taskCreationArgs } from "./task-brief.js";
+import { validForm, validBrief, taskCreation } from "./task-brief.js";
 import { validHosts } from "./host-inventory.js";
 
 // Client-local proof: no mutation draft was reserved or command submitted.
@@ -88,7 +88,6 @@ export function validReply(value: unknown, id: string, hubId?: string, chatId?: 
   if (s.entries.reduce((bytes, item) => bytes + partBytes(item.parts), 0) > 128 * 1024) return false;
   return s.entries.every((item, i) => partBytes(item.parts) <= entryBytes && (i === 0 || item.id > s.entries[i - 1]!.id));
 }
-type Command = (name: string, args: Record<string, unknown>, hubId?: string) => Promise<any>;
 const inputAdmittedNotice = "Input admitted; completion not yet confirmed";
 const isMessage = (entry: TuiEntry) => entry.role !== "tool" && entry.parts.some(part => part.kind === "text" && part.text.length > 0);
 export class TuiSession {
@@ -114,13 +113,13 @@ export class TuiSession {
   private hubChatId?: string;
   private inspectParentChatId: string | undefined;
   private participates() { return !this.inspectParentChatId && canParticipate(this.mode, this.chatId, this.hubChatId); }
-  private binding?: { machineId: string; cwd: string };
+  private binding: { machineId: string; cwd: string } | undefined;
   private settingsUncertain = false;
   private localWorkspace = false;
   private gitSampleAt = 0;
   private inventorySampleAt = 0;
   private userImport: string | undefined;
-  constructor(private readonly command: Command, private readonly selected?: string, private readonly expectedHub?: string, private readonly draftRoot?: string, private readonly port = 52800) {}
+  constructor(private readonly command: Call, private readonly selected?: string, private readonly expectedHub?: string, private readonly draftRoot?: string, private readonly port = 52800) {}
   async registerStartup(allocationId: string, blockId: string | undefined, expectedBinding?: { machineId: string; cwd: string }) {
     if (this.state || this.startupBlocked) throw new Error("Rex startup cannot be replayed in this client");
     this.startupBlocked = true;
@@ -147,7 +146,7 @@ export class TuiSession {
     this.startupBlocked = false;
   }
   private async initialize() { if (!this.state) await this.selectChat(this.selected); }
-  private async selectChat(target?: string, inspectParent?: string, returning = false, resolvedStatus?: any) {
+  private async selectChat(target?: string, inspectParent?: string, returning = false, resolvedStatus?: StatusSnapshot) {
     if (returning && (target !== this.inspectParentChatId || (this.mode === "task" && target !== this.selected))) throw new Error("Invalid parent return scope");
     if (this.state && !inspectParent && !returning) requireNavigation(this.mode);
     if (this.active || this.userImport || (this.participates() && this.settingsUncertain)) throw new Error("Resolve saved requests/settings before switching tasks");
@@ -182,7 +181,7 @@ export class TuiSession {
     const parent = this.inspectParentChatId ?? this.chatId!;
     const args = { chatId: parent, name, operation: "status" as const };
     const reply = await this.command("subagent_view", args, this.hubId);
-    if (!validResult("subagent_view", args, reply, this.hubId)) throw new Error("Invalid subagent scope; selection unchanged");
+    if (!commands.status.result(reply.result)) throw new Error("Invalid subagent scope; selection unchanged");
     await this.selectChat(reply.childId, parent, false, reply.result);
   }
   private async firstInspectionPage() {
@@ -192,15 +191,15 @@ export class TuiSession {
     this.state!.hasOlder = !!rendered.next;
     this.sample(page);
   }
-  private async readView(operation: string, args: Record<string, unknown>): Promise<any> {
+  private async readView<K extends SubagentViewOperation>(operation: K, args: CommandArgs[K]): Promise<CommandResult[K]> {
     if (!this.inspectParentChatId) return this.command(operation, args, this.hubId);
     const { chatId: _child, ...options } = args;
-    const scoped = { chatId: this.inspectParentChatId, childId: this.chatId, operation, options };
+    const scoped = { chatId: this.inspectParentChatId, childId: this.chatId!, operation, options };
     const reply = await this.command("subagent_view", scoped, this.hubId);
-    if (!validArgs("subagent_view", scoped) || !validResult("subagent_view", scoped, reply, this.hubId)) throw new Error("Invalid subagent read; observation unchanged");
+    if (!commands[operation].result(reply.result)) throw new Error("Invalid subagent read; observation unchanged");
     return reply.result;
   }
-  private inventory(status: any) {
+  private inventory(status: StatusSnapshot) {
     delete this.state!.toolInventory;
     this.state!.toolInventoryStatus = "unavailable";
     if (!validInventoryFields({ chatId: this.chatId!, ...(status.toolInventory === undefined ? {} : { toolInventory: status.toolInventory }), ...(status.toolInventoryStatus === undefined ? {} : { toolInventoryStatus: status.toolInventoryStatus }) })) return;
@@ -217,15 +216,14 @@ export class TuiSession {
     delete this.state!.toolInventory;
     this.state!.toolInventoryStatus = "unavailable";
     try {
-      const status = await this.readView("status", { chatId: this.chatId });
+      const status = await this.readView("status", { chatId: this.chatId! });
       if (status.hubId !== this.hubId || status.chatId !== this.chatId || status.mainChatId !== this.hubChatId) return;
       this.observeManagedCapabilities(status);
       this.inventory(status);
     } catch { /* Observation unavailable; no automatic effect or health probe. */ }
   }
   private async refreshSettings() {
-    const settings = await this.readView("model_settings", { chatId: this.chatId });
-    if (!validModelSettingsSnapshot(settings) || settings.hubId !== this.hubId || settings.chatId !== this.chatId) throw new Error("Invalid model settings; selection unconfirmed");
+    const settings = await this.readView("model_settings", { chatId: this.chatId! });
     this.state!.modelSettings = settings;
     this.state!.model = displayText(`${settings.selection.provider}/${settings.selection.modelId}`, 160);
     this.settingsUncertain = false;
@@ -235,7 +233,7 @@ export class TuiSession {
     let limit = this.pageLimits[direction];
     for (;;) {
       try {
-        const page = await this.readView("history", { chatId: this.chatId, limit, ...(before ? { before } : {}), ...(after ? { after } : {}), includeActivity: true, includeAgentStatus: true, includeSubagents: true, ...(!this.inspectParentChatId && this.state?.kind !== "subagent" ? { includeChildren: true } : {}), includeProgress: true });
+        const page = await this.readView("history", { chatId: this.chatId!, limit, ...(before ? { before } : {}), ...(after ? { after } : {}), includeActivity: true, includeAgentStatus: true, includeSubagents: true, ...(!this.inspectParentChatId && this.state?.kind !== "subagent" ? { includeChildren: true } : {}), includeProgress: true });
         this.pageLimits[direction] = limit;
         return page;
       }
@@ -327,18 +325,17 @@ export class TuiSession {
     this.activeSaved = false;
     await this.store!.save(this.active); // Must succeed before network; exact original fields.
     this.activeSaved = true;
-    const method = this.active.kind === "task" ? taskCreationCommand(this.active) : this.active.kind === "instructions" ? "import_instructions" : "admit";
     const inputText = this.active.kind === "input" ? this.active.text : undefined;
-    const { kind, chatId, requestId, ...args } = this.active;
+    const { chatId, requestId } = this.active;
     const managed = this.active.kind === "task" && this.active.managedParentChatId !== undefined;
-    const ack = await this.command(method, this.active.kind === "task" ? taskCreationArgs(this.active) : { requestId, ...args, chatId }, this.hubId);
+    const ack = await this.submit(this.active);
     this.activeSaved = false;
     await this.store!.remove(requestId); this.active = undefined;
-    if (kind === "instructions") {
+    if (ack.kind === "instructions") {
       this.userImport = ack.taskId;
       this.state!.notice = "Loading ~/.codex/AGENTS.md from the assigned machine…";
       await this.observeUserImport();
-    } else if (kind === "input") {
+    } else if (ack.kind === "input") {
       if (this.observedInput?.chatId !== chatId || this.observedInput.requestId !== requestId) {
         this.admittedInputs = [...this.admittedInputs.filter(input => input.chatId !== chatId || input.requestId !== requestId),
           { chatId, requestId, text: displayText(inputText!, entryBytes) }].slice(-16);
@@ -369,18 +366,31 @@ export class TuiSession {
       } catch { this.state!.notice = `Task ${ack.chatId} created; Rex open unconfirmed. :select ${ack.chatId}, inspect Rex, then explicitly open/reopen if needed. No automatic retry.`; }
     }
   }
+  private async submit(draft: Draft): Promise<{ kind: "input" } | { kind: "instructions"; taskId: string } | { kind: "task"; chatId: string }> {
+    if (draft.kind === "task") {
+      const creation = taskCreation(draft);
+      return { kind: "task", chatId: (await this.command(creation.command, creation.args, this.hubId)).chatId };
+    }
+    if (draft.kind === "instructions") {
+      const { kind, ...args } = draft;
+      return { kind, taskId: (await this.command("import_instructions", args, this.hubId)).taskId };
+    }
+    const { kind, ...args } = draft;
+    await this.command("admit", args, this.hubId);
+    return { kind };
+  }
   private async openChild(childId: string) {
     requireParticipation(this.mode, this.chatId, this.hubChatId);
     if (!this.supportsManaged || !validPiId(childId) || Number(childId) <= Number(this.chatId)) throw new Error("Same-session managed child opening unavailable; no request sent");
-    return this.command("open_managed_child", { chatId: this.chatId, childId, requestId: randomUUID(), port: this.port }, this.hubId);
+    return this.command("open_managed_child", { chatId: this.chatId!, childId, requestId: randomUUID(), port: this.port }, this.hubId);
   }
-  private observeManagedCapabilities(status: any) {
+  private observeManagedCapabilities(status: StatusSnapshot) {
     this.supportsManaged = !this.inspectParentChatId && status.managedChildren === 1;
   }
   private async requireCurrentParent() {
     // New creation gets a fresh, pinned observation before reserving an ID.
     // This is not a permission lease and is never a replacement for saved retry.
-    const status = await this.command("status", { chatId: this.chatId }, this.hubId);
+    const status = await this.command("status", { chatId: this.chatId! }, this.hubId);
     if (status.hubId !== this.hubId || status.chatId !== this.chatId || status.mainChatId !== this.hubChatId ||
       !this.binding || status.binding?.machineId !== this.binding.machineId || status.binding?.cwd !== this.binding.cwd) throw new Error("Parent identity/workspace changed; no child requested");
     this.observeManagedCapabilities(status);
@@ -391,13 +401,13 @@ export class TuiSession {
     // Read-only preflight for NEW forms, never a permission lease or a reason to
     // abandon an already saved creation identity. The runtime rechecks at open.
     if (!this.supportsManaged) throw new Error("Hub lacks same-session child opening; no child requested");
-    const status = await this.command("rex_status", { chatId: this.chatId }, this.hubId);
+    const status = await this.command("rex_status", { chatId: this.chatId! }, this.hubId);
     if (status.status !== "allocated" || !status.binding || status.binding.chatId !== this.chatId || status.binding.machineId !== this.binding?.machineId || status.binding.cwd !== this.binding?.cwd) throw new Error("Parent has no confirmed Rex allocation; start/resume it with --here inside Rex, or open it in Rex first. No child created and no new-session fallback.");
   }
   private async observeUserImport() {
     if (!this.userImport) return;
     let task: import("./generated/contracts.js").InstructionTaskView | null;
-    try { task = (await this.command("instruction_status", { chatId: this.chatId, taskId: this.userImport }, this.hubId)).import; }
+    try { task = (await this.command("instruction_status", { chatId: this.chatId!, taskId: this.userImport }, this.hubId)).import; }
     catch {
       // Admission is confirmed. A failed observation must not recreate a draft,
       // reread the file, or prevent history and activity from being refreshed.
@@ -462,7 +472,7 @@ export class TuiSession {
       case "tasks": {
         const page = await this.command("list_chats", { limit: 25, ...(this.supportsHosts ? { includeObservations: true } : {}), ...(request.after ? { after: request.after } : {}) }, this.hubId);
         if (this.supportsHosts) state.hosts = await this.command("list_hosts", {}, this.hubId);
-        state.tasks = { items: page.items.map((row: any) => ({ ...(row.agentRune === undefined ? {} : { agentRune: row.agentRune }), ...(row.agentName === undefined ? {} : { agentName: row.agentName }), chatId: row.chatId, kind: row.kind, title: row.chatId === this.hubChatId ? "Hub" : displayText(row.title, 160), machineId: displayText(row.machineId, 80), cwd: displayText(row.cwd, 256), ...(row.parentChatId ? { parentChatId: row.parentChatId } : {}), ...(row.managedParentChatId ? { managedParentChatId: row.managedParentChatId } : {}), activity: row.activity ?? "unknown", rexState: row.rexState ?? "unknown", connection: state.hosts ? state.hosts.items.find(h => h.machineId === row.machineId)?.connection ?? "unregistered" : "unknown" })), ...(request.after ? { after: request.after } : {}), ...(page.next ? { next: page.next } : {}) };
+        state.tasks = { items: page.items.map(row => ({ ...(row.agentRune === undefined ? {} : { agentRune: row.agentRune }), ...(row.agentName === undefined ? {} : { agentName: row.agentName }), chatId: row.chatId, kind: row.kind, title: row.chatId === this.hubChatId ? "Hub" : displayText(row.title, 160), machineId: displayText(row.machineId, 80), cwd: displayText(row.cwd, 256), ...(row.parentChatId ? { parentChatId: row.parentChatId } : {}), ...(row.managedParentChatId ? { managedParentChatId: row.managedParentChatId } : {}), activity: row.activity ?? "unknown", rexState: row.rexState ?? "unknown", connection: state.hosts ? state.hosts.items.find(h => h.machineId === row.machineId)?.connection ?? "unregistered" : "unknown" })), ...(request.after ? { after: request.after } : {}), ...(page.next ? { next: page.next } : {}) };
         break;
       }
       case "newChild": {
@@ -493,7 +503,7 @@ export class TuiSession {
           if (request.taskForm?.machineId) {
             if (!this.supportsHosts) throw new Error("Hub lacks registered-host inventory");
             const hosts = await this.command("list_hosts", {}, this.hubId);
-            if (!hosts.items.some((h: any) => h.machineId === request.taskForm!.machineId)) throw new Error("Selected host is not registered; no task requested");
+            if (!hosts.items.some(h => h.machineId === request.taskForm!.machineId)) throw new Error("Selected host is not registered; no task requested");
           }
         } catch (error) {
           if (this.active) throw error; // A refusal cannot clear an older unresolved draft.
@@ -515,15 +525,15 @@ export class TuiSession {
       case "rexStatus":
       case "rexInspect": {
         if (!this.supportsRex) throw new Error("Hub does not advertise Rex support");
-        const status = await this.command("rex_status", { chatId: this.chatId }, this.hubId);
-        const inspection = request.action === "rexInspect" ? await this.command("rex_inspect", { chatId: this.chatId }, this.hubId) : undefined;
+        const status = await this.command("rex_status", { chatId: this.chatId! }, this.hubId);
+        const inspection = request.action === "rexInspect" ? await this.command("rex_inspect", { chatId: this.chatId! }, this.hubId) : undefined;
         state.rex = { status, ...(inspection ? { inspection } : {}) }; break;
       }
       case "rexOpen": {
         if (!this.supportsRex) throw new Error("Hub does not advertise Rex support; no terminal requested");
         delete state.rex;
         try {
-          const ack = await this.command("rex_open", { chatId: this.chatId, requestId: randomUUID(), port: this.port }, this.hubId);
+          const ack = await this.command("rex_open", { chatId: this.chatId!, requestId: randomUUID(), port: this.port }, this.hubId);
           state.notice = ack.status === "reused" ? "Rex client observed running; reused, not a responsiveness guarantee." : "Rex attempt admitted, not ready. Press s for status. Best-effort; duplicates need manual cleanup.";
         } catch { throw new Error("Rex open unconfirmed; an attempt may exist. Inspect status/Rex before opening again. No automatic retry."); }
         break;
@@ -550,7 +560,7 @@ export class TuiSession {
         const change = request.configuration!;
         if (!sameSelection(change.expected, state.modelSettings.selection)) throw new Error("Displayed settings changed; refresh before choosing again");
         this.settingsUncertain = true;
-        await this.command("set_model_settings", { chatId: this.chatId, ...change }, this.hubId);
+        await this.command("set_model_settings", { chatId: this.chatId!, ...change }, this.hubId);
         // Observe after ACK too: another client can change this shared chat.
         await this.refreshSettings();
         state.notice = "Model/thinking settings applied; no input submitted";
@@ -560,7 +570,7 @@ export class TuiSession {
         if (this.active) { this.activeSaved = false; await this.store!.remove(this.active.requestId); this.active = undefined; }
         state.notice = "Draft discarded locally; already-admitted work was not cancelled"; break;
       case "stop":
-        await this.command("stop", { chatId: this.chatId }, this.hubId);
+        await this.command("stop", { chatId: this.chatId! }, this.hubId);
         state.notice = "Stop requested, not a drained/completed receipt"; break;
       case "older": {
         const before = request.before ?? this.before;
@@ -581,8 +591,8 @@ export class TuiSession {
           state.entries = rendered.entries; this.before = rendered.next; state.hasOlder = !!rendered.next; state.historical = false; this.sample(page);
         } else {
           // Keep a scrolled/history window stable; samples never replace it.
-          const activity = await this.readView("activity", { chatId: this.chatId, includeAgentStatus: true, includeSubagents: true, ...(!this.inspectParentChatId && this.state?.kind !== "subagent" ? { includeChildren: true } : {}) });
-          const progress = await this.readView("progress", { chatId: this.chatId });
+          const activity = await this.readView("activity", { chatId: this.chatId!, includeAgentStatus: true, includeSubagents: true, ...(!this.inspectParentChatId && this.state?.kind !== "subagent" ? { includeChildren: true } : {}) });
+          const progress = await this.readView("progress", { chatId: this.chatId! });
           this.sample({ activity, progress });
         }
         // Admission is a transient acknowledgement, not a durable completion

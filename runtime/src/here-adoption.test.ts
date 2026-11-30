@@ -14,12 +14,13 @@ import { AgentDoc, type TaskId } from "@earendil-works/pi-durable";
 import { ChatDoc, DeckRuntime } from "./deck.js";
 import { IMPLEMENTATION, model, provider, gate, within } from "./instructions.test.support.js";
 import { RexDoc, type RexPlan } from "./rex-allocation.js";
-import { dispatchRaw } from "./hub-request.test.support.js";
+import { dispatchRaw, dispatchSend, fakeCall } from "./hub-request.test.support.js";
+import { call, type Send } from "./hub-client.js";
 import { launcherResponse } from "./launcher-hub.js";
 import { AgentWizard } from "./agent-wizard.js";
 import { bootstrapPath, bootstrapRecord, StartupFiles, startupIndexes } from "./agent-storage.js";
 import { adoptHere, hereContext, currentHereRecord, inspectHereRegistration, type HereTransport } from "./here-adoption.js";
-import type { LauncherRequest, RexAdoptArgs, RexAdoptAck, RexBootstrapRecord } from "./generated/contracts.js";
+import type { LauncherRequest, RexAdoptArgs, RexAdoptAck, RexBootstrapRecord, RexStatusSnapshot } from "./generated/contracts.js";
 
 async function fixture(remote = false, fresh = false) {
   const root = await mkdtemp("/tmp/deck-here-adopt-");
@@ -76,15 +77,12 @@ async function fixture(remote = false, fresh = false) {
   await writeFile(join(root, "startups", `${id}.json`), JSON.stringify({ version: 1, id, hubId: runtime.hubId, machineId }), { mode: 0o600 });
   const env = { session: process.env.REX_SESSION, block: process.env.REX_BLOCK };
   process.env.REX_SESSION = record.binding!.sessionId; process.env.REX_BLOCK = record.binding!.blockId;
-  const read = async (command: string, selected: string) => {
-    const request = { version: 1 as const, id: randomUUID(), hubId: runtime.hubId, command, args: { chatId: selected } };
-    if (!remote) return dispatchRaw(request, { runtime, caller: { kind: "hub" } });
-    const result = await send({ version: 1, id: randomUUID(), command: "launch_task", args: { chatId: selected, body: JSON.stringify(request) } });
-    const reply = JSON.parse(result.body); if (!reply.ok) throw new Error(reply.error.code); return reply.result;
-  };
+  const read = (selected: string): Send => remote
+    ? async body => JSON.parse((await send({ version: 1, id: randomUUID(), command: "launch_task", args: { chatId: selected, body } })).body)
+    : dispatchSend({ runtime, caller: { kind: "hub" } });
   let admissions = 0;
   const transport: HereTransport = {
-    status: id => read("status", id), rexStatus: id => read("rex_status", id),
+    status: id => call(read(id), "status", { chatId: id }, runtime.hubId), rexStatus: id => call(read(id), "rex_status", { chatId: id }, runtime.hubId),
     adopt: async args => {
       admissions++;
       const ack = remote ? (await send({ version: 1, id: randomUUID(), command: "launch_adopt", args })).ack as RexAdoptAck : await runtime.adoptTerminal(args);
@@ -117,7 +115,7 @@ for (const remote of [false, true]) for (const fresh of [false, true]) test(`HER
     assert.equal((await f.runtime.inspectTerminal(f.chatId)).observation?.state, "client_exited");
     assert.deepEqual(f.queries[0].bootstrap, f.args.bootstrap);
     await assert.rejects(hereContext(f.record, f.chatId, f.transport), /prior Rex/);
-    assert.throws(() => new AgentWizard(claimed, f.files, { hub: async () => {}, launcher: async () => {} }), /Bootstrap/);
+    assert.throws(() => new AgentWizard(claimed, f.files, { hub: fakeCall(() => {}), launcher: async () => {} }), /Bootstrap/);
   } finally { await f.close(); }
 });
 for (const mode of ["lost", "bad", "pending"] as const) test(`HERE ${mode} ACK/outcome keeps a durable single-send fence`, async () => {
@@ -126,7 +124,7 @@ for (const mode of ["lost", "bad", "pending"] as const) test(`HERE ${mode} ACK/o
     const original = f.transport.adopt;
     f.transport.adopt = async args => { const ack = await original(args); if (mode === "lost") throw new Error("lost ACK"); return mode === "bad" ? { ...ack as object, chatId: "999" } : ack; };
     const read = f.transport.rexStatus;
-    if (mode === "pending") f.transport.rexStatus = async id => { const status = await read(id) as any; return status.taskId ? { ...status, status: "pending", binding: null } : status; };
+    if (mode === "pending") f.transport.rexStatus = async id => { const status = await read(id); return status.taskId ? { ...status, status: "pending", binding: null } : status; };
     await assert.rejects(adoptHere(f.record, f.files, f.transport, { polls: 2, pauseMs: 0 }));
     const fence = await readFile(join(f.files.directory, "adoption-intent.json"));
     if (mode === "pending") { f.transport.rexStatus = read; assert.equal((await adoptHere(f.record, f.files, f.transport)).chatId, f.chatId); }
@@ -226,8 +224,8 @@ test("HERE helper refuses wrong endpoint, full environment or parent proof befor
 test("HERE context refuses all historical attempt states without mutations", async () => {
   const f = await fixture();
   try {
-    for (const status of ["allocated", "pending", "uncertain", "aborted", "not_allocated"]) {
-      const transport = { ...f.transport, rexStatus: async () => ({ version: 1, hubId: f.record.hubId, chatId: f.chatId, taskId: "5", status, binding: null, previousBinding: null, bestEffort: true }) };
+    for (const status of ["allocated", "pending", "uncertain", "aborted", "not_allocated"] as const) {
+      const transport = { ...f.transport, rexStatus: async (): Promise<RexStatusSnapshot> => ({ version: 1, hubId: f.record.hubId, chatId: f.chatId, taskId: "5", status, binding: null, previousBinding: null, bestEffort: true }) };
       await assert.rejects(hereContext(f.record, f.chatId, transport));
     }
     // Even a dangling historical allocation ID is never projected as absent.

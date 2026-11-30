@@ -53,8 +53,8 @@ test("MCP command boundaries require explicit hub identity, exact grants and clo
   assert.ok(parseRequest({version:1,id:"ack",command:"set_tool_profiles",args,hubId}));
   assert.equal(validArgs("set_tool_profiles",{...args,profiles:[...args.profiles,...args.profiles]}),false);
   const request={version:1,id:"ack",command:"set_tool_profiles",args,hubId} as const,result={chatId:"1",revision:1,profiles:args.profiles};
-  assert.deepEqual(responseResult({version:1,id:"ack",ok:true,result},"ack",request),result);
-  for(const bad of [{...result,chatId:"2"},{...result,revision:3},{...result,profiles:[]},{...result,extra:"PRIVATE"}])assert.throws(()=>responseResult({version:1,id:"ack",ok:true,result:bad},"ack",request));
+  assert.deepEqual(responseResult({version:1,id:"ack",ok:true,result},"ack", request.command, request.args, request.hubId),result);
+  for(const bad of [{...result,chatId:"2"},{...result,revision:3},{...result,profiles:[]},{...result,extra:"PRIVATE"}])assert.throws(()=>responseResult({version:1,id:"ack",ok:true,result:bad},"ack", request.command, request.args, request.hubId));
 });
 
 test("Pi grants start empty, reject wrong hosts, preserve strict arguments and route only approved tools",async()=>{

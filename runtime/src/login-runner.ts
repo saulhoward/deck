@@ -2,9 +2,9 @@
 import { join } from "node:path";
 import { FileCredentials } from "./credentials.js";
 import { oauthLogin } from "./providers.js";
-import { loginClient } from "./login-client.js";
+import { loginClient, type LoginCommand } from "./login-client.js";
 import { hubCommand } from "./hub-client.js";
-import { validStatusSnapshot } from "./generated/contracts.js";
+import type { CommandArgs, CommandResult } from "./generated/contracts.js";
 import { verifyWriterLock } from "./writer-lock.js";
 
 const defaults = { command: hubCommand, client: loginClient, makeLogin: oauthLogin };
@@ -14,25 +14,23 @@ export async function runLogin(args: string[], dependencies: typeof defaults = d
   process.env.PI_OAUTH_CALLBACK_HOST = "127.0.0.1";
   if (mode === "online") {
     const port = Number(rawPort);
-    const status = await dependencies.command(port, "status");
-    if (!validStatusSnapshot(status) || status.machineId !== machineId) throw new Error("Wrong or incompatible hub; no login requested");
+    const status = await dependencies.command(port, "status", {});
+    if (status.machineId !== machineId) throw new Error("Wrong or incompatible hub; no login requested");
     process.stderr.write("deck: authenticating through the running hub; an existing API-key selection remains active until restart\n");
-    await dependencies.client(async (name, args = {}) => await dependencies.command(port, name, args, status.hubId) as Record<string, unknown>);
+    await dependencies.client((name, args) => dependencies.command(port, name, args, status.hubId));
     return;
   }
   if (!verifyWriterLock(directory, Number(descriptor))) throw new Error("Offline login requires native writer lock");
   const login = dependencies.makeLogin(new FileCredentials(join(directory, "auth.json")), machineId);
   try {
     process.stderr.write("deck: offline ChatGPT OAuth login; no agent work is started\n");
-    await dependencies.client(async (name, args = {}) => {
-      switch (name) {
-        case "login_start": return login.start(String(args.requestId));
-        case "login_status": return login.snapshot();
-        case "login_reply": return login.answer(String(args.loginId), String(args.promptId), String(args.answer));
-        case "login_cancel": return login.cancel(String(args.loginId));
-        default: throw new Error("Invalid offline login command");
-      }
-    });
+    const offline: { [K in LoginCommand]: (args: CommandArgs[K]) => Promise<CommandResult[K]> } = {
+      login_start: async args => login.start(args.requestId),
+      login_status: async () => login.snapshot(),
+      login_reply: async args => login.answer(args.loginId, args.promptId, args.answer),
+      login_cancel: args => login.cancel(args.loginId),
+    };
+    await dependencies.client((name, args) => offline[name](args));
   } finally { await login.close(); }
   // Native inherited descriptor stays open until this process exits.
 }

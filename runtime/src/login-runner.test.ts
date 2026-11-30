@@ -8,6 +8,9 @@ import { fauxProvider } from "@earendil-works/pi-ai/providers/faux";
 import { FileCredentials } from "./credentials.js";
 import { Login } from "./login.js";
 import { runLogin } from "./login-runner.js";
+import type { LoginCall } from "./login-client.js";
+import { fakeCall } from "./hub-request.test.support.js";
+import type { CommandArgs, HubCommand } from "./generated/contracts.js";
 const machine = "a".repeat(32);
 
 test("offline OAuth login saves only credentials without a hub, Pi store, API-key fallback or op lookup", async () => {
@@ -32,12 +35,11 @@ test("offline OAuth login saves only credentials without a hub, Pi store, API-ke
       client: async command => {
         await command("login_start", { requestId: "offline-test" });
         let snapshot: any;
-        for (let i = 0; i < 100; i++) { snapshot = await command("login_status"); if (snapshot.prompt) break; await new Promise(r => setTimeout(r, 1)); }
+        for (let i = 0; i < 100; i++) { snapshot = await command("login_status", {}); if (snapshot.prompt) break; await new Promise(r => setTimeout(r, 1)); }
         assert.ok(snapshot.prompt); assert.doesNotMatch(JSON.stringify(snapshot), /fake-access|fake-refresh/);
         await command("login_reply", { loginId: "offline-test", promptId: snapshot.prompt.id, answer: "fake-code" });
-        for (let i = 0; i < 100; i++) { snapshot = await command("login_status"); if (snapshot.status === "done") break; await new Promise(r => setTimeout(r, 1)); }
+        for (let i = 0; i < 100; i++) { snapshot = await command("login_status", {}); if (snapshot.status === "done") break; await new Promise(r => setTimeout(r, 1)); }
         assert.equal(snapshot.status, "done");
-        await assert.rejects(command("admit"), /Invalid offline/);
       },
     });
     assert.equal(environmentReads, 0); assert.equal(process.env.PI_OAUTH_CALLBACK_HOST, "127.0.0.1");
@@ -50,16 +52,18 @@ test("online login pins the native state machine and observed hub; loss or wrong
   const root = await mkdtemp(join(tmpdir(), "deck-online-login-"));
   try {
     const calls: { command: string; hubId?: string }[] = [];
-    const status = { hubId: "hub", mainChatId: "1", chatId: "1", machineId: machine, tools: "offline", toolInventoryStatus: "unavailable" };
+    const hubId = "00000000-0000-4000-8000-0000000000aa";
+    const status = { hubId, mainChatId: "1", chatId: "1", machineId: machine, tools: "offline", toolInventoryStatus: "unavailable" };
+    const hub = fakeCall((command, _args, pinned) => {
+      calls.push({ command, ...(pinned ? { hubId: pinned } : {}) }); return command === "status" ? status : { status: "pending", id: "online-test", events: [] };
+    });
     const dependencies = {
-      command: async (_port: number, command: string, _args?: Record<string, unknown>, hubId?: string) => {
-        calls.push({ command, ...(hubId ? { hubId } : {}) }); return command === "status" ? status : { accepted: true };
-      },
+      command: <K extends HubCommand>(_port: number, command: K, args: CommandArgs[K], hubId?: string) => hub(command, args, hubId),
       makeLogin: () => { throw new Error("No offline writer permitted"); },
-      client: async (command: (name: string, args?: Record<string, unknown>) => Promise<Record<string, unknown>>) => { await command("login_start", { requestId: "online-test" }); },
+      client: async (command: LoginCall) => { await command("login_start", { requestId: "online-test" }); },
     };
     await runLogin(["online", root, machine, "-1", "52800"], dependencies);
-    assert.deepEqual(calls, [{ command: "status" }, { command: "login_start", hubId: "hub" }]);
+    assert.deepEqual(calls, [{ command: "status" }, { command: "login_start", hubId }]);
     status.machineId = "b".repeat(32); calls.length = 0;
     await assert.rejects(runLogin(["online", root, machine, "-1", "52800"], dependencies), /Wrong or incompatible/);
     assert.deepEqual(calls, [{ command: "status" }]);

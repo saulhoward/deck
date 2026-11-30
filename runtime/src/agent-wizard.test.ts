@@ -7,6 +7,7 @@ import { AgentWizard, startupDraft, validWizardRequest, type WizardTransport } f
 import { bootstrapPath, StartupFiles } from "./agent-storage.js";
 import { DraftStore } from "./drafts.js";
 import type { RexBootstrapRecord } from "./generated/contracts.js";
+import { fakeCall, type FakeHub } from "./hub-request.test.support.js";
 async function fixture(remote = false) {
   const root = await mkdtemp("/tmp/deck-wizard-unit-");
   const record: RexBootstrapRecord = { version: 1, id: randomUUID(), hubId: randomUUID(), machineId: "a".repeat(32), cwd: "/exact/workspace", client: "/tools/deck", draftRoot: root, port: 52800, target: { executable: "/tools/rex", server: "unix:///tmp/test.sock", hostId: randomUUID(), instanceId: randomUUID() }, binding: { sessionId: `session:${randomUUID()}`, windowId: `window:${randomUUID()}`, blockId: `block:${randomUUID()}`, pid: 1 } };
@@ -15,31 +16,30 @@ async function fixture(remote = false) {
   const calls: { command: string; args: any }[] = [];
   let loseCreate = false, loseAdopt = false, pending = false, drift = false;
   const allocationId = randomUUID();
-  const transport: WizardTransport = {
-    launcher: async () => { throw new Error("No remote fallback"); },
-    hub: async (command, args) => {
-      calls.push({ command, args: structuredClone(args) });
-      if (command === "create_task") {
-        if (loseCreate) { loseCreate = false; throw new Error("PRIVATE lost ACK"); }
-        return { chatId: "2", brief: { problem: args.problem, ...(args.description === undefined ? {} : { description: args.description }) } };
-      }
-      if (command === "rex_adopt") {
-        if (loseAdopt) { loseAdopt = false; throw new Error("PRIVATE lost allocation ACK"); }
-        return { version: 1, hubId: record.hubId, chatId: "2", requestId: args.requestId, allocationId, taskId: "5" };
-      }
-      assert.equal(command, "rex_status", "wizard has no input/stop/arbitrary command path");
-      const b = record.binding!, t = record.target;
-      return { version: 1, hubId: record.hubId, chatId: "2", taskId: "5", status: pending ? "pending" : "allocated", binding: pending ? null : { machineId: record.machineId, cwd: record.cwd, server: t.server, hostId: t.hostId, instanceId: t.instanceId, sessionId: b.sessionId, windowId: b.windowId, blockId: drift ? `block:${randomUUID()}` : b.blockId, hubId: record.hubId, chatId: "2", taskId: "5", readiness: "not_checked" }, previousBinding: null, bestEffort: true };
-    },
+  const handle: FakeHub = async (command, args) => {
+    calls.push({ command, args: structuredClone(args) });
+    if (command === "create_task") {
+      if (loseCreate) { loseCreate = false; throw new Error("PRIVATE lost ACK"); }
+      return { chatId: "2", brief: { problem: args.problem, ...(args.description === undefined ? {} : { description: args.description }) } };
+    }
+    if (command === "rex_adopt") {
+      if (loseAdopt) { loseAdopt = false; throw new Error("PRIVATE lost allocation ACK"); }
+      return { version: 1, hubId: record.hubId, chatId: "2", requestId: args.requestId, allocationId, taskId: "5" };
+    }
+    assert.equal(command, "rex_status", "wizard has no input/stop/arbitrary command path");
+    const b = record.binding!, t = record.target;
+    return { version: 1, hubId: record.hubId, chatId: "2", taskId: "5", status: pending ? "pending" : "allocated", binding: pending ? null : { machineId: record.machineId, cwd: record.cwd, server: t.server, hostId: t.hostId, instanceId: t.instanceId, sessionId: b.sessionId, windowId: b.windowId, blockId: drift ? `block:${randomUUID()}` : b.blockId, hubId: record.hubId, chatId: "2", taskId: "5", readiness: "not_checked" }, previousBinding: null, bestEffort: true };
   };
+  // Pinned to the record's hub, as wizardTransport pins its HTTP calls.
+  const hub = fakeCall(handle);
+  const transport: WizardTransport = { launcher: async () => { throw new Error("No remote fallback"); }, hub: (command, args) => hub(command, args, record.hubId) };
   if (remote) {
     record.workerSocket = "/private/worker.sock";
-    const hub = transport.hub;
     transport.launcher = async request => {
-      if (request.command === "launch_create") return hub("create_task", request.args);
-      if (request.command === "launch_adopt") return { ack: await hub("rex_adopt", request.args) };
+      if (request.command === "launch_create") return handle("create_task", request.args);
+      if (request.command === "launch_adopt") return { ack: await handle("rex_adopt", request.args) };
       assert.equal(request.command, "launch_inspect");
-      return { status: await hub("rex_status", request.args) };
+      return { status: await handle("rex_status", request.args) };
     };
     transport.hub = async () => { throw new Error("No hub fallback"); };
   }

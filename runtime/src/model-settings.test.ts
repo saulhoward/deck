@@ -119,7 +119,7 @@ test("public model settings are pinned, closed and committed through the existin
   const command = async (command: string, args = {}, hubId: string | undefined = f.runtime.hubId) => {
     const request = { version: 1, id: String(++seq), hubId, command, args }; input.write(encodeFrame(request));
     const result = (await frames.next()).value;
-    if (result.ok) { const parsed = parseRequest(request); assert.ok(parsed); responseResult(result, request.id, parsed); }
+    if (result.ok) { const parsed = parseRequest(request); assert.ok(parsed); responseResult(result, request.id, parsed.command, parsed.args, parsed.hubId); }
     return result;
   };
   try {

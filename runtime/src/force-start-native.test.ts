@@ -90,7 +90,7 @@ test("serve --force discards incompatible work offline and durably unlocks worke
       for (let i = 0; !log.includes("hub listening"); i++) {
         assert.ok(i < 250 && hub.exitCode === null && hub.signalCode === null, log); await new Promise(r => setTimeout(r, 20));
       }
-      assert.equal((await hubCommand(port, "status") as { hubId: string }).hubId, hubId);
+      assert.equal((await hubCommand(port, "status", {})).hubId, hubId);
       for (const host of hosts) assert.ok(await hubCommand(port, "create_task", { machineId: host.machineId, title: "Unlocked", cwd: state, requestId: randomUUID() }, hubId));
       assert.equal(await exchange("probe", { ...prepared, id: randomUUID() }), "supported", "released receipt does not own future upgrades");
       assert.equal(await exchange("commit", { ...prepared, client: { ...prepared.client, executable: "/wrong" } }), "deferred");

@@ -8,6 +8,7 @@ import { encodeFrame, MAX_FRAME_BYTES } from "./protocol.js";
 import { HubError, responseFrame, responseResult } from "./responses.js";
 
 const success = { version: 1, id: "exact-id", ok: true, result: { submissionId: "9" } };
+const admit = { chatId: "2", requestId: "admit-request", text: "hello", mode: "steer" } as const;
 const failure = { version: 1, id: "exact-id", ok: false, error: { code: "future_code", message: "Read the original outcome" } };
 const unpack = (frame: Buffer): unknown => {
   assert.equal(frame.readUInt32BE(), frame.length - 4);
@@ -16,14 +17,14 @@ const unpack = (frame: Buffer): unknown => {
 };
 
 test("response envelopes require exact transport identity before exposing results or errors", () => {
-  assert.deepEqual(responseResult(success, "exact-id"), success.result);
-  // Payloads remain opaque at this boundary. They are not command-specific ACKs.
-  assert.equal(responseResult({ ...success, result: null }, "exact-id"), null);
-  assert.throws(() => responseResult(failure, "exact-id"), (error) => error instanceof HubError && error.code === "future_code" && error.message === failure.error.message);
+  assert.deepEqual(responseResult(success, "exact-id", "admit", admit, undefined), success.result);
+  // After identity, the result must pass the command's table row.
+  assert.throws(() => responseResult({ ...success, result: null }, "exact-id", "admit", admit, undefined), /^Error: Invalid admit response; request outcome unconfirmed$/);
+  assert.throws(() => responseResult(failure, "exact-id", "admit", admit, undefined), (error) => error instanceof HubError && error.code === "future_code" && error.message === failure.error.message);
   for (const value of [null, [], { ok: true, result: success.result }, { ...success, version: 2 }, { ...success, id: "other-id" }, { ...success, ok: 1 }, { ...success, error: failure.error }, { ...failure, result: {} }, { ...failure, id: "other-id" }, { ...failure, error: { message: "PRIVATE_INVALID_MESSAGE" } }]) {
-    assert.throws(() => responseResult(value, "exact-id"), (error) => error instanceof Error && !(error instanceof HubError) && /not acknowledged/.test(error.message) && !error.message.includes("PRIVATE"));
+    assert.throws(() => responseResult(value, "exact-id", "admit", admit, undefined), (error) => error instanceof Error && !(error instanceof HubError) && /not acknowledged/.test(error.message) && !error.message.includes("PRIVATE"));
   }
-  assert.throws(() => responseResult(success, "EXACT-ID"), /not acknowledged/);
+  assert.throws(() => responseResult(success, "EXACT-ID", "admit", admit, undefined), /not acknowledged/);
 });
 
 test("serialized response egress rejects missing/toJSON/private errors and separates oversized output", () => {

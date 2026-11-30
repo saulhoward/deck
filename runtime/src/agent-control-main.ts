@@ -2,21 +2,20 @@
 // selected and pinned; this helper never falls back or starts a runtime.
 import { hereContext, hereTransport, currentHereRecord, adoptHere, inspectHereRegistration } from "./here-adoption.js";
 import { randomUUID } from "node:crypto";
-import { hubCommand } from "./hub-client.js";
+import { call, hubCommand } from "./hub-client.js";
 import { launcherCommand, rexLauncherTarget } from "./launcher-client.js";
 import { LauncherDrafts } from "./launcher-drafts.js";
-import { validStatusSnapshot, type LauncherRequest, type LauncherTask, type ChatListPage } from "./generated/contracts.js";
+import type { LauncherRequest, LauncherTask } from "./generated/contracts.js";
 import { displayText } from "./tui-session.js";
 import { startupIndexes, bootstrapPath, startupRecord, StartupFiles, finishStartup, missing } from "./agent-storage.js";
 import { AgentWizard, wizardTransport } from "./agent-wizard.js";
-import { attachedCommand } from "./attached-client.js";
+import { attachedSend } from "./attached-client.js";
 const [kind, selected, action, root, value, ...extra] = process.argv.slice(2);
 async function main() {
   if (extra.length || !selected || !root?.startsWith("/") || !["local", "worker"].includes(kind ?? "") || !["ready", "prepare", "upgrade-ready", "list", "resume", "attach", "drafts", "discard", "discard-startup", "recover", "here-context", "here-adopt"].includes(action ?? "") || ((action === "here-context" || action === "here-adopt" || action === "resume" || action === "attach" || action === "discard" || action === "discard-startup" || action === "recover") !== (value !== undefined))) throw new Error("Invalid agent launch options");
   const port = kind === "local" ? Number(selected) : 52800;
   const remote = kind === "worker" ? await rexLauncherTarget(selected) : undefined;
-  const status = remote ? undefined : await hubCommand(port, "status");
-  const local = validStatusSnapshot(status) ? status : undefined;
+  const local = remote ? undefined : await hubCommand(port, "status", {});
   if (!remote && (!local?.machineId || local.chatId !== local.mainChatId || local.binding?.kind !== "main" || local.binding.machineId !== local.machineId || local.rexAdopt !== 1)) throw new Error("Local hub lacks automatic task startup; start the matching Deck build");
   const hubId: string = remote?.hubId ?? local!.hubId, machineId: string = remote?.machineId ?? local!.machineId!;
   const launch = async (request: LauncherRequest): Promise<any> => {
@@ -25,8 +24,8 @@ async function main() {
   };
   const page = async (after?: string): Promise<{ items: LauncherTask[]; next?: string }> => {
     if (remote) return launch({ version: 1, id: randomUUID(), command: "launch_list", args: after ? { after } : {} });
-    const result = await hubCommand(port, "list_chats", { limit: 25, ...(after ? { after } : {}) }, hubId) as ChatListPage;
-    return { items: result.items.filter((row: any) => row.kind === "task" && !row.parentChatId && row.machineId === machineId), ...(result.next ? { next: result.next } : {}) };
+    const result = await hubCommand(port, "list_chats", { limit: 25, ...(after ? { after } : {}) }, hubId);
+    return { items: result.items.filter(row => row.kind === "task" && !row.parentChatId && row.machineId === machineId), ...(result.next ? { next: result.next } : {}) };
   };
   if (action === "here-context" || action === "here-adopt") {
     const endpoint = { hubId, machineId, port: remote?.hubPort ?? port, ...(remote ? { workerSocket: remote.socket } : {}) };
@@ -111,8 +110,8 @@ async function main() {
   if (action === "attach") {
     // Read-only name resolution. Each subsequent attached command revalidates
     // the canonical task/worker scope; this does not grant a Rex allocation.
-    const observed = remote ? await attachedCommand(remote, task.chatId, "status", { chatId: task.chatId }, hubId).catch(() => { throw new Error("Task attachment unavailable through the selected worker; --here requires a supporting hub. No Rex terminal opened"); }) : await hubCommand(port, "status", { chatId: task.chatId }, hubId);
-    if (!validStatusSnapshot(observed) || observed.hubId !== hubId || observed.chatId !== task.chatId || observed.chatId === observed.mainChatId || observed.binding?.kind !== "task" || observed.binding.machineId !== machineId) throw new Error("Task attachment scope unavailable; no terminal opened");
+    const observed = remote ? await call(attachedSend(remote, task.chatId), "status", { chatId: task.chatId }, hubId).catch(() => { throw new Error("Task attachment unavailable through the selected worker; --here requires a supporting hub. No Rex terminal opened"); }) : await hubCommand(port, "status", { chatId: task.chatId }, hubId);
+    if (observed.hubId !== hubId || observed.chatId !== task.chatId || observed.chatId === observed.mainChatId || observed.binding?.kind !== "task" || observed.binding.machineId !== machineId) throw new Error("Task attachment scope unavailable; no terminal opened");
     process.stdout.write(JSON.stringify({ hubId, machineId, chatId: task.chatId })); return;
   }
   if ((await store.list()).length) throw new Error("Unresolved launcher request exists. Use --drafts and inspect the task before explicitly discarding that request; no open replayed");

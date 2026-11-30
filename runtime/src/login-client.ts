@@ -4,12 +4,16 @@ import { validLoginSnapshot } from "./status-login-contracts.js";
 import { validResult } from "./command-semantics.js";
 import { HubError } from "./responses.js";
 import { failurePolicy } from "./command-policy.js";
+import type { CommandArgs, CommandResult } from "./generated/contracts.js";
 
 export function loginJson(value: unknown): string {
   return JSON.stringify(value).replace(/[\u007f-\u009f]/g, (char) => `\\u${char.charCodeAt(0).toString(16).padStart(4, "0")}`);
 }
 
-export async function loginClient(command: (name: string, args?: Record<string, unknown>) => Promise<Record<string, unknown>>) {
+export type LoginCommand = "login_start" | "login_status" | "login_reply" | "login_cancel";
+// The hub's login commands, or an offline stand-in that answers only these.
+export type LoginCall = <K extends LoginCommand>(command: K, args: CommandArgs[K]) => Promise<CommandResult[K]>;
+export async function loginClient(command: LoginCall) {
   const requestId = randomUUID();
   const started = await command("login_start", { requestId });
   if (!validResult("login_start", { requestId }, started, undefined)) throw new Error("Invalid login start response; outcome unconfirmed");
@@ -25,7 +29,7 @@ export async function loginClient(command: (name: string, args?: Record<string, 
   try {
     while (!cancelled) {
       if (failure) throw failure;
-      const state = await command("login_status");
+      const state = await command("login_status", {});
       if (!validLoginSnapshot(state)) throw new Error("Invalid login status response; observation unchanged");
       if (!("id" in state) || state.id !== requestId) throw new Error("Login interaction was replaced");
       if (failure) throw failure;

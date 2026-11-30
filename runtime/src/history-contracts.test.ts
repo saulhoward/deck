@@ -16,8 +16,8 @@ test("history semantic fixtures agree with Zig and preserve original records", a
     const before = JSON.stringify(page);
     assert.equal(validFixtureReply({ command: "history", args }, page), valid, name);
     const request = fixtureRequest({ command: "history", args }), reply = { version: 1, id: "read", ok: true, result: page };
-    if (request && valid) assert.equal(responseResult(reply, "read", request), page);
-    else if (request) assert.throws(() => responseResult(reply, "read", request), /^Error: Invalid history response; cursor unchanged$/);
+    if (request && valid) assert.equal(responseResult(reply, "read", request.command, request.args, request.hubId), page);
+    else if (request) assert.throws(() => responseResult(reply, "read", request.command, request.args, request.hubId), /^Error: Invalid history response; cursor unchanged$/);
     assert.equal(JSON.stringify(page), before);
   }
   for (const args of [null, {}, { chatId: "1", limit: "2" }, { chatId: "1", after: "1\n" }]) assert.equal(validArgs("history", args), false);

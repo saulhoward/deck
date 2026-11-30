@@ -7,7 +7,7 @@ import { dirname, join, resolve } from "node:path";
 import { userInfo } from "node:os";
 import test from "node:test";
 import { DatabaseSync } from "node:sqlite";
-import { hubCommand } from "./hub-client.js";
+import { hubCommand, type Call } from "./hub-client.js";
 import { freeHubPort } from "./hub-port.test.support.js";
 import { validRexUuid, type RexBootstrapRecord } from "./generated/contracts.js";
 
@@ -71,7 +71,7 @@ for (const { remote, shell, wrapped, login } of variants) test(`native HERE ${re
   const port = await freeHubPort();
   const flags = ["--port", String(port), "--rex", rex!, "--server", endpoint(localHome), ...(remote ? ["--hub", endpoint(hubHome)] : ["--local"])];
   const servers: ChildProcess[] = [], terminals: Terminal[] = []; let hub: ChildProcess | undefined, errors = "", hubId = "";
-  const command = (name: string, args: Record<string, unknown> = {}): Promise<any> => hubCommand(port, name, args, hubId);
+  const command: Call = (name, args) => hubCommand(port, name, args, hubId);
   const capture = (t: Terminal) => rexCall(localHome, "capture", "--session", t.sessionId, "--block", t.blockId, "--trim", "--unwrap");
   // Drive the terminal's exact-byte input API (installed Rex names it `write`).
   // Unlike paste/send-key, this queues exact UTF-8 bytes (including Enter).
@@ -172,7 +172,7 @@ for (const { remote, shell, wrapped, login } of variants) test(`native HERE ${re
     const status = await until(() => command("rex_status", { chatId }), s => s.status === "allocated");
     const metadata = await until(async () => rexDocument(chatId), d => d?.startup?.blockId === t.blockId);
     assert.equal(metadata.binding.blockId, metadata.startup.blockId, "canonical startup observation matched");
-    const b = status.binding;
+    const b = status.binding!;
     assert.equal(b.sessionId, t.sessionId); assert.equal(b.windowId, t.windowId); assert.equal(b.blockId, t.blockId); assert.equal(b.cwd, cwd);
     const ids = (await readdir(join(client, "startups"))).filter(validRexUuid);
     const records: RexBootstrapRecord[] = [];
@@ -220,7 +220,7 @@ for (const { remote, shell, wrapped, login } of variants) test(`native HERE ${re
     // with a hub running another path correctly fails the allocation scope.
     hub = spawn(clientDeck, ["serve", "--mock", "--directory", join(root, "hub"), "--port", String(port)], { env: envFor(hubHome), cwd: invoking });
     hub.stdout!.resume(); hub.stderr!.on("data", b => { errors = (errors + String(b)).slice(-6000); });
-    const connected: any = await until(() => hubCommand(port, "status").catch(() => undefined), Boolean); hubId = connected.hubId;
+    const connected: any = await until(() => hubCommand(port, "status", {}).catch(() => undefined), Boolean); hubId = connected.hubId;
     const fresh = await openShell("create", []);
     const before = await topology(); await start(fresh);
     await waitScreen(fresh, "Create a task");
@@ -231,10 +231,10 @@ for (const { remote, shell, wrapped, login } of variants) test(`native HERE ${re
     await input(fresh, problem); await waitScreen(fresh, problem);
     await input(fresh, "\r"); await input(fresh, description); await input(fresh, "\r");
     await waitScreen(fresh, "Create & attach here");
-    assert.equal((await command("list_chats")).items.length, 1);
+    assert.equal((await command("list_chats", {})).items.length, 1);
     await input(fresh, "\r"); await waitScreen(fresh, "Enter to send");
-    const page = await command("list_chats"), task = page.items.find((c: any) => c.kind === "task"); assert.ok(task); assert.equal(page.items.length, 2);
-    assert.deepEqual((await command("status", { chatId: task.chatId })).binding.brief, { problem, description });
+    const page = await command("list_chats", {}), task = page.items.find((c: any) => c.kind === "task"); assert.ok(task); assert.equal(page.items.length, 2);
+    assert.deepEqual((await command("status", { chatId: task.chatId })).binding!.brief, { problem, description });
     const parent = await allocated(fresh, task.chatId, work);
     if (interactive) {
       const state = await processState(fresh);
@@ -250,12 +250,12 @@ for (const { remote, shell, wrapped, login } of variants) test(`native HERE ${re
     // cwd. Adoption must use the task workspace, never the invoking shell cwd.
     const saved: any = await command("create_task", { requestId: randomUUID(), title: "Saved HERE resume", machineId: task.machineId, cwd: work, problem: "Saved resume brief", description: "No replay" });
     assert.equal((await command("rex_status", { chatId: saved.chatId })).status, "unallocated");
-    const savedTask = (await command("list_chats")).items.find((c: any) => c.chatId === saved.chatId);
-    const resumed = await openShell("resume", ["--resume", savedTask.agentName], invoking);
+    const savedTask = (await command("list_chats", {})).items.find((c: any) => c.chatId === saved.chatId);
+    const resumed = await openShell("resume", ["--resume", savedTask!.agentName!], invoking);
     const beforeResume = await topology(); await start(resumed); await waitScreen(resumed, "Enter to send");
     await allocated(resumed, saved.chatId, work);
     assert.deepEqual(await topology(), beforeResume, "HERE resume does not issue Rex new/run"); await noInput(saved.chatId);
-    assert.equal((await command("status", { chatId: saved.chatId })).binding.cwd, work);
+    assert.equal((await command("status", { chatId: saved.chatId })).binding!.cwd, work);
 
     // Drive the ACTUAL parent's command mode, not a bridge mock. The command
     // creates an independently allocated child without selecting it or sending
@@ -266,13 +266,13 @@ for (const { remote, shell, wrapped, login } of variants) test(`native HERE ${re
     await input(fresh, `:new-child ${childProblem}`); await waitScreen(fresh, `:new-child ${childProblem}`); await input(fresh, "\r");
     await waitScreen(fresh, "Child TUI opening");
     const parentScreen = await capture(fresh); assert.ok(parentScreen.includes(prompt));
-    const childPage = await command("list_chats");
+    const childPage = await command("list_chats", {});
     const child = childPage.items.find((c: any) => c.managedParentChatId === task.chatId); assert.ok(child, JSON.stringify(childPage));
     const childAllocation = await until(() => command("rex_status", { chatId: child.chatId }), s => s.status === "allocated");
-    await until(async () => rexDocument(child.chatId), d => d?.startup?.blockId === childAllocation.binding.blockId);
-    assert.notEqual(childAllocation.binding.blockId, fresh.blockId); assert.equal(childAllocation.binding.sessionId, fresh.sessionId); assert.equal(childAllocation.binding.cwd, work);
+    await until(async () => rexDocument(child.chatId), d => d?.startup?.blockId === childAllocation.binding!.blockId);
+    assert.notEqual(childAllocation.binding!.blockId, fresh.blockId); assert.equal(childAllocation.binding!.sessionId, fresh.sessionId); assert.equal(childAllocation.binding!.cwd, work);
     assert.equal(child.machineId, task.machineId);
-    assert.equal((await command("status", { chatId: child.chatId })).binding.brief.problem, childProblem);
+    assert.equal((await command("status", { chatId: child.chatId })).binding!.brief!.problem, childProblem);
     assert.deepEqual(await command("rex_status", { chatId: task.chatId }), parent.status, "child opening never replaces its parent");
     const afterChild = await topology();
     assert.equal(afterChild.length, beforeResume.length, "child opens in the parent's existing session");
@@ -284,7 +284,7 @@ for (const { remote, shell, wrapped, login } of variants) test(`native HERE ${re
 
     const refused = async (name: string, extra: string[], hints: Record<string, string | null>, expected: RegExp, nestedLogin = false) => {
       const t = await openShell(name, extra, invoking, hints, nestedLogin);
-      const topologyBefore = await topology(), starts = await startupBytes(), tasks = await command("list_chats"), allocation = await command("rex_status", { chatId: task.chatId }), metadata = rexDocument(task.chatId);
+      const topologyBefore = await topology(), starts = await startupBytes(), tasks = await command("list_chats", {}), allocation = await command("rex_status", { chatId: task.chatId }), metadata = rexDocument(task.chatId);
       await start(t);
       if (nestedLogin) {
         const intermediatePid = Number(await until(() => readFile(join(t.directory, "intermediate.pid"), "utf8").catch(() => ""), Boolean));
@@ -314,11 +314,11 @@ for (const { remote, shell, wrapped, login } of variants) test(`native HERE ${re
       assert.match(refusal, expected);
       assert.doesNotMatch(screen, /Create a task/, "refusal happens before the task form");
       assert.deepEqual(await topology(), topologyBefore); assert.deepEqual(await startupBytes(), starts, "refusal preserves durable startup bytes");
-      assert.deepEqual(await command("list_chats"), tasks, "refused create makes no task");
+      assert.deepEqual(await command("list_chats", {}), tasks, "refused create makes no task");
       assert.deepEqual(await command("rex_status", { chatId: task.chatId }), allocation);
       assert.deepEqual(rexDocument(task.chatId), metadata, "allocation/startup metadata unchanged");
     };
-    await refused("conflict", ["--resume", (await command("status", { chatId: task.chatId })).binding.agentName], {}, /agent startup refused/);
+    await refused("conflict", ["--resume", (await command("status", { chatId: task.chatId })).binding!.agentName!], {}, /agent startup refused/);
     await refused("partial", [], { REX_SESSION: null }, /agent startup refused/);
     await refused("malformed", [], { REX_BLOCK: "block:short" }, /agent startup refused/);
     await refused("foreign", [], { REX_SESSION: fresh.sessionId, REX_BLOCK: fresh.blockId }, /agent startup refused/);
@@ -335,13 +335,13 @@ for (const { remote, shell, wrapped, login } of variants) test(`native HERE ${re
     assert.doesNotThrow(() => process.kill(fresh.shellPid, 0));
     if (login) await loginIdentities(fresh);
     const inspection = await command("rex_inspect", { chatId: task.chatId });
-    assert.equal(inspection.observation.state, "client_exited");
+    assert.equal(inspection.observation!.state, "client_exited");
     assert.deepEqual(await command("rex_status", { chatId: task.chatId }), parent.status);
     await noInput(task.chatId);
     // A prior registration still exists after the old client exits. Explicit
     // force opens a writable attachment, not a second registration or a replay.
     if (shell === "script") {
-      const forced = await openShell("forced", ["--resume", task.agentName, "--force"], invoking);
+      const forced = await openShell("forced", ["--resume", task.agentName!, "--force"], invoking);
       const starts = await startupBytes(), layout = await topology();
       await start(forced); await waitScreen(forced, "Enter to send");
       assert.ok(!(await capture(forced)).includes(prompt));

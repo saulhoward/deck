@@ -26,7 +26,7 @@ export function validLaunchResponse(value: unknown, request: LauncherRequest, hu
       try {
         const reply: unknown = JSON.parse(r.body);
         if (!validResponseEnvelope(reply) || reply.id !== inner.id) return false;
-        if (reply.ok) responseResult(reply, inner.id, inner);
+        if (reply.ok) responseResult(reply, inner.id, inner.command, inner.args, inner.hubId);
         return true;
       } catch { return false; }
     }

@@ -31,7 +31,7 @@ function ipc(runtime: DeckRuntime) {
       const reply = frame.value as ResponseEnvelope;
       assert.equal(reply.id, request.id);
       if (reply.ok) { // Validate the actual serialized ACK, not just dispatch's object.
-        const parsed = parseRequest(request); assert.ok(parsed); responseResult(reply, request.id, parsed);
+        const parsed = parseRequest(request); assert.ok(parsed); responseResult(reply, request.id, parsed.command, parsed.args, parsed.hubId);
       }
       return reply;
     },

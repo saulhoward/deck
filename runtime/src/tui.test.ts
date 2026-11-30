@@ -12,6 +12,7 @@ import { DraftStore } from "./drafts.js";
 import { hubCommand } from "./hub-client.js";
 import { displayText, thinkingUsage, TuiSession, validRequest, validReply } from "./tui-session.js";
 import type { ActivitySnapshot, HistoryEntry, ModelSettingsChange, ModelSettingsSnapshot, TuiRequest } from "./generated/contracts.js";
+import { fakeCall } from "./hub-request.test.support.js";
 
 async function fixture(withProgramStatus = false, withStyle = false, withTools = false, history: { newest?: number, pageSize?: number, hidden?: (id: number) => boolean } = {}) {
   const local = await clientEnv(); const requests: any[] = []; let loss = false, malformed = false, oversized = false, hang = false;
@@ -134,12 +135,13 @@ test("TUI adapter holds bounded canonical pages, samples independently, reduces 
 test("a fitting history reply without optional samples cannot replay an old live preview", async () => {
   const local = await clientEnv();
   let includeSample = true;
-  const session = new TuiSession(async name => {
-    if (name === "status") return { hubId: "00000000-0000-4000-8000-0000000000aa", chatId: "1", mainChatId: "1", tools: "offline" };
+  const session = new TuiSession(fakeCall(async name => {
+    if (name === "status") return { hubId: "00000000-0000-4000-8000-0000000000aa", chatId: "1", mainChatId: "1", tools: "offline", toolInventoryStatus: "unavailable" };
     if (name === "model_settings") return modelSettings("00000000-0000-4000-8000-0000000000aa", "1");
     assert.equal(name, "history");
-    return { items: [], ...(includeSample ? { activity: { busy: true, queued: 1, tools: [{ status: "running", name: "bash" }, { status: "done", name: "read" }, { status: "running", name: "bash" }, { status: "running", name: "mcp_service" }] }, progress: { generation: { text: "partial" } } } : {}) };
-  }, undefined, undefined, local.env.DECK_CLIENT_STATE_DIRECTORY);
+    const tool = (callId: string, status: "running" | "done", name: string) => ({ callId, name, status, nested: false });
+    return { items: [], ...(includeSample ? { activity: { chatId: "1", busy: true, queued: 1, tools: [tool("1", "running", "bash"), tool("2", "done", "read"), tool("3", "running", "bash"), tool("4", "running", "mcp_service")], omittedTools: 0, compactions: 0, compactionFailed: false }, progress: { version: 1, chatId: "1", provisional: true, runTaskId: "5", generation: { attempt: 1, phase: "generating", text: "partial" } } } : {}) };
+  }), undefined, undefined, local.env.DECK_CLIENT_STATE_DIRECTORY);
   try {
     const first = await session.handle({ version: 1, id: "1", action: "poll" });
     assert.equal(first.preview, "partial"); assert.deepEqual(first.activeTools, ["bash", "mcp_service"]);
@@ -154,20 +156,21 @@ test(":agentsmd keeps the source/binding on lost admission; polls only the recei
   const binding = { machineId: "assigned", cwd: "/work" };
   const admissions: Record<string, unknown>[] = [];
   let terminal = false, applied = false, available = false, taskId = "20";
-  const session = new TuiSession(async (name, args, expected) => {
-    if (name === "status") return { hubId: "00000000-0000-4000-8000-0000000000aa", mainChatId: "1", chatId: "1", binding, tools: "native", toolInventoryStatus: "ready", toolInventory: { chatId: "1", builtins: [], mcp: [], ...(applied ? { agentsMdLoaded: true } : {}) } };
+  const session = new TuiSession(fakeCall(async (name, args, expected) => {
+    if (name === "status") return { hubId: "00000000-0000-4000-8000-0000000000aa", mainChatId: "1", chatId: "1", binding, tools: "native-files + bash", toolInventoryStatus: "ready", toolInventory: { chatId: "1", builtins: [], mcp: [], ...(applied ? { agentsMdLoaded: true } : {}) } };
     assert.equal(expected, "00000000-0000-4000-8000-0000000000aa");
     if (name === "model_settings") return modelSettings("00000000-0000-4000-8000-0000000000aa", "1");
     if (name === "history") return { items: [] };
     if (name === "import_instructions") {
       admissions.push(args); assert.deepEqual((await store.load(String(args.requestId))).request, { kind: "instructions", ...args });
       if (admissions.length === 1) throw new Error("ACK lost");
-      return { taskId };
+      return { chatId: "1", requestId: args.requestId, taskId, admitted: true, completion: "not_waited" };
     }
     assert.equal(name, "instruction_status"); assert.deepEqual(args, { chatId: "1", taskId });
     if (!available) throw new Error("read unavailable");
-    return { import: { taskId, state: terminal ? "terminal" : "running", ...(terminal ? { result: applied ? { status: "applied", source: { path: "~/.codex/AGENTS.md" } } : { status: "rejected", reason: "not_found" } } : {}) } };
-  }, undefined, undefined, local.env.DECK_CLIENT_STATE_DIRECTORY);
+    const source = { machineId: binding.machineId, cwd: binding.cwd, path: "~/.codex/AGENTS.md", sha256: "0".repeat(64), bytes: 1, taskId };
+    return { version: 1, chatId: "1", source: null, import: { taskId, state: terminal ? "terminal" : "running", ...(terminal ? { outcome: "completed", result: applied ? { status: "applied", source } : { status: "rejected", reason: "not_found" } } : {}) } };
+  }), undefined, undefined, local.env.DECK_CLIENT_STATE_DIRECTORY);
   const act = (action: TuiRequest["action"]) => session.handle({ version: 1, id: "1", action });
   try {
     await act("poll");
@@ -540,7 +543,7 @@ test("real PTY: default hub explicitly loads symlinked personal AGENTS.md, prese
   try {
     let status: any;
     for (let i = 0; i < 100; i++) {
-      try { status = await hubCommand(port, "status"); break; } catch { await new Promise((resolve) => setTimeout(resolve, 25)); }
+      try { status = await hubCommand(port, "status", {}); break; } catch { await new Promise((resolve) => setTimeout(resolve, 25)); }
     }
     assert.ok(status, errors); assert.match(status.binding.agentName, /^[a-z]+$/);
     assert.equal(JSON.parse(await readFile(join(directory, "config.json"), "utf8")).machine_id, status.machineId);
@@ -1279,14 +1282,14 @@ test("admitted inputs remain distinct from history and drafts until an exact ret
   const admissions: Record<string, any>[] = [];
   let items: any[] = [{ id: 1, kind: "deck.input", data: { text: "same text", requestId: "old" } }];
   let failRead = false, loseAck = false;
-  const session = new TuiSession(async (name, args) => {
-    if (name === "status") return { hubId: "00000000-0000-4000-8000-0000000000aa", chatId: "1", mainChatId: "1", tools: "offline" };
+  const session = new TuiSession(fakeCall(async (name, args) => {
+    if (name === "status") return { hubId: "00000000-0000-4000-8000-0000000000aa", chatId: "1", mainChatId: "1", tools: "offline", toolInventoryStatus: "unavailable" };
     if (name === "model_settings") return modelSettings("00000000-0000-4000-8000-0000000000aa", "1");
     if (name === "admit") { admissions.push(args); if (loseAck) throw new Error("Lost ACK"); return { submissionId: "9" }; }
-    if (name === "history") { if (failRead) throw new Error("Read failed"); return { items, activity: { chatId: "1", busy: false, queued: 0, tools: [] } }; }
-    if (name === "activity") return { chatId: "1", busy: false, queued: 0, tools: [] };
+    if (name === "history") { if (failRead) throw new Error("Read failed"); return { items, activity: { chatId: "1", busy: false, queued: 0, tools: [], omittedTools: 0, compactions: 0, compactionFailed: false } }; }
+    if (name === "activity") return { chatId: "1", busy: false, queued: 0, tools: [], omittedTools: 0, compactions: 0, compactionFailed: false };
     assert.equal(name, "progress"); return { version: 1, chatId: "1", provisional: true };
-  }, undefined, undefined, local.env.DECK_CLIENT_STATE_DIRECTORY);
+  }), undefined, undefined, local.env.DECK_CLIENT_STATE_DIRECTORY);
   let sequence = 0;
   const act = (action: TuiRequest["action"], text?: string, hold?: boolean) => session.handle({ version: 1, id: String(++sequence), action, ...(text === undefined ? {} : { text }), ...(hold === undefined ? {} : { hold }) });
   try {

@@ -39,8 +39,8 @@ test("shared Rex open/read contracts reject malformed replies at serialized egre
     const frame = responseFrame({ version: 1, id: "test", ok: true, result: fixture.result }, request);
     const reply = JSON.parse(frame.subarray(4).toString());
     assert.equal(reply.ok, fixture.valid, fixture.name);
-    if (fixture.valid) assert.deepEqual(responseResult(reply, "test", request), fixture.result);
-    else { assert.equal(reply.error.code, "invalid_response"); assert.doesNotMatch(JSON.stringify(reply), /PRIVATE/); assert.throws(() => responseResult({ version: 1, id: "test", ok: true, result: fixture.result }, "test", request)); }
+    if (fixture.valid) assert.deepEqual(responseResult(reply, "test", request.command, request.args, request.hubId), fixture.result);
+    else { assert.equal(reply.error.code, "invalid_response"); assert.doesNotMatch(JSON.stringify(reply), /PRIVATE/); assert.throws(() => responseResult({ version: 1, id: "test", ok: true, result: fixture.result }, "test", request.command, request.args, request.hubId)); }
   }
   const args = { chatId: "2", requestId: uuid, port: 52800, target };
   assert.ok(validArgs("rex_open", args));

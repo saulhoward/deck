@@ -13,6 +13,7 @@ import { hubCommand } from "./hub-client.js";
 import { partBytes } from "./tui-content.js";
 import { TuiSession, validReply, validRequest } from "./tui-session.js";
 import type { HistoryEntry, MessageContentPage, TuiRequest } from "./generated/contracts.js";
+import { fakeCall } from "./hub-request.test.support.js";
 
 const binary = process.env.DECK_TEST_BINARY;
 const selection = "SELECT MESSAGE";
@@ -198,10 +199,10 @@ test("TUI adapter: full-message chunks are scoped transient replies, preserving 
     await store.save(draft);
     const path = join(store.directory, `${draft.requestId}.json`), savedBytes = await readFile(path);
     let corruption: Partial<MessageContentPage> | undefined;
-    const session = new TuiSession(async (command, args, expected) => {
+    const session = new TuiSession(fakeCall(async (command, args, expected) => {
       const result = await hubCommand(f.port, command, args, expected);
       return command === "message_content" && corruption ? { ...(result as MessageContentPage), ...corruption } : result;
-    }, undefined, undefined, f.local.env.DECK_CLIENT_STATE_DIRECTORY);
+    }), undefined, undefined, f.local.env.DECK_CLIENT_STATE_DIRECTORY);
     let id = 0;
     const act = (action: TuiRequest["action"], args: Partial<TuiRequest> = {}) => session.handle({ version: 1, id: String(++id), action, ...args });
     await act("poll");
@@ -228,7 +229,7 @@ test("TUI adapter: full-message chunks are scoped transient replies, preserving 
     for (const patch of [{ chatId: "2" }, { entryId: "0" }, { offset: -1 }, { text: "latest fallback" }]) assert.equal(validRequest({ ...exactRequest, ...patch }), false);
     for (const patch of [{ chatId: "2" }, { entryId: "21" }, { offset: 1 }, { next: 0 }, { totalBytes: 16777217 }, { sha256: "not-a-digest" }]) {
       corruption = patch;
-      await assert.rejects(act("messageContent", { entryId: "7", offset: 0 }), /Invalid full-message content/);
+      await assert.rejects(act("messageContent", { entryId: "7", offset: 0 }), /Invalid message_content response; observation unchanged/);
       assert.deepEqual(await act("poll", { hold: true }), before, "Invalid content must not disturb the viewport or draft");
     }
     assert.deepEqual(await readFile(path), savedBytes); assert.deepEqual((await store.load(draft.requestId)).request, draft);

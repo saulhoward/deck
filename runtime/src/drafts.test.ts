@@ -6,7 +6,7 @@ import test from "node:test";
 import { DraftStore, type Draft } from "./drafts.js";
 import { clientEnv } from "./client.test.env.js";
 import { LauncherDrafts } from "./launcher-drafts.js";
-import { taskCreationArgs, taskCreationCommand } from "./task-brief.js";
+import { taskCreation } from "./task-brief.js";
 
 test("ordinary and launcher drafts use the same user data root, not the old platform state root", t => {
   const check = (root: string) => {
@@ -133,10 +133,9 @@ test("legacy explicit task and managed drafts retain saved titles, exact optiona
       assert.equal(restored.kind, "task"); if (restored.kind !== "task") assert.fail("task expected");
       assert.equal(Object.hasOwn(restored, "title"), true);
       if (request.kind !== "task") assert.fail("task expected");
-      assert.equal(taskCreationCommand(restored), request.managedParentChatId === undefined ? "create_task" : "create_managed_child");
-      assert.deepEqual(taskCreationArgs(restored), { requestId: request.requestId, title: request.title,
+      assert.deepEqual(taskCreation(restored), { command: request.managedParentChatId === undefined ? "create_task" : "create_managed_child", args: { requestId: request.requestId, title: request.title,
         ...(request.managedParentChatId === undefined ? { machineId: request.machineId, cwd: request.cwd } : { parentChatId: request.managedParentChatId }),
-        ...(request.problem === undefined ? {} : { problem: request.problem }), ...(request.description === undefined ? {} : { description: request.description }) });
+        ...(request.problem === undefined ? {} : { problem: request.problem }), ...(request.description === undefined ? {} : { description: request.description }) } });
       await assert.rejects(store.save({ kind: "task", chatId: request.chatId, requestId: request.requestId, managedParentChatId: "2", problem: "Own problem", description: "" }), /conflicts/);
       assert.deepEqual(await readFile(path), bytes);
     }

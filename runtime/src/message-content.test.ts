@@ -41,7 +41,7 @@ async function fixture() {
     const request = { version: 1, id: randomUUID(), command: "message_content", args, hubId: runtime.hubId };
     input.write(encodeFrame(request)); const next = await iterator.next(); assert.equal(next.done, false);
     const reply = next.value as ResponseEnvelope;
-    if (reply.ok) { const parsed = parseRequest(request); assert.ok(parsed); responseResult(reply, request.id, parsed); }
+    if (reply.ok) { const parsed = parseRequest(request); assert.ok(parsed); responseResult(reply, request.id, parsed.command, parsed.args, parsed.hubId); }
     return reply;
   };
   const read = async (args: MessageContentArgs) => { const reply = await call(args); assert.ok(reply.ok, JSON.stringify(reply)); return reply.result as MessageContentPage; };
@@ -137,7 +137,7 @@ test("captured subagent message reads retain parent attachment authority and rec
       const outer = JSON.parse(await launcherResponse(f.runtime, f.options.binding.machineId, true, { connectionId: "a".repeat(64), id: "b".repeat(64), launcher: { hubId: f.runtime.hubId }, body: JSON.stringify({ version: 1, id: randomUUID(), command: "launch_task", args: { chatId: parentId, body: JSON.stringify(request) } }) }));
       if (!outer.ok) return outer;
       const reply = JSON.parse(outer.result.body), parsed = parseRequest(request);
-      if (reply.ok) { assert.ok(parsed); responseResult(reply, "read", parsed); } return reply;
+      if (reply.ok) { assert.ok(parsed); responseResult(reply, "read", parsed.command, parsed.args, parsed.hubId); } return reply;
     };
     const args = { chatId: parentId, childId: child!.chatId, operation: "message_content", options: { entryId: String(entry.id), offset: 0 } };
     const before = stored(f.path), admit = t.mock.method(f.runtime, "admit"), open = t.mock.method(f.runtime, "openTerminal");

@@ -7,10 +7,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { attachedRequest } from "./attachment-contracts.js";
-import { hubCommand, HubCallError } from "./hub-client.js";
+import { call, hubCommand, HubCallError } from "./hub-client.js";
+import { rawCall } from "./hub-request.test.support.js";
 import { FrameDecoder, encodeFrame } from "./protocol.js";
 import { HubError } from "./responses.js";
-import { taskCommand, taskScope } from "./task-client.js";
+import { taskScope, taskSend } from "./task-client.js";
 
 const hubId = "11111111-1111-4111-8111-111111111111";
 const requestId = "22222222-2222-4222-8222-222222222222";
@@ -56,8 +57,8 @@ test("task socket uses parentChatId only for managed creation and retains the pi
   });
   server.listen(path); await once(server, "listening");
   try {
-    await taskCommand(path, scope, "create_managed_child", create, hubId);
-    assert.deepEqual(await taskCommand(path, scope, "open_managed_child", open, hubId), ack);
+    await call(taskSend(path, scope), "create_managed_child", create, hubId);
+    assert.deepEqual(await call(taskSend(path, scope), "open_managed_child", open, hubId), ack);
     assert.deepEqual(requests.map(r => r.args), [create, open]);
     for (const [command, args] of [
       ["create_managed_child", { ...create, parentChatId: "1" }],
@@ -66,7 +67,7 @@ test("task socket uses parentChatId only for managed creation and retains the pi
       ["open_managed_child", { ...open, chatId: "1" }],
       ["open_managed_child", { ...open, chatId: "3", childId: "4" }],
       ["open_managed_child", { ...open, cwd: "/override" }],
-    ] as const) await assert.rejects(taskCommand(path, scope, command, args, hubId), (error: unknown) => {
+    ] as const) await assert.rejects(rawCall(taskSend(path, scope), command, args, hubId), (error: unknown) => {
       assert.ok(error instanceof HubCallError); assert.equal(error.policy.outcome, "not_sent"); return true;
     });
     assert.equal(requests.length, 2);

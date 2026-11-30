@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { DatabaseSync } from "node:sqlite";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
 import { DeckRuntime, ChatDoc } from "./deck.js";
-import { dispatchRaw } from "./hub-request.test.support.js";
+import { dispatchRaw, fakeCall } from "./hub-request.test.support.js";
 import { responseFrame, responseResult } from "./responses.js";
 import { parseRequest, validArgs, validResult } from "./command-semantics.js";
 import { TuiSession, validReply, validRequest } from "./tui-session.js";
@@ -23,7 +23,7 @@ async function fixture() {
     const raw = request(args), result = await dispatchRaw(raw, { runtime, caller: { kind: "hub" } }), req = parseRequest(raw);
     assert.ok(req);
     const encoded = JSON.parse(responseFrame({ version: 1, id: "read", ok: true, result }, req).subarray(4).toString());
-    return responseResult(encoded, "read", req) as any;
+    return responseResult(encoded, "read", req.command, req.args, req.hubId) as any;
   };
   return { root, path, runtime, parent, children, read, request, close: async () => { await runtime.close(); await rm(root, { recursive: true, force: true }); } };
 }
@@ -68,7 +68,7 @@ test("subagent wrapper validates both operation result and parent/child correlat
     const value = await f.read(args);
     for (const bad of [{ ...value, childId: f.children[1]!.chatId }, { ...value, parentChatId: child.chatId }, { ...value, operation: "progress" }, { ...value, result: { ...value.result, chatId: f.parent } }, { ...value, result: { ...value.result, busy: "yes" } }, { ...value, result: { ...value.result, subagents: { chatId: f.parent, items: [], hasMore: false } } }]) {
       assert.equal(validResult("subagent_view", request.args, bad, request.hubId), false);
-      assert.throws(() => responseResult({ version: 1, id: "read", ok: true, result: bad }, "read", request));
+      assert.throws(() => responseResult({ version: 1, id: "read", ok: true, result: bad }, "read", request.command, request.args, request.hubId));
       assert.equal(JSON.parse(responseFrame({ version: 1, id: "read", ok: true, result: bad }, request).subarray(4).toString()).ok, false);
     }
     for (const text of [child.name, child.name.toLowerCase()]) assert.ok(validRequest({ version: 1, id: "a", action: "subagent", text }));
@@ -85,7 +85,7 @@ for (const task of [false, true]) test(`TUI child inspection keeps ${task ? "att
     const calls: { command: string; args: Record<string, unknown> }[] = [];
     const draftRoot = join(f.root, "drafts"), store = new DraftStore(f.runtime.hubId, draftRoot);
     await store.save({ kind: "input", chatId: first.chatId, requestId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", text: "NEVER LOAD CHILD", mode: "steer" });
-    const session = new TuiSession(async (command, args, hubId) => { calls.push({ command, args }); return dispatchRaw({ version: 1, id: "read", command, args, hubId }, { runtime: f.runtime, caller: { kind: "hub" } }); }, parent, f.runtime.hubId, draftRoot);
+    const session = new TuiSession(fakeCall(async (command, args, hubId) => { calls.push({ command, args }); return dispatchRaw({ version: 1, id: "read", command, args, hubId }, { runtime: f.runtime, caller: { kind: "hub" } }); }), parent, f.runtime.hubId, draftRoot);
     if (task) await session.registerAttachment("a".repeat(32));
     const act = (action: TuiRequest["action"], fields = {}) => session.handle({ version: 1, id: "a", action, ...fields });
     await act("poll");
@@ -128,11 +128,11 @@ test("subagent navigation never loses unresolved parent drafts or uncertain sett
     const draftRoot = join(f.root, "drafts"), store = new DraftStore(f.runtime.hubId, draftRoot), id = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
     await store.save({ kind: "input", chatId: f.parent, requestId: id, text: "saved parent input", mode: "steer" });
     let subagentCalls = 0, settingsFail = true;
-    const session = new TuiSession(async (command, args, hubId) => {
+    const session = new TuiSession(fakeCall(async (command, args, hubId) => {
       if (command === "subagent_view") subagentCalls++;
       if (command === "model_settings" && settingsFail) throw new Error("Settings unavailable");
       return dispatchRaw({ version: 1, id: "read", command, args, hubId }, { runtime: f.runtime, caller: { kind: "hub" } });
-    }, f.parent, f.runtime.hubId, draftRoot);
+    }), f.parent, f.runtime.hubId, draftRoot);
     const action = (action: TuiRequest["action"], fields = {}) => session.handle({ version: 1, id: "a", action, ...fields });
     await assert.rejects(action("poll"), /Settings unavailable/);
     await assert.rejects(action("subagent", { text: f.children[0]!.name }), /saved requests\/settings/);
@@ -148,10 +148,10 @@ test("failed first child or return history leaves the previous renderer selectio
   const f = await fixture();
   try {
     let failChild = false, failParent = false;
-    const session = new TuiSession(async (command, args, hubId) => {
+    const session = new TuiSession(fakeCall(async (command, args, hubId) => {
       if ((failChild && command === "subagent_view" && args.operation === "history") || (failParent && command === "history")) throw new Error("History read failed");
       return dispatchRaw({ version: 1, id: "read", command, args, hubId }, { runtime: f.runtime, caller: { kind: "hub" } });
-    }, f.parent, f.runtime.hubId, join(f.root, "drafts"));
+    }), f.parent, f.runtime.hubId, join(f.root, "drafts"));
     const act = (action: TuiRequest["action"], fields = {}) => session.handle({ version: 1, id: "a", action, ...fields });
     await act("poll"); failChild = true;
     await assert.rejects(act("subagent", { text: f.children[0]!.name }), /History read failed/);

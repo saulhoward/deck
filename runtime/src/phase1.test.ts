@@ -14,7 +14,7 @@ import { validBrief, validForm } from "./task-brief.js";
 import { validHosts } from "./host-inventory.js";
 import { validRequest, TuiSession } from "./tui-session.js";
 import { validArgs } from "./command-semantics.js";
-import { dispatchRaw, validFixtureReply } from "./hub-request.test.support.js";
+import { dispatchRaw, fakeCall, validFixtureReply } from "./hub-request.test.support.js";
 import { validNativeRequest, validNativeResult } from "./native-contracts.js";
 import { groupedTasks } from "./task-groups.js";
 import { DraftStore } from "./drafts.js";
@@ -264,23 +264,23 @@ test("SIGKILL after report admission recovers the original provenance/receipt wi
 
 test("TUI form lost creation ACK keeps exact brief and identity; retry clears before separate Rex open", async () => {
   const directory = await mkdtemp(join(tmpdir(), "deck-form-")); const calls: { name: string; args: any }[] = [];
-  let lose = true;
-  const status = { rexOpen: 1, hostInventory: 1, hubId: "hub", mainChatId: "1", chatId: "1", tools: "native", binding: { machineId: local, cwd: "/saved" } };
-  const session = new TuiSession(async (name, args) => {
+  let lose = true; const hub = "00000000-0000-4000-8000-0000000000aa";
+  const status = { rexOpen: 1, hostInventory: 1, hubId: hub, mainChatId: "1", chatId: "1", tools: "offline", toolInventoryStatus: "unavailable", binding: { machineId: local, cwd: "/saved" } };
+  const session = new TuiSession(fakeCall(async (name, args) => {
     calls.push({ name, args });
     if (name === "status") return status;
-    if (name === "model_settings") return modelSettings("hub", "1");
+    if (name === "model_settings") return modelSettings(hub, "1");
     if (name === "history") return { items: [] };
     if (name === "list_hosts") return { sampledAtMs: 1, items: [{ machineId: worker, kind: "worker", rex: true, connection: "offline" }] };
     if (name === "create_task") { if (lose) { lose = false; throw new Error("ACK lost"); } return { chatId: "9", brief: { problem: args.problem, description: args.description } }; }
-    if (name === "rex_open") { assert.deepEqual(await new DraftStore("hub", directory).list(), []); throw new Error("Open lost"); }
+    if (name === "rex_open") { assert.deepEqual(await new DraftStore(hub, directory).list(), []); throw new Error("Open lost"); }
     throw new Error(name);
-  }, undefined, undefined, directory);
+  }), undefined, undefined, directory);
   try {
     const form = { title: "Exact title", machineId: worker, cwd: "/space path", problem: "  exact\n", description: "😀".repeat(300) };
     await session.handle({ version: 1, id: "0", action: "poll" });
     await assert.rejects(session.handle({ version: 1, id: "1", action: "create", taskForm: form }), /ACK lost/);
-    const store = new DraftStore("hub", directory), saved = (await store.list())[0]!;
+    const store = new DraftStore(hub, directory), saved = (await store.list())[0]!;
     assert.deepEqual((await store.load(saved.requestId)).request, { kind: "task", chatId: "1", requestId: saved.requestId, ...form });
     await assert.rejects(session.handle({ version: 1, id: "2", action: "create", taskForm: { title: "Other" } }), /Resolve saved/);
     await session.handle({ version: 1, id: "3", action: "retry" });

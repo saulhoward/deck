@@ -3,6 +3,7 @@ import test from "node:test";
 import { clientEnv, modelSettings } from "./client.test.env.js";
 import { TuiSession, validReply } from "./tui-session.js";
 import type { ActivitySnapshot, SubagentSnapshot } from "./generated/contracts.js";
+import { fakeCall } from "./hub-request.test.support.js";
 
 for (const taskMode of [false, true]) {
   test(`TUI subagents refresh in held/history windows and clear across omission/selection (${taskMode ? "task" : "hub"} client)`, async () => {
@@ -10,16 +11,16 @@ for (const taskMode of [false, true]) {
     let children: SubagentSnapshot | undefined = { chatId: "2", items: [{ chatId: "3", title: "Review\n\x1b]52;c;PRIVATE\x07code", agentName: "wintermute", status: { state: "working" } }], hasMore: false };
     let omitActivity = false;
     const machine = "a".repeat(32), hub = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
-    const session = new TuiSession(async (command, args) => {
+    const session = new TuiSession(fakeCall(async (command, args) => {
       calls.push({ command, args }); const chatId = String(args.chatId ?? "2");
-      if (command === "status") return { hubId: hub, mainChatId: "1", chatId, model: { provider: "mock", modelId: "echo" }, tools: "offline", binding: { kind: "task", title: "Parent", machineId: machine, cwd: "/saved" } };
+      if (command === "status") return { hubId: hub, mainChatId: "1", chatId, model: { provider: "mock", modelId: "echo" }, tools: "offline", toolInventoryStatus: "unavailable", binding: { kind: "task", title: "Parent", machineId: machine, cwd: "/saved" } };
       if (command === "model_settings") return modelSettings(hub, chatId);
       const activity: ActivitySnapshot = { chatId, busy: false, queued: 0, tools: [], omittedTools: 0, compactions: 0, compactionFailed: false, ...(children ? { subagents: children } : {}) };
       if (command === "history" || command === "activity") assert.equal(args.includeSubagents, true);
       if (command === "history") return { items: [{ id: args.before ? 9 : 10, kind: "deck.input", data: { text: "Retained" } }], next: args.before ? "9" : "10", ...(!omitActivity ? { activity } : {}) };
       if (command === "activity") return activity;
       assert.equal(command, "progress"); return { version: 1, chatId, provisional: true };
-    }, "2", hub, local.env.DECK_CLIENT_STATE_DIRECTORY);
+    }), "2", hub, local.env.DECK_CLIENT_STATE_DIRECTORY);
     let sequence = 0;
     const poll = (hold = false) => session.handle({ version: 1, id: String(++sequence), action: "poll", hold });
     try {

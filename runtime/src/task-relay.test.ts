@@ -12,14 +12,15 @@ import { ChatDoc, DeckRuntime } from "./deck.js";
 import { setup } from "./managed-child.test.support.js";
 import { RexDoc, type RexPlan } from "./rex-allocation.js";
 import { taskClientResponse } from "./remote-clients.js";
-import { taskCommand, taskScope } from "./task-client.js";
+import { taskSend, taskScope } from "./task-client.js";
+import { call } from "./hub-client.js";
 import { TuiSession, validRequest } from "./tui-session.js";
 import { dispatch } from "./ipc.js";
-import { dispatchRaw } from "./hub-request.test.support.js";
+import { dispatchRaw, fakeCall } from "./hub-request.test.support.js";
 import { validTaskTarget } from "./task-target.js";
 import { FrameDecoder, encodeFrame } from "./protocol.js";
 import { IMPLEMENTATION, model, provider, gate, within } from "./instructions.test.support.js";
-import type { TaskClientScope } from "./generated/contracts.js";
+import type { CommandArgs, HubCommand, TaskClientScope } from "./generated/contracts.js";
 const machine = "b".repeat(32), uuid = "12345678-1234-1234-1234-123456789abc";
 const target = { executable: "/tools/rex", server: "unix:///tmp/private-rex.sock", hostId: uuid, instanceId: uuid };
 async function fixture(managed = false) {
@@ -107,7 +108,7 @@ test("explicit task targets keep exact host/cwd/title and create once before sep
     for (const action of ["poll", "send", "configure", "select"]) assert.equal(validRequest({ version: 1, id: "1", action, taskTarget: target }), false);
     assert.equal(validRequest({ version: 1, id: "1", action: "create", text: "other title", taskTarget: target }), false);
     const calls: string[] = [];
-    const session = new TuiSession(async (command, args, hubId) => { calls.push(command); return dispatchRaw({ version: 1, id: randomUUID(), command, args, hubId }, { runtime: f.runtime, caller: { kind: "hub" } }); }, undefined, f.runtime.hubId, join(f.root, "drafts"));
+    const session = new TuiSession(fakeCall(async (command, args, hubId) => { calls.push(command); return dispatchRaw({ version: 1, id: randomUUID(), command, args, hubId }, { runtime: f.runtime, caller: { kind: "hub" } }); }), undefined, f.runtime.hubId, join(f.root, "drafts"));
     await session.handle({ version: 1, id: "1", action: "poll" });
     const state = await session.handle({ version: 1, id: "2", action: "create", taskTarget: target });
     assert.equal(state.chatId, String(f.runtime.main.id)); assert.equal(state.draft, null);
@@ -149,7 +150,7 @@ for (const managed of [false, true]) test(`${managed ? "managed child" : "ordina
     }).on("error", () => socket.destroy());
   });
   await new Promise<void>(r => server.listen(f.client.socket, r)); await chmod(f.client.socket, 0o600);
-  const session = new TuiSession((name, args, hub) => taskCommand(f.client.socket, f.scope, name, args, hub), f.chatId, f.runtime.hubId, join(f.root, "drafts"));
+  const session = new TuiSession((name, args, hub) => call(taskSend(f.client.socket, f.scope), name, args, hub), f.chatId, f.runtime.hubId, join(f.root, "drafts"));
   let id = 0; const act = (action: "poll" | "send" | "retry", text?: string) => session.handle({ version: 1, id: String(++id), action, ...(text === undefined ? {} : { text }) });
   try {
     await session.registerStartup(f.scope.allocationId, f.scope.blockId);
@@ -167,7 +168,7 @@ for (const managed of [false, true]) test(`${managed ? "managed child" : "ordina
     if (managed) assert.deepEqual((await f.runtime.history(String(f.parent.id))).items, [], "human input is not forwarded to the managed parent");
     assert.equal(f.plans.length, 1, "participation never allocates another terminal");
     await assert.rejects(session.handle({ version: 1, id: "nav", action: "tasks" }), /locked/);
-    await assert.rejects(taskCommand(f.client.socket, f.scope, "status", { chatId: String(f.runtime.main.id) }, f.runtime.hubId), /not sent/);
+    await assert.rejects(call(taskSend(f.client.socket, f.scope), "status", { chatId: String(f.runtime.main.id) }, f.runtime.hubId), /not sent/);
   } finally { for (const peer of peers) peer.destroy(); await new Promise<void>(r => server.close(() => r())); await f.close(); }
 });
 
@@ -186,7 +187,7 @@ for (const managed of [false, true]) test(`${managed ? "managed child" : "ordina
     }).on("error", () => socket.destroy());
   });
   await new Promise<void>(resolve => server.listen(f.client.socket, resolve)); await chmod(f.client.socket, 0o600);
-  const session = new TuiSession((name, args, hub) => taskCommand(f.client.socket, f.scope, name, args, hub), f.chatId, f.runtime.hubId, join(f.root, "drafts"));
+  const session = new TuiSession((name, args, hub) => call(taskSend(f.client.socket, f.scope), name, args, hub), f.chatId, f.runtime.hubId, join(f.root, "drafts"));
   const act = (action: import("./generated/contracts.js").TuiRequest["action"], fields = {}) => session.handle({ version: 1, id: randomUUID(), action, ...fields });
   try {
     await session.registerStartup(f.scope.allocationId, f.scope.blockId); await act("poll");
@@ -293,22 +294,22 @@ test("parent-pinned real task socket creates/opens a managed child in the same s
     }).on("error", () => socket.destroy());
   });
   await new Promise<void>(resolve => server.listen(f.client.socket, resolve)); await chmod(f.client.socket, 0o600);
-  const call = (command: string, args: Record<string, unknown>) => taskCommand(f.client.socket, f.scope, command, args, f.runtime.hubId);
+  const relay = <K extends HubCommand>(command: K, args: CommandArgs[K]) => call(taskSend(f.client.socket, f.scope), command, args, f.runtime.hubId);
   try {
     const parentRex = await f.runtime.harness.snapshot(RexDoc, f.chat.id, context);
     const args = { parentChatId: f.chatId, title: "Socket child", requestId: randomUUID() };
     assert.equal((await f.direct("create_managed_child", args)).ok, false, "startup still required");
-    await call("rex_startup", { chatId: f.chatId, allocationId: f.scope.allocationId, blockId: f.scope.blockId });
-    const child = await call("create_managed_child", args) as { chatId: string; parentChatId: string };
+    await relay("rex_startup", { chatId: f.chatId, allocationId: f.scope.allocationId, blockId: f.scope.blockId });
+    const child = await relay("create_managed_child", args);
     assert.equal(child.parentChatId, f.chatId);
-    assert.deepEqual(await call("create_managed_child", args), { ...child, brief: {} });
-    await assert.rejects(call("create_managed_child", { ...args, parentChatId: String(f.runtime.main.id) }), /not sent/);
+    assert.deepEqual(await relay("create_managed_child", args), { ...child, brief: {} });
+    await assert.rejects(relay("create_managed_child", { ...args, parentChatId: String(f.runtime.main.id) }), /not sent/);
     assert.equal((await f.direct("create_managed_child", { ...args, parentChatId: String(f.runtime.main.id) })).ok, false);
     const open = { chatId: f.chatId, childId: child.chatId, requestId: randomUUID(), port: 52800 };
-    await assert.rejects(call("open_managed_child", open), /unconfirmed/);
-    await call("status", { chatId: f.chatId });
+    await assert.rejects(relay("open_managed_child", open), /unconfirmed/);
+    await relay("status", { chatId: f.chatId });
     assert.equal(requests.filter(r => r.command === "open_managed_child").length, 1);
-    const recovered = await call("open_managed_child", open) as { ack: { taskId: string; chatId: string } };
+    const recovered = await relay("open_managed_child", open);
     await f.runtime.harness.waitForTask(Number(recovered.ack.taskId) as TaskId, context);
     assert.equal(recovered.ack.chatId, child.chatId); assert.equal(f.plans.length, 2);
     assert.equal(f.plans[1]!.sessionId, parentRex!.binding!.sessionId); assert.notEqual(f.plans[1]!.allocationId, parentRex!.allocationId);

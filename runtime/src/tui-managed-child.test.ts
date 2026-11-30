@@ -14,7 +14,8 @@ import { ChatDoc } from "./chat-doc.js";
 import { agentNameAlgorithms, lookupAgentName } from "./agent-names.js";
 import { ManagedChildRequest } from "./managed-child.js";
 import { briefInstructions } from "./task-brief.js";
-import { attachedCommand } from "./attached-client.js";
+import { attachedSend } from "./attached-client.js";
+import { call, type Call } from "./hub-client.js";
 import { DraftStore } from "./drafts.js";
 import { launcherResponse } from "./launcher-hub.js";
 import { setup } from "./managed-child.test.support.js";
@@ -22,7 +23,7 @@ import { FrameDecoder, encodeFrame } from "./protocol.js";
 import { taskClientResponse } from "./remote-clients.js";
 import { RexDoc, type RexPlan } from "./rex-allocation.js";
 import { namedChildren } from "./subagent-view.test.support.js";
-import { taskCommand, taskScope } from "./task-client.js";
+import { taskSend, taskScope } from "./task-client.js";
 import { TuiSession, TuiRequestNotSent, validRequest } from "./tui-session.js";
 import type { TuiRequest } from "./generated/contracts.js";
 
@@ -85,9 +86,8 @@ async function fixture(remote: boolean, managed = false, allocated = true) {
   const session = async (id = parentId) => {
     const doc = await runtime.harness.snapshot(RexDoc, (await runtime.chat(id)).id, context);
     const scope = doc?.binding ? taskScope(runtime.hubId, id, doc.allocationId, doc.binding.blockId) : undefined;
-    const command = (name: string, args: Record<string, unknown>, hubId?: string) => remote
-      ? taskCommand(client.socket, scope!, name, args, hubId)
-      : attachedCommand({ hubId: runtime.hubId, machineId: machine, socket: client.socket }, id, name, args, hubId);
+    const send = remote ? taskSend(client.socket, scope!) : attachedSend({ hubId: runtime.hubId, machineId: machine, socket: client.socket }, id);
+    const command: Call = (name, args, hubId) => call(send, name, args, hubId);
     const tui = new TuiSession(command, id, runtime.hubId, join(root, "drafts"), 52800);
     if (remote) await tui.registerStartup(scope!.allocationId, scope!.blockId); else await tui.registerAttachment(machine);
     await tui.handle({ version: 1, id: randomUUID(), action: "poll" }); // Observe current model settings before mutations.

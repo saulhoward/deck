@@ -20,7 +20,7 @@ test("generated administrative ACKs preserve requested-vs-drained and historical
   assert.equal(validArgs("stop", stop.args), true); assert.equal(validArgs("stop", { ...stop.args, extension: true }), false); assert.equal(validResult("stop", stop.args, { requested: true }, undefined), true);
   for (const value of [{}, { requested: false }, { requested: 1 }, { requested: true, drained: true }]) {
     assert.equal(validResult("stop", stop.args, value, undefined), false);
-    assert.throws(() => responseResult({ version: 1, id: "stop", ok: true, result: value }, "stop", stop), /^Error: Invalid stop response; request outcome unconfirmed$/);
+    assert.throws(() => responseResult({ version: 1, id: "stop", ok: true, result: value }, "stop", stop.command, stop.args, undefined), /^Error: Invalid stop response; request outcome unconfirmed$/);
   }
   const request = { version: 1, id: "startup", command: "rex_startup", hubId, args: startup } as const;
   assert.equal(validArgs("rex_startup", startup), true); assert.equal(validResult("rex_startup", startup, ack, hubId), true);
@@ -31,7 +31,7 @@ test("generated administrative ACKs preserve requested-vs-drained and historical
   }
   for (const change of [{ taskId: "9007199254740992" }, { taskId: 9 }, { historical: false }, { live: "running" }, { observation: "conflict" }, { private: "PRIVATE" }]) {
     const value = { ...ack, ...change }; assert.equal(validResult("rex_startup", startup, value, hubId), false);
-    assert.throws(() => responseResult({ version: 1, id: "startup", ok: true, result: value }, "startup", request), /^Error: Invalid rex_startup response; request outcome unconfirmed$/);
+    assert.throws(() => responseResult({ version: 1, id: "startup", ok: true, result: value }, "startup", request.command, request.args, request.hubId), /^Error: Invalid rex_startup response; request outcome unconfirmed$/);
     const frame = responseFrame({ version: 1, id: "startup", ok: true, result: value }, request);
     assert.equal(JSON.parse(frame.subarray(4).toString()).error.code, "invalid_response"); assert.doesNotMatch(frame.toString(), /PRIVATE/);
   }

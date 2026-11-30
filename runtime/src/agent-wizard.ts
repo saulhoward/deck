@@ -1,13 +1,12 @@
 // Creation intent -> durable task ACK -> exact native bootstrap adoption ->
 // allocation verification. The renderer never becomes a hub/task authority.
 import { randomUUID } from "node:crypto";
-import { hubCommand } from "./hub-client.js";
+import { call, hubCommand, type Call, type Send } from "./hub-client.js";
 import { launcherCommand } from "./launcher-client.js";
 import { StartupFiles, finishStartup, isHere, type StartupRecord } from "./agent-storage.js";
 import { briefFields, validBrief, validBriefBinding } from "./task-brief.js";
 import { validResult } from "./command-semantics.js";
-import { responseResult } from "./responses.js";
-import { validStatusSnapshot, validLauncherTaskReply, validAgentStartupDraft, validAgentWizardRequest, validAgentWizardResponse, validRexAdoptAck, type AgentStartupDraft, type AgentWizardRequest, type AgentWizardResponse, type LauncherRequest, type RexAdoptAck, type RexStatusSnapshot, validPiId } from "./generated/contracts.js";
+import { validLauncherTaskReply, validAgentStartupDraft, validAgentWizardRequest, validAgentWizardResponse, validRexAdoptAck, type AgentStartupDraft, type AgentWizardRequest, type AgentWizardResponse, type LauncherRequest, type RexAdoptAck, type RexStatusSnapshot, validPiId } from "./generated/contracts.js";
 export function validWizardRequest(value: unknown): value is AgentWizardRequest {
   return validAgentWizardRequest(value) && (value.action === "create" ? typeof value.problem === "string" && !!value.problem.trim() && validBrief({ problem: value.problem, ...(value.description === undefined ? {} : { description: value.description }) }) : value.problem === undefined && value.description === undefined);
 }
@@ -32,7 +31,7 @@ export async function startupDraft(record: StartupRecord, files: StartupFiles): 
   if (!validAgentStartupDraft(form) || (isHere(record) ? form.adoptionId !== undefined : !form.adoptionId) || form.bootstrapId !== record.id || form.hubId !== record.hubId || form.machineId !== record.machineId || form.cwd !== record.cwd || !form.problem.trim() || !validBriefBinding(form.title, form.cwd) || !validBrief(briefFields(form))) throw new Error("Invalid exact startup draft; nothing replayed");
   return form;
 }
-export type WizardTransport = { hub: (command: string, args: Record<string, unknown>) => Promise<any>; launcher: (request: LauncherRequest) => Promise<any> };
+export type WizardTransport = { hub: Call; launcher: (request: LauncherRequest) => Promise<any> };
 export function wizardTransport(record: StartupRecord, signal: AbortSignal): WizardTransport {
   return {
     hub: (command, args) => hubCommand(record.port, command, args, record.hubId, signal),
@@ -95,14 +94,13 @@ export class AgentWizard {
   private async advance(form: AgentStartupDraft): Promise<void> {
     const chatId = await this.creation(form);
     if (isHere(this.record)) {
-      const request = { version: 1 as const, id: randomUUID(), command: "status" as const, args: { chatId }, hubId: form.hubId };
-      let status: unknown;
-      if (this.record.workerSocket) {
-        const reply = await this.transport.launcher({ version: 1, id: randomUUID(), command: "launch_task", args: { chatId, body: JSON.stringify(request) } });
+      const attached: Send = async body => {
+        const reply = await this.transport.launcher({ version: 1, id: randomUUID(), command: "launch_task", args: { chatId, body } });
         if (!validLauncherTaskReply(reply) || reply.hubId !== form.hubId || reply.machineId !== form.machineId || reply.chatId !== chatId) throw new Error("Invalid attachment acknowledgement");
-        status = responseResult(JSON.parse(reply.body), request.id, request);
-      } else status = await this.transport.hub("status", { chatId });
-      if (!validStatusSnapshot(status) || status.hubId !== form.hubId || status.chatId !== chatId || chatId === status.mainChatId || status.binding?.kind !== "task" || status.binding.machineId !== form.machineId || status.binding.cwd !== form.cwd) throw new Error("Created task attachment scope changed");
+        return JSON.parse(reply.body);
+      };
+      const status = this.record.workerSocket ? await call(attached, "status", { chatId }, form.hubId) : await this.transport.hub("status", { chatId });
+      if (status.hubId !== form.hubId || status.chatId !== chatId || chatId === status.mainChatId || status.binding?.kind !== "task" || status.binding.machineId !== form.machineId || status.binding.cwd !== form.cwd) throw new Error("Created task attachment scope changed");
       this.attachment = { hubId: form.hubId, machineId: form.machineId, chatId };
       this.phase = "ready"; this.notice = "Task created. Attaching here; send a message when ready. No Rex allocation changed.";
       return;

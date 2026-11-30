@@ -11,6 +11,7 @@ import { hubCommand } from "./hub-client.js";
 import { flattenParts, partBytes } from "./tui-content.js";
 import { TuiSession, validReply } from "./tui-session.js";
 import type { HistoryEntry, TuiRequest, TuiSnapshot } from "./generated/contracts.js";
+import { fakeCall } from "./hub-request.test.support.js";
 
 const hubId = "00000000-0000-4000-8000-0000000000cc", answer = "Latest answer after the large tool results", followup = "Follow-up answer remains visible";
 async function fixture(count = 96) {
@@ -181,14 +182,14 @@ for (const count of [60, 96]) test(`TUI byte-limited older pages expose every re
 test("live polls retain observed messages across an overlapping window of tool results but never stitch across a gap", async () => {
   const local = await clientEnv();
   const items: HistoryEntry[] = [{ id: 1, kind: "deck.input", data: { text: "Initial request" } }, { id: 2, kind: "pi.assistant", model: [{ role: "assistant", content: [{ type: "text", text: "Initial reply" }] }] }];
-  const session = new TuiSession(async (name, args) => {
-    if (name === "status") return { hubId, mainChatId: "1", chatId: "1", tools: "native" };
+  const session = new TuiSession(fakeCall(async (name, args) => {
+    if (name === "status") return { hubId, mainChatId: "1", chatId: "1", tools: "offline", toolInventoryStatus: "unavailable" };
     if (name === "model_settings") return modelSettings(hubId, "1");
     assert.equal(name, "history"); const eligible = items.filter(e => !args.before || e.id < Number(args.before)).slice().reverse();
     const page = eligible.slice(0, 4); return { items: page, ...(page.length < eligible.length ? { next: String(page.at(-1)!.id) } : {}) };
-  }, undefined, undefined, local.env.DECK_CLIENT_STATE_DIRECTORY);
+  }), undefined, undefined, local.env.DECK_CLIENT_STATE_DIRECTORY);
   const poll = () => session.handle({ version: 1, id: "p", action: "poll" });
-  const tool = () => items.push({ id: items.length + 1, kind: "pi.tool-result", model: [{ role: "toolResult", toolName: "bash", content: [{ type: "text", text: `result ${items.length}` }] }] });
+  const tool = () => items.push({ id: items.length + 1, kind: "pi.tool-result", model: [{ role: "toolResult", toolName: "bash", isError: false, content: [{ type: "text", text: `result ${items.length}` }] }] });
   try {
     await poll();
     for (let i = 0; i < 100; i++) {
@@ -209,13 +210,13 @@ test("TUI wire budget also paginates many tiny parts without skipping hidden can
   const local = await clientEnv();
   try {
     const retained = Array.from({ length: 83 }, (_, i) => ({ id: (i + 1) * 5, kind: "pi.assistant", model: [{ role: "assistant", content: i % 10 === 0 ? [{ type: "thinking", thinking: "PRIVATE_REASONING" }] : Array.from({ length: 256 }, () => ({ type: "text", text: "x" })) }] }));
-    const session = new TuiSession(async (name, args) => {
-      if (name === "status") return { hubId, mainChatId: "1", chatId: "1", model: { provider: "mock", modelId: "echo" }, tools: "offline" };
+    const session = new TuiSession(fakeCall(async (name, args) => {
+      if (name === "status") return { hubId, mainChatId: "1", chatId: "1", model: { provider: "mock", modelId: "echo" }, tools: "offline", toolInventoryStatus: "unavailable" };
       if (name === "model_settings") return modelSettings(hubId, "1");
       assert.equal(name, "history");
       const eligible = retained.filter(entry => args.before === undefined || entry.id < Number(args.before)).reverse(), items = eligible.slice(0, Number(args.limit));
       return { items, ...(eligible.length > items.length ? { next: String(items.at(-1)!.id) } : {}) };
-    }, undefined, undefined, local.env.DECK_CLIENT_STATE_DIRECTORY);
+    }), undefined, undefined, local.env.DECK_CLIENT_STATE_DIRECTORY);
     let sequence = 0;
     const act = (action: "poll" | "older") => session.handle({ version: 1, id: String(++sequence), action });
     let page = await act("poll");

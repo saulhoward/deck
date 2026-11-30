@@ -1,9 +1,10 @@
 import { once } from "node:events";
 import { FrameDecoder, encodeFrame } from "./protocol.js";
-import { taskCommand, taskScope } from "./task-client.js";
+import { taskSend, taskScope } from "./task-client.js";
 import { displayText, TuiSession, TuiRequestNotSent, localSession, validRequest, validReply } from "./tui-session.js";
 import { validRexUuid, validMachineIdentity, validPiId, type TuiResponse } from "./generated/contracts.js";
-import { attachedCommand } from "./attached-client.js";
+import { attachedSend } from "./attached-client.js";
+import { call } from "./hub-client.js";
 import { validArgs } from "./command-semantics.js";
 import { bootstrapRecord, hereRecord, bootstrapPath, StartupFiles, finishStartup } from "./agent-storage.js";
 import { startupDraft } from "./agent-wizard.js";
@@ -44,8 +45,8 @@ if (hereStartup && (!here || here.hubId !== hubId || (attachMachine !== undefine
 // Transport authority never follows the renderer selection into a child.
 const attachedChatId = chatId;
 const session = attachMachine && workerSocket
-  ? new TuiSession((name, args, expected) => attachedCommand({ hubId: hubId!, machineId: attachMachine!, socket: workerSocket! }, attachedChatId!, name, args, expected, abort.signal), chatId, hubId, clientState, port)
-  : scope ? new TuiSession((name, args, expected) => taskCommand(workerSocket!, scope, name, args, expected, abort.signal), chatId, hubId, clientState, port) : localSession(port, chatId, hubId, abort.signal, clientState);
+  ? new TuiSession((name, args, expected) => call(attachedSend({ hubId: hubId!, machineId: attachMachine!, socket: workerSocket! }, attachedChatId!), name, args, expected, abort.signal), chatId, hubId, clientState, port)
+  : scope ? new TuiSession((name, args, expected) => call(taskSend(workerSocket!, scope), name, args, expected, abort.signal), chatId, hubId, clientState, port) : localSession(port, chatId, hubId, abort.signal, clientState);
 const mode = allocationId || attachMachine ? "task" : "hub";
 let hubChatId: string | undefined, inspectParentChatId: string | undefined;
 try {

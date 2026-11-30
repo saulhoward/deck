@@ -12,7 +12,8 @@ import { model, provider, IMPLEMENTATION, gate, within } from "./instructions.te
 import { setup } from "./managed-child.test.support.js";
 import { launcherResponse } from "./launcher-hub.js";
 import { validLaunchRequest, validLaunchResponse } from "./launcher-contracts.js";
-import { attachedCommand } from "./attached-client.js";
+import { attachedSend } from "./attached-client.js";
+import { call } from "./hub-client.js";
 import { TuiSession } from "./tui-session.js";
 import { DraftStore } from "./drafts.js";
 import { FrameDecoder, encodeFrame } from "./protocol.js";
@@ -110,7 +111,7 @@ for (const managed of [false, true]) test(`${managed ? "managed child" : "ordina
     }).on("error", () => socket.destroy());
   });
   await new Promise<void>(resolve => server.listen(f.target.socket, resolve)); await chmod(f.target.socket, 0o600);
-  const session = new TuiSession((command, args, hubId) => attachedCommand(f.target, f.chatId, command, args, hubId), f.chatId, f.runtime.hubId, join(f.root, "drafts"));
+  const session = new TuiSession((command, args, hubId) => call(attachedSend(f.target, f.chatId), command, args, hubId), f.chatId, f.runtime.hubId, join(f.root, "drafts"));
   const action = (action: "poll" | "send" | "retry", text?: string) => session.handle({ version: 1, id: randomUUID(), action, ...(text === undefined ? {} : { text }) });
   try {
     await session.registerAttachment(machine);

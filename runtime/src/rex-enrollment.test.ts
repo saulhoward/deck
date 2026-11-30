@@ -75,7 +75,7 @@ test("API14+ isolated Rex: automatic registration, assigned-worker reads/cancell
     await until(() => access(`${runtime}/server.sock`).then(() => true, () => false), Boolean);
     // No init, registry, machine-ID exchange, Tailscale executable, or login.
     startHub();
-    const status: any = await until(() => hubCommand(port, "status").catch(() => undefined), Boolean);
+    const status: any = await until(() => hubCommand(port, "status", {}).catch(() => undefined), Boolean);
     assert.equal(status.binding.cwd, hubWork);
     assert.equal((await stat(hubState)).mode & 0o777, 0o700);
     worker = spawn(deck!, ["worker", "rex", "--directory", workerState, "--hub", endpoint, "--rex", rex!, "--client", deck!, "--port", String(port)], { env, cwd: workerWork });
@@ -122,7 +122,7 @@ test("API14+ isolated Rex: automatic registration, assigned-worker reads/cancell
     assert.deepEqual(list.items.map((item: any) => item.chatId), [taskId, cancelledTask.chatId]);
     assert.equal(await readFile(join(workerWork, "effect-started"), "utf8"), issued, "native cancellation/reconnect does not reexecute the effect");
     await assert.rejects(access(join(workerWork, "effect-finished")), { code: "ENOENT" });
-    assert.equal((await hubCommand(port, "status") as any).hubId, status.hubId);
+    assert.equal((await hubCommand(port, "status", {})).hubId, status.hubId);
     const before = await hubCommand(port, "history", { chatId: taskId }, target.hubId);
     await stop(worker); worker = undefined;
     await until(() => hubCommand(port, "list_hosts", {}, target.hubId), (x: any) => x.items.some((h: any) => h.machineId === target.machineId && h.connection === "offline"));

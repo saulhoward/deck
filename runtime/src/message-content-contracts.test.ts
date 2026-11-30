@@ -19,8 +19,8 @@ test("shared native/runtime message content request, byte, digest and nested cor
     const before = JSON.stringify(f);
     if (!f.reply) assert.equal(parseRequest(f.request) !== undefined, f.valid, f.name);
     else {
-      if (f.valid) assert.equal(responseResult(f.reply, f.request.id, f.request), f.reply.result, f.name);
-      else assert.throws(() => responseResult(f.reply, f.request.id, f.request), f.name);
+      if (f.valid) assert.equal(responseResult(f.reply, f.request.id, f.request.command, f.request.args, f.request.hubId), f.reply.result, f.name);
+      else assert.throws(() => responseResult(f.reply, f.request.id, f.request.command, f.request.args, f.request.hubId), f.name);
       const frame = JSON.parse(responseFrame(f.reply, f.request).subarray(4).toString());
       assert.equal(frame.ok, f.valid, f.name);
       if (!f.valid) { assert.equal(frame.error.code, "invalid_response"); assert.equal(frame.result, undefined); }

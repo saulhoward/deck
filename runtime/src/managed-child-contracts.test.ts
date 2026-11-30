@@ -18,8 +18,8 @@ test("managed child shared request, ACK correlation, metadata and form contracts
       case "reply": {
         const request = parseRequest(f.request);
         if (!request) { assert.equal(f.valid, false, f.name); break; } // A malformed request never reaches a reply.
-        if (f.valid) assert.deepEqual(responseResult(f.reply, "managed", request), f.reply.ok ? f.reply.result : undefined, f.name);
-        else assert.throws(() => responseResult(f.reply, "managed", request), f.name);
+        if (f.valid) assert.deepEqual(responseResult(f.reply, "managed", request.command, request.args, request.hubId), f.reply.ok ? f.reply.result : undefined, f.name);
+        else assert.throws(() => responseResult(f.reply, "managed", request.command, request.args, request.hubId), f.name);
         // Server serialization independently refuses an invalid ACK without
         // publishing private data or suggesting that the mutation rolled back.
         if (f.reply.id === "managed") {

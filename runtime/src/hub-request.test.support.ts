@@ -3,7 +3,9 @@
 import { DeckError } from "./deck-error.js";
 import { parseRequest, validResult } from "./command-semantics.js";
 import { dispatch, type Session } from "./ipc.js";
-import type { HubRequest } from "./generated/contracts.js";
+import { call, NotSent, type Call, type Send } from "./hub-client.js";
+import { HubError } from "./responses.js";
+import type { HubCommand, HubRequest } from "./generated/contracts.js";
 
 export function dispatchRaw(raw: unknown, session: Session): Promise<unknown> {
   const request = parseRequest(raw);
@@ -20,4 +22,32 @@ export function fixtureRequest(fixture: FixtureRequest): HubRequest | undefined 
 export function validFixtureReply(fixture: FixtureRequest, result: unknown): boolean {
   const request = fixtureRequest(fixture);
   return request !== undefined && validResult(request.command, request.args, result, request.hubId);
+}
+// The one untyped path into `call`, for requests that are wrong on purpose.
+const untypedCall = call as (send: Send, command: string, args: unknown, hubId?: string, signal?: AbortSignal) => Promise<unknown>;
+export function rawCall(send: Send, command: string, args: unknown, hubId?: string, signal?: AbortSignal): Promise<unknown> {
+  return untypedCall(send, command, args, hubId, signal);
+}
+// Frame a handler's outcome as a hub reply: a result, or a coded error.
+// Any other throw is a lost exchange.
+async function reply(body: string, run: (request: HubRequest) => unknown): Promise<unknown> {
+  const request = parseRequest(JSON.parse(body));
+  if (!request) throw new NotSent("Invalid test request; no request sent");
+  try { return { version: 1, id: request.id, ok: true, result: await run(request) }; }
+  catch (error) {
+    if (error instanceof DeckError || error instanceof HubError) return { version: 1, id: request.id, ok: false, error: { code: error.code, message: error.message } };
+    throw error;
+  }
+}
+// The hub in process: each request dispatched as serveIpc dispatches it.
+export function dispatchSend(session: Session): Send {
+  return body => reply(body, request => dispatch(request, session));
+}
+export function dispatchCall(session: Session): Call {
+  return (command, args, hubId) => call(dispatchSend(session), command, args, hubId);
+}
+// A scripted hub. Its replies still pass the table on receipt, as real ones do.
+export type FakeHub = (command: HubCommand, args: Record<string, unknown>, hubId?: string) => unknown;
+export function fakeCall(handler: FakeHub): Call {
+  return (command, args, hubId) => call(body => reply(body, () => handler(command, args, hubId)), command, args, hubId);
 }

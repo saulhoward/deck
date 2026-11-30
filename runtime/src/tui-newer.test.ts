@@ -9,17 +9,19 @@ import { HubError } from "./responses.js";
 import { partBytes } from "./tui-content.js";
 import { TuiSession, validReply, validRequest } from "./tui-session.js";
 import type { HistoryEntry, TuiRequest } from "./generated/contracts.js";
+import { fakeCall } from "./hub-request.test.support.js";
 
+const hub = "00000000-0000-4000-8000-0000000000aa";
 const message = (id: number, text = `Message ${id}`): HistoryEntry => ({ id, kind: "deck.input", data: { text } });
 const hidden = (id: number): HistoryEntry => ({ id, kind: "pi.assistant", model: [{ role: "assistant", content: [{ type: "thinking", thinking: "private" }] }] });
 async function fixture(retained: HistoryEntry[], pageSize = 80) {
   const local = await clientEnv(), calls: { name: string, args: Record<string, any> }[] = [];
   const flags = { maximum: 80, fail: false };
   const activity = { chatId: "1", busy: false, queued: 0, tools: [], omittedTools: 0, compactions: 0, compactionFailed: false };
-  const session = new TuiSession(async (name, args) => {
+  const session = new TuiSession(fakeCall(async (name, args) => {
     calls.push({ name, args });
-    if (name === "status") return { hubId: "newer-test", mainChatId: "1", chatId: "1", model: { provider: "mock", modelId: "echo" }, tools: "offline" };
-    if (name === "model_settings") return modelSettings("newer-test", "1");
+    if (name === "status") return { hubId: hub, mainChatId: "1", chatId: "1", model: { provider: "mock", modelId: "echo" }, tools: "offline", toolInventoryStatus: "unavailable" };
+    if (name === "model_settings") return modelSettings(hub, "1");
     if (name === "activity") return activity;
     if (name === "progress") return { version: 1, chatId: "1", provisional: true };
     assert.equal(name, "history");
@@ -29,7 +31,7 @@ async function fixture(retained: HistoryEntry[], pageSize = 80) {
     if (args.after === undefined) eligible.reverse();
     const items = eligible.slice(0, Math.min(pageSize, Number(args.limit)));
     return { items, ...(items.length < eligible.length ? { next: String(items.at(-1)!.id) } : {}), activity };
-  }, undefined, undefined, local.env.DECK_CLIENT_STATE_DIRECTORY);
+  }), undefined, undefined, local.env.DECK_CLIENT_STATE_DIRECTORY);
   const act = (action: TuiRequest["action"], args: Partial<TuiRequest> = {}) => session.handle({ version: 1, id: randomUUID(), action, ...args });
   return { local, calls, flags, session, act };
 }
@@ -38,7 +40,7 @@ test("forward reads are oldest-first, transient and nonmutating across sparse pa
   const retained = [message(7), hidden(14), hidden(21), message(28), message(35)];
   const f = await fixture(retained, 2);
   try {
-    const store = new DraftStore("newer-test", f.local.env.DECK_CLIENT_STATE_DIRECTORY);
+    const store = new DraftStore(hub, f.local.env.DECK_CLIENT_STATE_DIRECTORY);
     const draft = { kind: "input" as const, chatId: "1", requestId: randomUUID(), text: " exact saved 🧪\n ", mode: "steer" as const };
     await store.save(draft);
     const path = join(store.directory, `${draft.requestId}.json`), bytes = await readFile(path);
@@ -95,11 +97,11 @@ test("forward history reduces oversized pages and correlates safe cursors only t
     const snapshot = await f.act("newer", { after: "1" });
     assert.deepEqual(f.calls.filter(c => c.args.after !== undefined).map(c => c.args.limit), [80, 40, 20, 10, 5, 2, 1]);
     const response = { version: 1, id: "reply", ok: true, snapshot };
-    assert.equal(validReply(response, "reply", "newer-test", "1", "newer", undefined, "1"), true);
-    assert.equal(validReply(response, "reply", "newer-test", "1", "newer", undefined, "2"), false);
-    assert.equal(validReply(response, "reply", "newer-test", "1", "poll"), false);
+    assert.equal(validReply(response, "reply", hub, "1", "newer", undefined, "1"), true);
+    assert.equal(validReply(response, "reply", hub, "1", "newer", undefined, "2"), false);
+    assert.equal(validReply(response, "reply", hub, "1", "poll"), false);
     for (const patch of [{ newerAfter: undefined }, { newerFound: undefined }, { newerNext: "1" }, { newerNext: "9007199254740992" }, { entries: [] }]) {
-      assert.equal(validReply({ ...response, snapshot: { ...snapshot, ...patch } }, "reply", "newer-test", "1", "newer", undefined, "1"), false);
+      assert.equal(validReply({ ...response, snapshot: { ...snapshot, ...patch } }, "reply", hub, "1", "newer", undefined, "1"), false);
     }
     const request = { version: 1, id: "request", action: "newer", after: "1" };
     assert.equal(validRequest(request), true);
@@ -114,7 +116,7 @@ test("captured task inspection forwards after through the original parent pin an
   const calls: { name: string, args: Record<string, any> }[] = [];
   const status = (child = false) => ({ hubId, mainChatId: "1", chatId: child ? "3" : "2", model: { provider: "mock", modelId: "echo" }, tools: "offline", toolInventoryStatus: "unavailable",
     binding: { machineId, cwd: "/saved", kind: child ? "subagent" : "task", title: "Read only", ...(child ? { parentChatId: "2", ownerTaskId: "1", agentName: "WM001", agentNameAlgorithm: "subagent-v1" } : {}) } });
-  const session = new TuiSession(async (name, args) => {
+  const session = new TuiSession(fakeCall(async (name, args) => {
     calls.push({ name, args });
     if (name === "status") return status();
     if (name === "model_settings") return modelSettings(hubId, "2");
@@ -122,7 +124,7 @@ test("captured task inspection forwards after through the original parent pin an
     assert.equal(name, "subagent_view"); assert.equal(args.chatId, "2");
     const result = args.operation === "status" ? status(true) : args.operation === "model_settings" ? modelSettings(hubId, "3") : { items: [message((args.options as any)?.after ? 14 : 7)] };
     return { hubId, parentChatId: "2", childId: "3", operation: args.operation, ...(args.name ? { name: args.name } : {}), result };
-  }, "2", hubId, local.env.DECK_CLIENT_STATE_DIRECTORY);
+  }), "2", hubId, local.env.DECK_CLIENT_STATE_DIRECTORY);
   const act = (action: TuiRequest["action"], args: Partial<TuiRequest> = {}) => session.handle({ version: 1, id: randomUUID(), action, ...args });
   try {
     await session.registerAttachment(machineId);

@@ -79,7 +79,7 @@ test("native login delegates a held state to its running hub and never starts an
   const closed = once(hub, "close"); hub.stdout.resume(); let errors = ""; hub.stderr.on("data", chunk => { errors += chunk; });
   try {
     let status: any;
-    for (let i = 0; i < 100; i++) { try { status = await hubCommand(port, "status"); break; } catch { await new Promise(r => setTimeout(r, 30)); } }
+    for (let i = 0; i < 100; i++) { try { status = await hubCommand(port, "status", {}); break; } catch { await new Promise(r => setTimeout(r, 30)); } }
     assert.ok(status, errors); assert.match(status.machineId, /^[a-f0-9]{32}$/);
     assert.equal(status.machineId, JSON.parse(await readFile(join(f.state, "config.json"), "utf8")).machine_id, `readiness must belong to this fixture, not a raced port: ${errors}`);
     // Mock refuses real login, but only AFTER the native online handoff and
@@ -88,7 +88,7 @@ test("native login delegates a held state to its running hub and never starts an
     assert.notEqual(login.status, 0); assert.match(login.stderr.toString(), /authenticating through the running hub/);
     assert.doesNotMatch(login.stderr.toString(), /offline ChatGPT/);
     await assert.rejects(readFile(join(f.state, "auth.json")), { code: "ENOENT" });
-    assert.equal((await hubCommand(port, "status") as any).hubId, status.hubId);
+    assert.equal((await hubCommand(port, "status", {})).hubId, status.hubId);
   } finally {
     hub.kill("SIGTERM"); await closed;
     let drained = false;

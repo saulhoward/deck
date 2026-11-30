@@ -40,12 +40,12 @@ test("command ACKs need generated shape, lossless safe IDs and exact import iden
     assert.ok(request);
     const valid = (value: unknown) => validResult(request.command, request.args, value, undefined);
     assert.equal(valid(result), true);
-    assert.deepEqual(responseResult({ version: 1, id: "transport", ok: true, result }, "transport", request), result);
+    assert.deepEqual(responseResult({ version: 1, id: "transport", ok: true, result }, "transport", request.command, request.args, request.hubId), result);
     const field = command === "admit" ? "submissionId" : command === "create_task" ? "chatId" : "taskId";
     for (const id of ["0", 9, "9\n", "09", "9e0", "9007199254740992", null]) {
       const invalid = { ...result, [field]: id };
       assert.equal(valid(invalid), false);
-      assert.throws(() => responseResult({ version: 1, id: "transport", ok: true, result: invalid }, "transport", request), new RegExp(`^Error: Invalid ${command} response; request outcome unconfirmed$`));
+      assert.throws(() => responseResult({ version: 1, id: "transport", ok: true, result: invalid }, "transport", request.command, request.args, request.hubId), new RegExp(`^Error: Invalid ${command} response; request outcome unconfirmed$`));
       const frame = responseFrame({ version: 1, id: "transport", ok: true, result: invalid }, request);
       assert.equal(JSON.parse(frame.subarray(4).toString()).error.code, "invalid_response");
     }

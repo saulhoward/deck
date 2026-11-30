@@ -2,7 +2,9 @@ import assert from "node:assert/strict";
 import { once } from "node:events";
 import { createServer } from "node:http";
 import test from "node:test";
-import { hubCommand, HubCallError } from "./hub-client.js";
+import { hubCommand, httpSend, HubCallError } from "./hub-client.js";
+import { rawCall } from "./hub-request.test.support.js";
+import type { AdmitArgs } from "./generated/contracts.js";
 import { HubError } from "./responses.js";
 import { MAX_FRAME_BYTES } from "./protocol.js";
 
@@ -29,7 +31,7 @@ test("bounded client transport refuses oversized, invalid, redirected, lost and 
     response.end(JSON.stringify(reply));
   });
   server.listen(0, "127.0.0.1"); await once(server, "listening"); const address = server.address(); assert.ok(address && typeof address !== "string");
-  const args = { chatId: "1", requestId: "saved", mode: "steer", text: "original" }, hubId = "00000000-0000-4000-8000-000000000001";
+  const args: AdmitArgs = { chatId: "1", requestId: "saved", mode: "steer", text: "original" }, hubId = "00000000-0000-4000-8000-000000000001";
   try {
     assert.deepEqual(await hubCommand(address.port, "admit", args, hubId), { submissionId: "9" });
     for (mode of ["large-header", "large-chunked", "utf8", "truncated", "redirect", "http-error", "lost", "aborted", "wrong-id", "unknown-error", "too-large-error"]) {
@@ -49,7 +51,7 @@ test("bounded client transport refuses oversized, invalid, redirected, lost and 
     assert.equal(new Set(requests.map((request) => request.id)).size, requests.length);
     const before = count;
     for (const [command, invalid] of [["future_command", {}], ["admit", { ...args, text: "\ud800" }], ["admit", { ...args, text: "\u0000".repeat(200_000) }], ["admit", { ...args, chatId: "9007199254740992" }]] as const) {
-      await assert.rejects(hubCommand(address.port, command, invalid, hubId), (error: unknown) => {
+      await assert.rejects(rawCall(httpSend(address.port), command, invalid, hubId), (error: unknown) => {
         assert.ok(error instanceof HubCallError); assert.equal(error.policy.outcome, "not_sent"); return true;
       });
     }

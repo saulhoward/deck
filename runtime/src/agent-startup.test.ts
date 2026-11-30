@@ -8,8 +8,8 @@ import { access, chmod, copyFile, mkdir, mkdtemp, readFile, readdir, realpath, r
 import { freeHubPort as portPair } from "./hub-port.test.support.js";
 import { dirname, join, resolve } from "node:path";
 import test from "node:test";
-import { hubCommand } from "./hub-client.js";
-import { taskCommand, taskScope } from "./task-client.js";
+import { call, hubCommand } from "./hub-client.js";
+import { taskScope, taskSend } from "./task-client.js";
 import { validRexUuid, type RexBootstrapRecord } from "./generated/contracts.js";
 const deck = process.env.DECK_TEST_BINARY, rex = process.env.DECK_TEST_REX_FORWARD;
 async function until<T>(read: () => Promise<T>, check: (value: T) => boolean): Promise<T> {
@@ -60,7 +60,7 @@ for (const { remote, upgrading, live = false, interrupted = false } of [{ remote
     if (remote) assert.notEqual((await rexJson(localHome, "whoami", "--json")).host_id, (await rexJson(hubHome, "whoami", "--json")).host_id);
     hub = spawn(deck!, ["serve", "--mock", "--directory", join(root, "hub"), "--port", String(port)], { env: hubEnv, cwd: hubWork });
     hub.stdout!.resume(); hub.stderr!.on("data", b => { errors = (errors + String(b)).slice(-8192); });
-    const status: any = await until(() => hubCommand(port, "status").catch(() => undefined), Boolean);
+    const status: any = await until(() => hubCommand(port, "status", {}).catch(() => undefined), Boolean);
     const flags = ["--port", String(port), "--rex", rex!, "--server", endpoint(localHome), ...(remote ? ["--hub", endpoint(hubHome)] : ["--local"])];
     let activeClient = deck!;
     const cli = (...extra: string[]) => invoke(activeClient, ["agent", ...flags, ...extra]);
@@ -283,7 +283,7 @@ for (const { remote, upgrading, live = false, interrupted = false } of [{ remote
           await stop(hub);
           hub = spawn(deck!, ["serve", "--mock", "--directory", join(root, "hub"), "--port", String(port)], { env: hubEnv, cwd: hubWork });
           hub.stdout!.resume(); hub.stderr!.on("data", b => { errors = (errors + String(b)).slice(-8192); });
-          const recovered: any = await until(() => hubCommand(port, "status").catch(() => undefined), Boolean);
+          const recovered: any = await until(() => hubCommand(port, "status", {}).catch(() => undefined), Boolean);
           assert.equal(recovered.hubId, status.hubId);
         }
         await chmod(daemon.directory, 0o700);
@@ -312,7 +312,7 @@ for (const { remote, upgrading, live = false, interrupted = false } of [{ remote
       if (!live) {
       hub = spawn(deck!, ["serve", "--mock", "--directory", join(root, "hub"), "--port", String(port)], { env: hubEnv, cwd: hubWork });
       hub.stdout!.resume(); hub.stderr!.on("data", b => { errors = (errors + String(b)).slice(-8192); });
-      await until(() => hubCommand(port, "status").catch(() => undefined), Boolean);
+      await until(() => hubCommand(port, "status", {}).catch(() => undefined), Boolean);
       assert.match(await cli("--list"), new RegExp(task.agentName));
       }
       const restarted = JSON.parse(await readFile(connectionFile, "utf8"));
@@ -323,7 +323,7 @@ for (const { remote, upgrading, live = false, interrupted = false } of [{ remote
       assert.deepEqual((await hubCommand(port, "rex_status", { chatId: task.chatId }, status.hubId) as any).binding, reopened.binding);
       const claimed = JSON.parse(await readFile(recordFile, "utf8")) as RexBootstrapRecord;
       const oldScope = taskScope(record.hubId, task.chatId, claimed.claim!.allocationId, b.blockId);
-      assert.deepEqual((await taskCommand(daemon.socket, oldScope, "status", { chatId: task.chatId }, record.hubId) as any).binding, taskStatus.binding, "old allocated terminal retains its exact task authority");
+      assert.deepEqual((await call(taskSend(daemon.socket, oldScope), "status", { chatId: task.chatId }, record.hubId)).binding, taskStatus.binding, "old allocated terminal retains its exact task authority");
       for (const [name, bytes] of retained) assert.equal(await readFile(join(operations, name), "utf8"), bytes, name);
       if (live) {
         const current = await readFile(connectionFile, "utf8");

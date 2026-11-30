@@ -58,7 +58,7 @@ for (const remote of [false, true]) test(`managed child open uses parent's exact
     f.setClient({ executable: "/upgraded/deck", socket: "/private/new-worker.sock" });
     const request = { version: 1 as const, id: randomUUID(), command: "open_managed_child" as const, args: f.args, hubId: f.runtime.hubId };
     const opened = await dispatch(request, { runtime: f.runtime, caller: { kind: "task", chatId: f.parentId, started: true } });
-    responseResult({ version: 1, id: request.id, ok: true, result: opened }, request.id, request);
+    responseResult({ version: 1, id: request.id, ok: true, result: opened }, request.id, request.command, request.args, request.hubId);
     assert.equal(opened.parentChatId, f.parentId); assert.equal(opened.childId, f.childId); assert.equal(opened.ack.chatId, f.childId);
     await f.settle(opened.ack.taskId);
     const plan = f.plans[1]!; assert.equal(f.plans.length, 2);

@@ -3,48 +3,41 @@
 import { isDeepStrictEqual } from "node:util";
 import { randomUUID } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
-import { attachedCommand } from "./attached-client.js";
-import { hubCommand } from "./hub-client.js";
+import { attachedSend } from "./attached-client.js";
+import { call, httpSend } from "./hub-client.js";
 import { launcherCommand } from "./launcher-client.js";
 import { bootstrapRecord, StartupFiles, finishStartup } from "./agent-storage.js";
 import { validArgs, validResult } from "./command-semantics.js";
-import { validStatusSnapshot, validRexHereContext, type RexHereContext, type RexBootstrapRecord, type RexAdoptArgs, type RexAdoptAck, type RexStatusSnapshot, type AgentWizardReady, validPiId } from "./generated/contracts.js";
+import { validRexHereContext, type RexHereContext, type RexBootstrapRecord, type RexAdoptArgs, type RexAdoptAck, type RexStatusSnapshot, type StatusSnapshot, type AgentWizardReady, validPiId } from "./generated/contracts.js";
 
 export type HereEndpoint = { hubId: string; machineId: string; port: number; workerSocket?: string };
 export type HereTransport = {
-  status(chatId: string): Promise<unknown>;
-  rexStatus(chatId: string): Promise<unknown>;
+  status(chatId: string): Promise<StatusSnapshot>;
+  rexStatus(chatId: string): Promise<RexStatusSnapshot>;
   adopt(args: RexAdoptArgs): Promise<unknown>;
 };
 export function hereTransport(endpoint: HereEndpoint, signal: AbortSignal): HereTransport {
   const remote = endpoint.workerSocket ? { hubId: endpoint.hubId, machineId: endpoint.machineId, socket: endpoint.workerSocket } : undefined;
-  const read = (command: string, chatId: string) => remote
-    ? attachedCommand(remote, chatId, command, { chatId }, endpoint.hubId, signal)
-    : hubCommand(endpoint.port, command, { chatId }, endpoint.hubId, signal);
+  const send = (chatId: string) => remote ? attachedSend(remote, chatId) : httpSend(endpoint.port);
   return {
-    status: chatId => read("status", chatId),
-    rexStatus: chatId => read("rex_status", chatId),
+    status: chatId => call(send(chatId), "status", { chatId }, endpoint.hubId, signal),
+    rexStatus: chatId => call(send(chatId), "rex_status", { chatId }, endpoint.hubId, signal),
     adopt: async args => remote
       ? ((await launcherCommand(remote, { version: 1, id: randomUUID(), command: "launch_adopt", args }, signal)) as { ack: unknown }).ack
-      : hubCommand(endpoint.port, "rex_adopt", args, endpoint.hubId, signal),
+      : call(httpSend(endpoint.port), "rex_adopt", args, endpoint.hubId, signal),
   };
 }
 async function taskContext(endpoint: HereEndpoint, chatId: string, transport: HereTransport): Promise<RexHereContext> {
   if (!validPiId(chatId)) throw new Error("Invalid HERE task");
   const status = await transport.status(chatId);
-  if (!validStatusSnapshot(status) || status.rexHereAdopt !== 1 || status.hubId !== endpoint.hubId || status.chatId !== chatId || chatId === status.mainChatId || status.binding?.kind !== "task" || status.binding.machineId !== endpoint.machineId) throw new Error("HERE task scope unavailable");
+  if (status.rexHereAdopt !== 1 || status.hubId !== endpoint.hubId || status.chatId !== chatId || chatId === status.mainChatId || status.binding?.kind !== "task" || status.binding.machineId !== endpoint.machineId) throw new Error("HERE task scope unavailable");
   const value = { hubId: endpoint.hubId, machineId: endpoint.machineId, chatId, cwd: status.binding.cwd };
   if (!validRexHereContext(value) || !value.cwd.startsWith("/") || value.cwd.includes("\0") || Buffer.byteLength(value.cwd) > 4096) throw new Error("Invalid HERE task workspace");
   return value;
 }
-async function rexStatus(endpoint: HereEndpoint, chatId: string, transport: HereTransport): Promise<RexStatusSnapshot> {
-  const value = await transport.rexStatus(chatId);
-  if (!validResult("rex_status", { chatId }, value, endpoint.hubId)) throw new Error("HERE allocation observation unavailable");
-  return value as RexStatusSnapshot;
-}
 export async function hereContext(endpoint: HereEndpoint, chatId: string, transport: HereTransport): Promise<RexHereContext> {
   const context = await taskContext(endpoint, chatId, transport);
-  const status = await rexStatus(endpoint, chatId, transport);
+  const status = await transport.rexStatus(chatId);
   if (status.status !== "unallocated" || status.taskId !== null || status.binding !== null || status.previousBinding !== null) throw new Error("HERE refuses any prior Rex allocation attempt; nothing replaced. Use --resume NAME --here --force to attach without changing the allocation.");
   return context;
 }
@@ -60,7 +53,7 @@ export async function inspectHereRegistration(record: RexBootstrapRecord, transp
   if (!record.here || !record.binding) throw new Error("Missing HERE proof");
   const context = await taskContext(record, record.here.chatId, transport);
   if (context.cwd !== record.cwd) throw new Error("HERE saved workspace changed");
-  const status = await rexStatus(record, record.here.chatId, transport);
+  const status = await transport.rexStatus(record.here.chatId);
   if (status.status === "allocated" && (!matchesAllocation(record, status) || record.claim?.chatId !== record.here.chatId)) throw new Error("HERE allocation no longer matches the saved registration");
   return status;
 }
@@ -96,7 +89,7 @@ export async function adoptHere(record: RexBootstrapRecord, files: StartupFiles,
   const polls = Math.min(40, Math.max(1, options.polls ?? 40));
   for (let i = 0; i < polls; i++) {
     options.signal?.throwIfAborted();
-    const status = await rexStatus(record, chatId, transport);
+    const status = await transport.rexStatus(chatId);
     if (status.taskId !== adopted.taskId) throw new Error("HERE allocation identity changed; nothing replaced");
     if (status.status === "pending") {
       if (i + 1 < polls) await delay(options.pauseMs ?? 250, undefined, options.signal ? { signal: options.signal } : {});

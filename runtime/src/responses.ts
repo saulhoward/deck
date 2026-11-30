@@ -1,5 +1,5 @@
 import { encodeFrame, FrameSizeError } from "./protocol.js";
-import { commands, validResponseEnvelope, validTransportId, type FailureClass, type FailurePolicy, type HubCommand, type HubRequest, type ResponseEnvelope } from "./generated/contracts.js";
+import { commands, validResponseEnvelope, validTransportId, type CommandArgs, type CommandResult, type FailureClass, type FailurePolicy, type HubCommand, type HubRequest, type ResponseEnvelope } from "./generated/contracts.js";
 import { failurePolicy } from "./command-policy.js";
 import { validResult } from "./command-semantics.js";
 
@@ -16,10 +16,10 @@ function correlated<K extends HubCommand>(request: HubRequest<K>, result: unknow
   return validResult(request.command, request.args, result, request.hubId);
 }
 // Received replies: the envelope, its identity, then the table's result check.
-export function responseResult(value: unknown, expectedId: string, request?: HubRequest): unknown {
+export function responseResult<K extends HubCommand>(value: unknown, expectedId: string, command: K, args: CommandArgs[K], hubId: string | undefined): CommandResult[K] {
   if (!validResponseEnvelope(value) || value.id !== expectedId) throw new Error("Invalid hub response envelope or identity; request not acknowledged");
-  if (!value.ok) throw new HubError(value.error.code, value.error.message, request?.command);
-  if (request && !correlated(request, value.result)) throw new Error(`Invalid ${request.command} response; ${unconfirmed[commands[request.command].failure]}`);
+  if (!value.ok) throw new HubError(value.error.code, value.error.message, command);
+  if (!validResult(command, args, value.result, hubId)) throw new Error(`Invalid ${command} response; ${unconfirmed[commands[command].failure]}`);
   return value.result;
 }
 // Validate the actual serialized egress, not only its pre-serialization type:

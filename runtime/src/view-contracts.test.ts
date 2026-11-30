@@ -30,8 +30,8 @@ test("shared live view fixtures agree with native scope/state/UTF-16 semantics w
     const before = JSON.stringify(result);
     assert.equal(validFixtureReply({ command, args }, result), fixture.valid, fixture.name);
     const request = fixtureRequest({ command, args }), response = { version: 1, id: "read", ok: true, result };
-    if (request && fixture.valid) assert.equal(responseResult(response, "read", request), result);
-    else if (request) assert.throws(() => responseResult(response, "read", request), new RegExp(`Invalid ${command} response; (observation|cursor) unchanged`));
+    if (request && fixture.valid) assert.equal(responseResult(response, "read", request.command, request.args, request.hubId), result);
+    else if (request) assert.throws(() => responseResult(response, "read", request.command, request.args, request.hubId), new RegExp(`Invalid ${command} response; (observation|cursor) unchanged`));
     assert.equal(JSON.stringify(result), before);
   }
   assert.equal(validArgs("instruction_status", { taskId: "9", ignored: true }), false);
