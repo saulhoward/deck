@@ -1,7 +1,6 @@
 // Compatible read adapter, not a Pi archive schema or another history store.
-import { validHistoryPage as shapePage, validHistoryInputData, validHistoryAgentOrigin, validHistoryMessages, type HistoryPage, type HistoryEntry, validPiId } from "./generated/contracts.js";
+import { validHistoryInputData, validHistoryAgentOrigin, validHistoryMessages, type HistoryArgs, type HistoryPage, type HistoryEntry, validPiId } from "./generated/contracts.js";
 import { validHistoryViews } from "./view-contracts.js";
-import { validArgs } from "./command-semantics.js";
 
 function validRenderedEntry(entry: HistoryEntry): boolean {
   if (entry.kind === "deck.input") {
@@ -22,8 +21,8 @@ function validRenderedEntry(entry: HistoryEntry): boolean {
   }
   return true; // Unrendered/unknown Pi kinds still advance the canonical cursor.
 }
-export function validHistoryPage(value: unknown, args: unknown): value is HistoryPage {
-  if (!validArgs("history", args) || !shapePage(value) || !validHistoryViews(value, args) || value.items.length > (args.limit ?? 100)) return false;
+export function validHistoryPage(value: HistoryPage, args: HistoryArgs): boolean {
+  if (!validHistoryViews(value, args) || value.items.length > (args.limit ?? 100)) return false;
   let previous = args.after !== undefined ? Number(args.after) : args.before === undefined ? Infinity : Number(args.before);
   for (const entry of value.items) {
     if ((args.after !== undefined ? entry.id <= previous : entry.id >= previous) || !validRenderedEntry(entry)) return false;

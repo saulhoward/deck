@@ -13,7 +13,7 @@ import { dispatch } from "./ipc.js";
 import { profileGrant, toolAlias, McpGrantsDoc } from "./mcp-tools.js";
 import { projectToolInventory } from "./tool-inventory.js";
 import { validToolInventory, validInventoryFields } from "./tool-inventory-contracts.js";
-import { validStatusLoginReply } from "./status-login-contracts.js";
+import { validResult } from "./command-semantics.js";
 import type { McpProfile, ToolInventory } from "./generated/contracts.js";
 
 const hub = "a".repeat(32), worker = "b".repeat(32), unrelated = "c".repeat(32);
@@ -42,7 +42,7 @@ test("real runtime inventory projects resolved model tools, scoped approvals/gra
     const task = await r.createTask("Worker task", { machineId: worker, cwd: "/remote" }), id = String(task.id);
     const status: any = await dispatch({ version: 1, id: "status", command: "status", args: { chatId: id }, hubId: r.hubId }, { runtime: r, caller: { kind: "task", chatId: id, started: true } });
     assert.equal(status.activity, undefined); assert.equal(status.machineId, undefined); assert.equal(status.hostInventory, undefined);
-    assert.ok(validStatusLoginReply({ command: "status", args: { chatId: id }, hubId: r.hubId }, status));
+    assert.equal(validResult("status", { chatId: id }, status, r.hubId), true);
     assert.equal(status.toolInventoryStatus, "ready");
     assert.deepEqual(status.toolInventory.mcp.map((p: any) => p.profileId), ["service", "remote"]);
     for (const t of status.toolInventory.builtins) assert.equal(t.location, ["read", "write", "edit", "bash", "loadSkill"].includes(t.name) ? "worker" : "hub");
@@ -145,7 +145,7 @@ test("status preserves selection but explicitly omits inventory when projection 
     t.mock.method(f.runtime, "toolInventory", async () => { throw new Error("PRIVATE_DIAGNOSTIC"); });
     const status: any = await dispatch({ version: 1, id: "status", command: "status", args: {} }, { runtime: f.runtime, caller: { kind: "hub" } });
     assert.equal(status.chatId, String(f.runtime.main.id)); assert.equal(status.toolInventory, undefined); assert.equal(status.toolInventoryStatus, "unavailable");
-    assert.ok(validStatusLoginReply({ command: "status", args: {} }, status));
+    assert.equal(validResult("status", {}, status, undefined), true);
     assert.doesNotMatch(JSON.stringify(status), /PRIVATE_DIAGNOSTIC/); assert.equal(f.probes(), 0);
   } finally { await f.close(); }
 });

@@ -8,8 +8,7 @@ import { BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
 import { DeckRuntime, ChatDoc } from "./deck.js";
 import { dispatchRaw } from "./hub-request.test.support.js";
 import { responseFrame, responseResult } from "./responses.js";
-import { parseRequest, validArgs } from "./command-semantics.js";
-import { validSubagentViewReply } from "./subagent-view-contracts.js";
+import { parseRequest, validArgs, validResult } from "./command-semantics.js";
 import { TuiSession, validReply, validRequest } from "./tui-session.js";
 import { DraftStore } from "./drafts.js";
 import { namedChildren } from "./subagent-view.test.support.js";
@@ -21,7 +20,8 @@ async function fixture() {
   const parent = String(runtime.main.id), children = await namedChildren(runtime, parent, 18);
   const request = (args: object) => ({ version: 1, id: "read", command: "subagent_view", args, hubId: runtime.hubId });
   const read = async (args: object) => {
-    const req = request(args), result = await dispatchRaw(req, { runtime, caller: { kind: "hub" } });
+    const raw = request(args), result = await dispatchRaw(raw, { runtime, caller: { kind: "hub" } }), req = parseRequest(raw);
+    assert.ok(req);
     const encoded = JSON.parse(responseFrame({ version: 1, id: "read", ok: true, result }, req).subarray(4).toString());
     return responseResult(encoded, "read", req) as any;
   };
@@ -62,11 +62,12 @@ test("subagent wrapper validates both operation result and parent/child correlat
   const f = await fixture();
   try {
     const child = f.children[0]!, args = { chatId: f.parent, childId: child.chatId, operation: "activity" };
-    assert.ok(parseRequest(f.request(args)));
+    const request = parseRequest(f.request(args));
+    assert.ok(request?.command === "subagent_view");
     for (const bad of [{ ...args, operation: "stop" }, { ...args, options: { chatId: "1" } }, { ...args, name: child.name }, { ...args, childId: undefined }, { ...args, options: { unknown: true } }, { ...args, childId: f.parent }]) assert.equal(validArgs("subagent_view", bad), false);
-    const value = await f.read(args), request = f.request(args);
+    const value = await f.read(args);
     for (const bad of [{ ...value, childId: f.children[1]!.chatId }, { ...value, parentChatId: child.chatId }, { ...value, operation: "progress" }, { ...value, result: { ...value.result, chatId: f.parent } }, { ...value, result: { ...value.result, busy: "yes" } }, { ...value, result: { ...value.result, subagents: { chatId: f.parent, items: [], hasMore: false } } }]) {
-      assert.equal(validSubagentViewReply(request, bad), false);
+      assert.equal(validResult("subagent_view", request.args, bad, request.hubId), false);
       assert.throws(() => responseResult({ version: 1, id: "read", ok: true, result: bad }, "read", request));
       assert.equal(JSON.parse(responseFrame({ version: 1, id: "read", ok: true, result: bad }, request).subarray(4).toString()).ok, false);
     }

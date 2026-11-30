@@ -1,5 +1,4 @@
 import { validMessageContentPage } from "./message-content-contracts.js";
-import { validSubagentViewReply } from "./subagent-view-contracts.js";
 import { validAgentNameQuery, validPiId } from "./generated/contracts.js";
 // Client-only adapter: shared HTTP validation and existing local drafts, no Pi
 // session, store, execution or replay loop. The renderer owns presentation.
@@ -10,7 +9,6 @@ import { localGitBranch } from "./tui-workspace.js";
 import { canParticipate, requireParticipation, requireNavigation, requireCreation, inspectOnly } from "./client-access.js";
 import type { HistoryPage, TuiClientMode } from "./generated/contracts.js";
 import { validAgentStatus, validSubagents, validManagedChildren } from "./view-contracts.js";
-import { validRexReply } from "./rex-open-contracts.js";
 import { sameSelection, validModelSettingsSnapshot } from "./model-settings-contracts.js";
 import { randomUUID } from "node:crypto";
 import { DraftStore, type Draft } from "./drafts.js";
@@ -18,7 +16,7 @@ import { hubCommand } from "./hub-client.js";
 import { HubError } from "./responses.js";
 import { validInventoryToolName, validMachineIdentity, validRexUuid, validTuiRequest, validTuiResponse, type TuiRequest, type TuiSnapshot, type TuiEntry, type TuiResponse } from "./generated/contracts.js";
 import { validManagedChildProblem, validManagedParent } from "./mutation-contracts.js";
-import { validArgs } from "./command-semantics.js";
+import { validArgs, validResult } from "./command-semantics.js";
 
 import { validTaskTarget } from "./task-target.js";
 import { validForm, validBrief, taskCreationCommand, taskCreationArgs } from "./task-brief.js";
@@ -79,7 +77,7 @@ export function validReply(value: unknown, id: string, hubId?: string, chatId?: 
   }
   if ((action === "rexStatus" || action === "rexInspect") && !s.rex) return false;
   if (action === "rexInspect" && !s.rex?.inspection) return false;
-  if (s.rex && (!validRexReply({ command: "rex_status", args: { chatId: s.chatId }, hubId: s.hubId }, s.rex.status) || (s.rex.inspection && !validRexReply({ command: "rex_inspect", args: { chatId: s.chatId }, hubId: s.hubId }, s.rex.inspection)))) return false;
+  if (s.rex && (!validResult("rex_status", { chatId: s.chatId }, s.rex.status, s.hubId) || (s.rex.inspection && !validResult("rex_inspect", { chatId: s.chatId }, s.rex.inspection, s.hubId)))) return false;
   if (!validInventoryFields(s)) return false;
   if (s.agentStatus && !validAgentStatus(s.agentStatus)) return false;
   if (s.subagents !== undefined && !validSubagents(s.subagents, s.chatId)) return false;
@@ -182,9 +180,9 @@ export class TuiSession {
   private async selectSubagent(name: string) {
     if (this.active || this.userImport || (this.participates() && this.settingsUncertain)) throw new Error("Resolve saved requests/settings before inspecting subagents");
     const parent = this.inspectParentChatId ?? this.chatId!;
-    const args = { chatId: parent, name, operation: "status" };
+    const args = { chatId: parent, name, operation: "status" as const };
     const reply = await this.command("subagent_view", args, this.hubId);
-    if (!validSubagentViewReply({ command: "subagent_view", args, hubId: this.hubId }, reply)) throw new Error("Invalid subagent scope; selection unchanged");
+    if (!validResult("subagent_view", args, reply, this.hubId)) throw new Error("Invalid subagent scope; selection unchanged");
     await this.selectChat(reply.childId, parent, false, reply.result);
   }
   private async firstInspectionPage() {
@@ -199,7 +197,7 @@ export class TuiSession {
     const { chatId: _child, ...options } = args;
     const scoped = { chatId: this.inspectParentChatId, childId: this.chatId, operation, options };
     const reply = await this.command("subagent_view", scoped, this.hubId);
-    if (!validSubagentViewReply({ command: "subagent_view", args: scoped, hubId: this.hubId }, reply)) throw new Error("Invalid subagent read; observation unchanged");
+    if (!validArgs("subagent_view", scoped) || !validResult("subagent_view", scoped, reply, this.hubId)) throw new Error("Invalid subagent read; observation unchanged");
     return reply.result;
   }
   private inventory(status: any) {

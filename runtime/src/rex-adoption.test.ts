@@ -7,8 +7,7 @@ import type { TaskId } from "@earendil-works/pi-durable";
 import { DeckRuntime } from "./deck.js";
 import { IMPLEMENTATION, model, provider } from "./instructions.test.support.js";
 import { type RexPlan, type RexResult } from "./rex-allocation.js";
-import { validRexReply } from "./rex-open-contracts.js";
-import { parseRequest, validArgs } from "./command-semantics.js";
+import { parseRequest, validArgs, validResult } from "./command-semantics.js";
 const binding = { machineId: "a".repeat(32), cwd: "/saved" };
 test("bootstrap allocation is a canonical Pi task: exact retries, conflict fences, startup before input, ordinary reopen drops adoption", async () => {
   const root = await mkdtemp("/tmp/deck-adopt-"); const { models } = provider();
@@ -35,7 +34,7 @@ test("bootstrap allocation is a canonical Pi task: exact retries, conflict fence
     assert.equal(parseRequest({ version: 1, id: "x", command: "rex_adopt", args }), undefined, "explicit hub identity is mandatory");
     for (const invalid of [{ ...args, bootstrap: { ...bootstrap, root: "relative" } }, { ...args, bootstrap: { ...bootstrap, blockId: "short" } }, { ...args, target: { ...target, server: "https://host" } }, { ...args, client: "/arbitrary" }]) assert.equal(validArgs("rex_adopt", invalid), false);
     const ack = await runtime.adoptTerminal(args); await settled(ack.taskId);
-    assert.ok(validRexReply({ command: "rex_adopt", args, hubId: runtime.hubId }, ack));
+    assert.ok(validResult("rex_adopt", args, ack, runtime.hubId));
     assert.deepEqual(await runtime.adoptTerminal(args), ack); assert.equal(plans.length, 1);
     assert.equal(plans[0]!.clientState, bootstrap.root); assert.deepEqual(plans[0]!.bootstrap, bootstrap);
     assert.equal((await runtime.terminalStatus(chatId)).binding!.blockId, bootstrap.blockId);

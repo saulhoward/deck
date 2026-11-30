@@ -5,8 +5,8 @@ import type { DeckRuntime } from "./deck.js";
 import { validRexStartupAck } from "./generated/contracts.js";
 import { serveIpc } from "./ipc.js";
 import { within } from "./instructions.test.support.js";
-import { validArgs } from "./command-semantics.js";
-import { validMutationAck } from "./mutation-contracts.js";
+import { validArgs, validResult } from "./command-semantics.js";
+import { validFixtureReply } from "./hub-request.test.support.js";
 import { encodeFrame, FrameDecoder } from "./protocol.js";
 import { responseFrame, responseResult } from "./responses.js";
 
@@ -16,22 +16,22 @@ const startup = { chatId: "2", allocationId: allocation, blockId: `block:${alloc
 const ack = { version: 1, ...startup, taskId: "9", registered: true, observation: "unbound", historical: true, live: "not_checked" };
 
 test("generated administrative ACKs preserve requested-vs-drained and historical-vs-live distinctions", () => {
-  const stop = { command: "stop", args: { chatId: "2" } };
-  assert.equal(validArgs("stop", stop.args), true); assert.equal(validArgs("stop", { ...stop.args, extension: true }), false); assert.equal(validMutationAck(stop, { requested: true }), true);
+  const stop = { version: 1, id: "stop", command: "stop", args: { chatId: "2" } } as const;
+  assert.equal(validArgs("stop", stop.args), true); assert.equal(validArgs("stop", { ...stop.args, extension: true }), false); assert.equal(validResult("stop", stop.args, { requested: true }, undefined), true);
   for (const value of [{}, { requested: false }, { requested: 1 }, { requested: true, drained: true }]) {
-    assert.equal(validMutationAck(stop, value), false);
-    assert.throws(() => responseResult({ version: 1, id: "stop", ok: true, result: value }, "stop", stop), /outcome unconfirmed/);
+    assert.equal(validResult("stop", stop.args, value, undefined), false);
+    assert.throws(() => responseResult({ version: 1, id: "stop", ok: true, result: value }, "stop", stop), /^Error: Invalid stop response; request outcome unconfirmed$/);
   }
-  const request = { command: "rex_startup", hubId, args: startup };
-  assert.equal(validArgs("rex_startup", startup), true); assert.equal(validMutationAck(request, ack), true);
+  const request = { version: 1, id: "startup", command: "rex_startup", hubId, args: startup } as const;
+  assert.equal(validArgs("rex_startup", startup), true); assert.equal(validResult("rex_startup", startup, ack, hubId), true);
   for (const args of [{ ...startup, label: "not-provenance" }, { ...startup, chatId: "9007199254740992" }, { ...startup, allocationId: `${allocation}\n` }, { ...startup, blockId: "block:short" }]) assert.equal(validArgs("rex_startup", args), false);
-  for (const hubId of [undefined, "", 7, "x".repeat(201), "🤖".repeat(101), "\ud800"]) assert.equal(validMutationAck({ ...request, hubId }, ack), false);
+  for (const hubId of [undefined, "", 7, "x".repeat(201), "🤖".repeat(101), "\ud800"]) assert.equal(validFixtureReply({ ...request, hubId }, ack), false);
   for (const change of [{ chatId: "3" }, { allocationId: other }, { blockId: `block:${other}` }]) {
-    const value = { ...ack, ...change }; assert.equal(validRexStartupAck(value), true); assert.equal(validMutationAck(request, value), false);
+    const value = { ...ack, ...change }; assert.equal(validRexStartupAck(value), true); assert.equal(validResult("rex_startup", startup, value, hubId), false);
   }
   for (const change of [{ taskId: "9007199254740992" }, { taskId: 9 }, { historical: false }, { live: "running" }, { observation: "conflict" }, { private: "PRIVATE" }]) {
-    const value = { ...ack, ...change }; assert.equal(validMutationAck(request, value), false);
-    assert.throws(() => responseResult({ version: 1, id: "startup", ok: true, result: value }, "startup", request), /Invalid Rex startup acknowledgement; no input sent/);
+    const value = { ...ack, ...change }; assert.equal(validResult("rex_startup", startup, value, hubId), false);
+    assert.throws(() => responseResult({ version: 1, id: "startup", ok: true, result: value }, "startup", request), /^Error: Invalid rex_startup response; request outcome unconfirmed$/);
     const frame = responseFrame({ version: 1, id: "startup", ok: true, result: value }, request);
     assert.equal(JSON.parse(frame.subarray(4).toString()).error.code, "invalid_response"); assert.doesNotMatch(frame.toString(), /PRIVATE/);
   }

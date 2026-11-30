@@ -4,8 +4,7 @@ import test from "node:test";
 import type { DeckRuntime } from "./deck.js";
 import { validAdmitArgs, validInstructionImportAck, validPiId } from "./generated/contracts.js";
 import { serveIpc } from "./ipc.js";
-import { validArgs } from "./command-semantics.js";
-import { validMutationAck } from "./mutation-contracts.js";
+import { parseRequest, validArgs, validResult } from "./command-semantics.js";
 import { encodeFrame, FrameDecoder } from "./protocol.js";
 import { responseFrame, responseResult } from "./responses.js";
 
@@ -37,23 +36,25 @@ test("generated mutation arguments retain safe-ID/legacy UTF-16 semantic caps wi
 
 test("command ACKs need generated shape, lossless safe IDs and exact import identity, not just a valid envelope", () => {
   for (const command of commands) {
-    const context = { command, args: args[command] }, result = acks[command];
-    assert.equal(validMutationAck(context, result), true);
-    assert.deepEqual(responseResult({ version: 1, id: "transport", ok: true, result }, "transport", context), result);
+    const request = parseRequest({ version: 1, id: "transport", command, args: args[command] }), result = acks[command];
+    assert.ok(request);
+    const valid = (value: unknown) => validResult(request.command, request.args, value, undefined);
+    assert.equal(valid(result), true);
+    assert.deepEqual(responseResult({ version: 1, id: "transport", ok: true, result }, "transport", request), result);
     const field = command === "admit" ? "submissionId" : command === "create_task" ? "chatId" : "taskId";
     for (const id of ["0", 9, "9\n", "09", "9e0", "9007199254740992", null]) {
       const invalid = { ...result, [field]: id };
-      assert.equal(validMutationAck(context, invalid), false);
-      assert.throws(() => responseResult({ version: 1, id: "transport", ok: true, result: invalid }, "transport", context), /Invalid acknowledgement/);
-      const frame = responseFrame({ version: 1, id: "transport", ok: true, result: invalid }, context);
+      assert.equal(valid(invalid), false);
+      assert.throws(() => responseResult({ version: 1, id: "transport", ok: true, result: invalid }, "transport", request), new RegExp(`^Error: Invalid ${command} response; request outcome unconfirmed$`));
+      const frame = responseFrame({ version: 1, id: "transport", ok: true, result: invalid }, request);
       assert.equal(JSON.parse(frame.subarray(4).toString()).error.code, "invalid_response");
     }
-    assert.equal(validMutationAck(context, { ...result, private: "PRIVATE" }), false);
+    assert.equal(valid({ ...result, private: "PRIVATE" }), false);
   }
   for (const change of [{ chatId: "3" }, { requestId: "other-import" }]) {
     const result = { ...acks.import_instructions, ...change };
     assert.equal(validInstructionImportAck(result), true);
-    assert.equal(validMutationAck({ command: "import_instructions", args: args.import_instructions }, result), false);
+    assert.equal(validArgs("import_instructions", args.import_instructions) && validResult("import_instructions", args.import_instructions, result, undefined), false);
   }
 });
 

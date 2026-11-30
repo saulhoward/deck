@@ -7,8 +7,7 @@ import { attachedCommand } from "./attached-client.js";
 import { hubCommand } from "./hub-client.js";
 import { launcherCommand } from "./launcher-client.js";
 import { bootstrapRecord, StartupFiles, finishStartup } from "./agent-storage.js";
-import { validRexReply } from "./rex-open-contracts.js";
-import { validArgs } from "./command-semantics.js";
+import { validArgs, validResult } from "./command-semantics.js";
 import { validStatusSnapshot, validRexHereContext, type RexHereContext, type RexBootstrapRecord, type RexAdoptArgs, type RexAdoptAck, type RexStatusSnapshot, type AgentWizardReady, validPiId } from "./generated/contracts.js";
 
 export type HereEndpoint = { hubId: string; machineId: string; port: number; workerSocket?: string };
@@ -40,7 +39,7 @@ async function taskContext(endpoint: HereEndpoint, chatId: string, transport: He
 }
 async function rexStatus(endpoint: HereEndpoint, chatId: string, transport: HereTransport): Promise<RexStatusSnapshot> {
   const value = await transport.rexStatus(chatId);
-  if (!validRexReply({ command: "rex_status", args: { chatId }, hubId: endpoint.hubId }, value)) throw new Error("HERE allocation observation unavailable");
+  if (!validResult("rex_status", { chatId }, value, endpoint.hubId)) throw new Error("HERE allocation observation unavailable");
   return value as RexStatusSnapshot;
 }
 export async function hereContext(endpoint: HereEndpoint, chatId: string, transport: HereTransport): Promise<RexHereContext> {
@@ -89,10 +88,10 @@ export async function adoptHere(record: RexBootstrapRecord, files: StartupFiles,
     // fence survives lost/bad ACKs, cancellation and process/transport failure.
     await files.publish("adoption-intent.json", intent, true);
     ack = await transport.adopt(args);
-    if (!validRexReply({ command: "rex_adopt", args, hubId: record.hubId }, ack)) throw new Error("Invalid HERE adoption acknowledgement; no automatic resend");
+    if (!validResult("rex_adopt", args, ack, record.hubId)) throw new Error("Invalid HERE adoption acknowledgement; no automatic resend");
     await files.publish("adopted.json", ack);
   } else if (savedIntent === undefined) throw new Error("HERE adoption receipt lacks its intent");
-  if (!validRexReply({ command: "rex_adopt", args, hubId: record.hubId }, ack)) throw new Error("Invalid HERE adoption receipt");
+  if (!validResult("rex_adopt", args, ack, record.hubId)) throw new Error("Invalid HERE adoption receipt");
   const adopted = ack as RexAdoptAck;
   const polls = Math.min(40, Math.max(1, options.polls ?? 40));
   for (let i = 0; i < polls; i++) {

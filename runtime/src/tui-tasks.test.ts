@@ -220,7 +220,7 @@ test("brief creation rejects an incomplete ACK without fallback, draft loss or R
   try {
     await f.act("poll");
     f.flags.badBriefAck = true;
-    await assert.rejects(f.act("create", { taskForm: { title: "Brief", problem: "exact" } }), /acknowledgement/i);
+    await assert.rejects(f.act("create", { taskForm: { title: "Brief", problem: "exact" } }), /Invalid create_task response; request outcome unconfirmed/);
     const creates = f.requests.filter(r => r.command === "create_task"); assert.equal(creates.length, 1); assert.equal(creates[0].args.problem, "exact");
     assert.equal(f.chats.length, 3); assert.equal(f.requests.filter(r => r.command === "rex_open").length, 0);
     const store = new DraftStore(hub, f.local.env.DECK_CLIENT_STATE_DIRECTORY);

@@ -5,7 +5,7 @@ import { hubCommand } from "./hub-client.js";
 import { launcherCommand } from "./launcher-client.js";
 import { StartupFiles, finishStartup, isHere, type StartupRecord } from "./agent-storage.js";
 import { briefFields, validBrief, validBriefBinding } from "./task-brief.js";
-import { validRexReply } from "./rex-open-contracts.js";
+import { validResult } from "./command-semantics.js";
 import { responseResult } from "./responses.js";
 import { validStatusSnapshot, validLauncherTaskReply, validAgentStartupDraft, validAgentWizardRequest, validAgentWizardResponse, validRexAdoptAck, type AgentStartupDraft, type AgentWizardRequest, type AgentWizardResponse, type LauncherRequest, type RexAdoptAck, type RexStatusSnapshot, validPiId } from "./generated/contracts.js";
 export function validWizardRequest(value: unknown): value is AgentWizardRequest {
@@ -74,7 +74,7 @@ export class AgentWizard {
       ack = this.record.workerSocket
         ? (await this.transport.launcher({ version: 1, id: randomUUID(), command: "launch_adopt", args })).ack
         : await this.transport.hub("rex_adopt", args);
-      if (!validRexReply({ command: "rex_adopt", args, hubId: form.hubId }, ack)) throw new Error("Invalid adoption acknowledgement");
+      if (!validResult("rex_adopt", args, ack, form.hubId)) throw new Error("Invalid adoption acknowledgement");
       await this.files.publish("adopted.json", ack);
     }
     if (!validRexAdoptAck(ack) || ack.chatId !== chatId || ack.hubId !== form.hubId || ack.requestId !== form.adoptionId || !validPiId(ack.taskId)) throw new Error("Invalid adoption receipt");
@@ -85,7 +85,7 @@ export class AgentWizard {
     const status: RexStatusSnapshot = this.record.workerSocket
       ? (await this.transport.launcher({ version: 1, id: randomUUID(), command: "launch_inspect", args: { chatId: ack.chatId } })).status
       : await this.transport.hub("rex_status", { chatId: ack.chatId });
-    if (!validRexReply({ command: "rex_status", args: { chatId: ack.chatId }, hubId: form.hubId }, status) || status.taskId !== ack.taskId) throw new Error("Allocation observation unavailable");
+    if (!validResult("rex_status", { chatId: ack.chatId }, status, form.hubId) || status.taskId !== ack.taskId) throw new Error("Allocation observation unavailable");
     if (status.status === "pending") { this.phase = "waiting"; this.notice = "Task created; waiting for its exact terminal allocation. No chat input submitted."; return; }
     const b = status.binding, native = this.record.binding!, target = this.record.target;
     if (status.status !== "allocated" || !b || b.machineId !== form.machineId || b.cwd !== form.cwd || b.blockId !== native.blockId || b.windowId !== native.windowId || b.sessionId !== native.sessionId || b.server !== target.server || b.hostId !== target.hostId || b.instanceId !== target.instanceId) throw new Error("Allocation is unconfirmed; no replacement or input");
@@ -95,7 +95,7 @@ export class AgentWizard {
   private async advance(form: AgentStartupDraft): Promise<void> {
     const chatId = await this.creation(form);
     if (isHere(this.record)) {
-      const request = { version: 1 as const, id: randomUUID(), command: "status", args: { chatId }, hubId: form.hubId };
+      const request = { version: 1 as const, id: randomUUID(), command: "status" as const, args: { chatId }, hubId: form.hubId };
       let status: unknown;
       if (this.record.workerSocket) {
         const reply = await this.transport.launcher({ version: 1, id: randomUUID(), command: "launch_task", args: { chatId, body: JSON.stringify(request) } });

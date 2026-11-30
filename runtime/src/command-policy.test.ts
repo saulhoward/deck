@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { failurePolicy } from "./command-policy.js";
 import { parseRequest, validArgs } from "./command-semantics.js";
-import { commands, type HubCommand } from "./generated/contracts.js";
+import { commands, type HubCommand, type HubRequest } from "./generated/contracts.js";
 import { HubError, responseResult } from "./responses.js";
 const load = async (name: string) => JSON.parse(await readFile(new URL(`../../src/${name}.test.json`, import.meta.url), "utf8"));
 const policies = await load("command_policy"), args = await load("command_args");
@@ -15,7 +15,8 @@ test("client failure policies agree with Zig, including unknown codes and comman
   }
   for (const command of ["admit", "create_task", "import_instructions", "rex_open", "open_managed_child", "stop", "login_start", "login_reply", "login_cancel", "rex_startup", "future_command"]) {
     for (const code of ["invalid", "offline", "busy", "auth_required", "conflict", "too_large", "invalid_response", "runtime_failed", "settings_changed", "future_error"]) {
-      const request = { command, args: {} };
+      // An error reply never reads args; an unknown command never parses, so it has no request.
+      const request = known(command) ? { version: 1, id: "t", command, args: {} } as HubRequest : undefined;
       assert.throws(() => responseResult({ version: 1, id: "t", ok: false, error: { code, message: "uncertain" } }, "t", request), (error: unknown) => {
         assert.ok(error instanceof HubError); assert.equal(error.code, code);
         assert.equal(error.policy.outcome, "unconfirmed"); assert.equal(error.policy.preserveDrafts, true); assert.equal(error.policy.automaticMutationRetry, false); return true;

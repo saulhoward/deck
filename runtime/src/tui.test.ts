@@ -237,7 +237,7 @@ test("TUI settings loss observes before new input, never replays changes or alte
     f.settingsLoss(true);
     await assert.rejects(f.action("configure", undefined, undefined, change), /unconfirmed/);
     await assert.rejects(f.action("send", "not yet"), /unconfirmed/);
-    f.settingsInvalid(true); await assert.rejects(f.action("poll"), /unconfirmed/);
+    f.settingsInvalid(true); await assert.rejects(f.action("poll"), /Invalid model_settings response; observation unchanged/);
     await assert.rejects(f.action("configure", undefined, undefined, change), /unconfirmed/);
     assert.equal(f.requests.filter((r) => r.command === "set_model_settings").length, 1);
     assert.ok(!f.requests.some((r) => r.command === "admit"));

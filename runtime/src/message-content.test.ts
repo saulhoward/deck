@@ -15,6 +15,7 @@ import { ChatDoc } from "./chat-doc.js";
 import { dispatch, serveIpc } from "./ipc.js";
 import { FrameDecoder, encodeFrame } from "./protocol.js";
 import { responseResult } from "./responses.js";
+import { parseRequest } from "./command-semantics.js";
 import { messageContent, retainedMessageText } from "./message-content.js";
 import { messageContentMaxBytes, validMessageContentPage } from "./message-content-contracts.js";
 import { partBytes, projectEntry, sanitizeText } from "./tui-content.js";
@@ -40,7 +41,7 @@ async function fixture() {
     const request = { version: 1, id: randomUUID(), command: "message_content", args, hubId: runtime.hubId };
     input.write(encodeFrame(request)); const next = await iterator.next(); assert.equal(next.done, false);
     const reply = next.value as ResponseEnvelope;
-    if (reply.ok) responseResult(reply, request.id, request);
+    if (reply.ok) { const parsed = parseRequest(request); assert.ok(parsed); responseResult(reply, request.id, parsed); }
     return reply;
   };
   const read = async (args: MessageContentArgs) => { const reply = await call(args); assert.ok(reply.ok, JSON.stringify(reply)); return reply.result as MessageContentPage; };
@@ -135,7 +136,8 @@ test("captured subagent message reads retain parent attachment authority and rec
     const attached = async (request: ReturnType<typeof inner>) => {
       const outer = JSON.parse(await launcherResponse(f.runtime, f.options.binding.machineId, true, { connectionId: "a".repeat(64), id: "b".repeat(64), launcher: { hubId: f.runtime.hubId }, body: JSON.stringify({ version: 1, id: randomUUID(), command: "launch_task", args: { chatId: parentId, body: JSON.stringify(request) } }) }));
       if (!outer.ok) return outer;
-      const reply = JSON.parse(outer.result.body); if (reply.ok) responseResult(reply, "read", request); return reply;
+      const reply = JSON.parse(outer.result.body), parsed = parseRequest(request);
+      if (reply.ok) { assert.ok(parsed); responseResult(reply, "read", parsed); } return reply;
     };
     const args = { chatId: parentId, childId: child!.chatId, operation: "message_content", options: { entryId: String(entry.id), offset: 0 } };
     const before = stored(f.path), admit = t.mock.method(f.runtime, "admit"), open = t.mock.method(f.runtime, "openTerminal");

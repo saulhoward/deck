@@ -5,8 +5,8 @@ import test from "node:test";
 import type { LiveState } from "@earendil-works/pi-durable";
 import { DeckRuntime } from "./deck.js";
 import { validArgs } from "./command-semantics.js";
-import { validViewReply, validActivity, validProgress, validInstructions } from "./view-contracts.js";
-import { validHistoryPage } from "./history-contracts.js";
+import { validActivity, validProgress, validInstructions } from "./view-contracts.js";
+import { fixtureRequest, validFixtureReply } from "./hub-request.test.support.js";
 import { responseResult } from "./responses.js";
 import { serveIpc } from "./ipc.js";
 import { encodeFrame, FrameDecoder } from "./protocol.js";
@@ -28,10 +28,10 @@ test("shared live view fixtures agree with native scope/state/UTF-16 semantics w
       target[path.at(-1)] = text.repeat(count);
     }
     const before = JSON.stringify(result);
-    assert.equal(command === "history" ? validHistoryPage(result, args) : validViewReply(command, result, args), fixture.valid, fixture.name);
-    const response = { version: 1, id: "read", ok: true, result };
-    if (fixture.valid) assert.equal(responseResult(response, "read", { command, args }), result);
-    else assert.throws(() => responseResult(response, "read", { command, args }), /Invalid (live view|history) response/);
+    assert.equal(validFixtureReply({ command, args }, result), fixture.valid, fixture.name);
+    const request = fixtureRequest({ command, args }), response = { version: 1, id: "read", ok: true, result };
+    if (request && fixture.valid) assert.equal(responseResult(response, "read", request), result);
+    else if (request) assert.throws(() => responseResult(response, "read", request), new RegExp(`Invalid ${command} response; (observation|cursor) unchanged`));
     assert.equal(JSON.stringify(result), before);
   }
   assert.equal(validArgs("instruction_status", { taskId: "9", ignored: true }), false);

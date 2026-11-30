@@ -4,19 +4,20 @@ import test from "node:test";
 import { serveIpc } from "./ipc.js";
 import { FrameDecoder, encodeFrame } from "./protocol.js";
 import type { DeckRuntime } from "./deck.js";
-import { validChatListPage } from "./generated/contracts.js";
-import { validArgs } from "./command-semantics.js";
-import { validDiscoveryPage } from "./discovery-contracts.js";
+import { validChatListPage, type HubRequest, type ListChatsArgs } from "./generated/contracts.js";
+import { validArgs, validResult } from "./command-semantics.js";
 import { responseResult } from "./responses.js";
 
 const row = (chatId: string) => ({ chatId, kind: "task", title: "Saved", machineId: "offline-worker", cwd: "/saved/cwd" });
+const validPage = (page: unknown, args: unknown) => validArgs("list_chats", args) && validResult("list_chats", args, page, undefined);
+const list = (args: ListChatsArgs): HubRequest => ({ version: 1, id: "read", command: "list_chats", args });
 
 test("discovery requires bounded, safe, ordered and request-scoped pages, not health/ownership evidence", () => {
   for (const args of [{}, { limit: 1 }, { after: "9007199254740991" }]) assert.equal(validArgs("list_chats", args), true);
   for (const args of [{ limit: 1, ignored: true }, { limit: 0 }, { limit: null }, { limit: "1" }, { after: "1\n" }, { after: "9007199254740992" }]) assert.equal(validArgs("list_chats", args), false);
   for (const page of [{ items: [] }, { items: [], next: "8" }, { items: [row("4")], next: "9" }, { items: [row("4")], next: "4" }]) {
-    assert.equal(validDiscoveryPage(page, { limit: 1, after: "3" }), true);
-    assert.deepEqual(responseResult({ version: 1, id: "read", ok: true, result: page }, "read", { command: "list_chats", args: { limit: 1, after: "3" } }), page);
+    assert.equal(validPage(page, { limit: 1, after: "3" }), true);
+    assert.deepEqual(responseResult({ version: 1, id: "read", ok: true, result: page }, "read", list({ limit: 1, after: "3" })), page);
   }
   const invalid: unknown[] = [
     { items: [], next: "3" }, { items: [], next: "2" }, { items: [row("3")] },
@@ -30,17 +31,16 @@ test("discovery requires bounded, safe, ordered and request-scoped pages, not he
     { items: new Array(2) },
   ];
   for (const page of invalid) {
-    assert.equal(validDiscoveryPage(page, { limit: 2, after: "3" }), false, JSON.stringify(page));
-    assert.throws(() => responseResult({ version: 1, id: "read", ok: true, result: page }, "read", { command: "list_chats", args: { limit: 2, after: "3" } }), /^Error: Invalid chat discovery response; cursor unchanged$/);
+    assert.equal(validPage(page, { limit: 2, after: "3" }), false, JSON.stringify(page));
+    assert.throws(() => responseResult({ version: 1, id: "read", ok: true, result: page }, "read", list({ limit: 2, after: "3" })), /^Error: Invalid list_chats response; observation unchanged$/);
   }
   assert.equal(validChatListPage({ items: [row("9007199254740992")] }), false);
   // Ordering is semantic, not secretly authored in a language type.
   assert.equal(validChatListPage({ items: [row("5"), row("4")] }), true);
-  assert.equal(validDiscoveryPage({ items: [row("4")] }, { after: "9007199254740992" }), false);
-  assert.equal(validDiscoveryPage({ items: [row("4")] }, { limit: 1 }), true);
-  assert.equal(validDiscoveryPage({ items: [row("4"), row("5")] }, { limit: 1 }), false);
-  assert.equal(validDiscoveryPage({ items: [{ ...row("4"), kind: "subagent", parentChatId: "1", ownerTaskId: "9" }] }), true);
-  assert.equal(validDiscoveryPage({ items: [] }, null), true); // Legacy envelope default.
+  assert.equal(validPage({ items: [row("4")] }, { after: "9007199254740992" }), false);
+  assert.equal(validPage({ items: [row("4")] }, { limit: 1 }), true);
+  assert.equal(validPage({ items: [row("4"), row("5")] }, { limit: 1 }), false);
+  assert.equal(validPage({ items: [{ ...row("4"), kind: "subagent", parentChatId: "1", ownerTaskId: "9" }] }, {}), true);
 });
 
 test("IPC rejects invalid discovery args before reading and invalid serialized pages without replay/private output", async () => {

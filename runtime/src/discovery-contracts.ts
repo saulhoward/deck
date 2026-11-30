@@ -1,14 +1,10 @@
 // Read-only semantic checks, not a conversation/ownership/health catalog.
-import { validChatListPage, type ChatListPage, validPiId } from "./generated/contracts.js";
-import { validArgs } from "./command-semantics.js";
+import { validPiId, type ChatListPage, type ListChatsArgs } from "./generated/contracts.js";
 import { validBrief } from "./task-brief.js";
 import { validManagedParent } from "./mutation-contracts.js";
 
-export function validDiscoveryPage(value: unknown, args: unknown = {}): value is ChatListPage {
-  // The existing IPC envelope treats omitted/null args as an empty object. This
-  // does not default malformed command fields or normalize an opaque cursor.
-  const request = args ?? {};
-  if (!validArgs("list_chats", request) || !validChatListPage(value) || value.items.length > (request.limit ?? 50)) return false;
+export function validDiscoveryPage(value: ChatListPage, request: ListChatsArgs): boolean {
+  if (value.items.length > (request.limit ?? 50)) return false;
   let previous = request.after === undefined ? 0 : Number(request.after);
   for (const item of value.items) {
     if (!validPiId(item.chatId) || Number(item.chatId) <= previous) return false;

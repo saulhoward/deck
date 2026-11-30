@@ -9,8 +9,8 @@ import { BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
 import type { TaskId } from "@earendil-works/pi-durable";
 import { DeckRuntime } from "./deck.js";
 import { RexDoc, type RexPlan, type RexResult } from "./rex-allocation.js";
-import { validArgs } from "./command-semantics.js";
-import { validRexReply } from "./rex-open-contracts.js";
+import { validArgs, validResult } from "./command-semantics.js";
+import { fixtureRequest, validFixtureReply } from "./hub-request.test.support.js";
 import { rexSocketPath } from "./rex-endpoint.js";
 import { IMPLEMENTATION, model, provider } from "./instructions.test.support.js";
 import { serveIpc } from "./ipc.js";
@@ -33,12 +33,14 @@ test("shared local Rex endpoint fixtures", async () => {
 
 test("shared Rex open/read contracts reject malformed replies at serialized egress and ingress", () => {
   for (const fixture of fixtures) {
-    assert.equal(validRexReply(fixture, fixture.result), fixture.valid, fixture.name);
-    const frame = responseFrame({ version: 1, id: "test", ok: true, result: fixture.result }, fixture);
+    assert.equal(validFixtureReply(fixture, fixture.result), fixture.valid, fixture.name);
+    const request = fixtureRequest(fixture);
+    if (!request) continue; // A malformed request never reaches a reply.
+    const frame = responseFrame({ version: 1, id: "test", ok: true, result: fixture.result }, request);
     const reply = JSON.parse(frame.subarray(4).toString());
     assert.equal(reply.ok, fixture.valid, fixture.name);
-    if (fixture.valid) assert.deepEqual(responseResult(reply, "test", fixture), fixture.result);
-    else { assert.equal(reply.error.code, "invalid_response"); assert.doesNotMatch(JSON.stringify(reply), /PRIVATE/); assert.throws(() => responseResult({ version: 1, id: "test", ok: true, result: fixture.result }, "test", fixture)); }
+    if (fixture.valid) assert.deepEqual(responseResult(reply, "test", request), fixture.result);
+    else { assert.equal(reply.error.code, "invalid_response"); assert.doesNotMatch(JSON.stringify(reply), /PRIVATE/); assert.throws(() => responseResult({ version: 1, id: "test", ok: true, result: fixture.result }, "test", request)); }
   }
   const args = { chatId: "2", requestId: uuid, port: 52800, target };
   assert.ok(validArgs("rex_open", args));
@@ -83,7 +85,7 @@ test("public open reuses running clients, replaces exited/missing ones, and expl
     assert.equal(first.status, "admitted"); assert.equal(plans.length, 1);
     assert.deepEqual(await runtime.openTerminal(request), first); assert.equal(inspectCalls, 0);
     let status = await runtime.terminalStatus(chatId); assert.equal(status.status, "allocated"); const original = status.binding!;
-    assert.ok(validRexReply({ command: "rex_status", args: { chatId }, hubId: runtime.hubId }, status));
+    assert.ok(validResult("rex_status", { chatId }, status, runtime.hubId));
     assert.equal((await runtime.openTerminal(openArgs())).status, "reused"); assert.equal(plans.length, 1);
     for (const observation of ["pending", "unavailable", "identity_changed", "inconclusive", "conflict"]) { state = observation; await assert.rejects(runtime.openTerminal(openArgs()), { code: "conflict" }); }
     for (const observation of ["exited", "missing_terminal", "missing_session"]) {

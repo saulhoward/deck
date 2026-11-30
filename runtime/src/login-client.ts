@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { createInterface } from "node:readline/promises";
-import { validLoginSnapshot, validStatusLoginReply } from "./status-login-contracts.js";
+import { validLoginSnapshot } from "./status-login-contracts.js";
+import { validResult } from "./command-semantics.js";
 import { HubError } from "./responses.js";
 import { failurePolicy } from "./command-policy.js";
 
@@ -11,7 +12,7 @@ export function loginJson(value: unknown): string {
 export async function loginClient(command: (name: string, args?: Record<string, unknown>) => Promise<Record<string, unknown>>) {
   const requestId = randomUUID();
   const started = await command("login_start", { requestId });
-  if (!validStatusLoginReply({ command: "login_start", args: { requestId } }, started)) throw new Error("Invalid login start response; outcome unconfirmed");
+  if (!validResult("login_start", { requestId }, started, undefined)) throw new Error("Invalid login start response; outcome unconfirmed");
   const editor = createInterface({ input: process.stdin, output: process.stdout });
   const displayed = new Set<string>();
   let pending: { id: string; abort: AbortController } | undefined;
@@ -49,7 +50,7 @@ export async function loginClient(command: (name: string, args?: Record<string, 
           if (!abort.signal.aborted) {
             const args = { loginId: requestId, promptId: prompt.id, answer };
             const reply = await command("login_reply", args);
-            if (!validStatusLoginReply({ command: "login_reply", args }, reply)) throw new Error("Invalid login reply acknowledgement");
+            if (!validResult("login_reply", args, reply, undefined)) throw new Error("Invalid login reply acknowledgement");
           }
         }).catch((error) => {
           // A callback may win the prompt race. Other failures leave the answer

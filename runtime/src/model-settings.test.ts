@@ -12,7 +12,9 @@ import { ChatDoc, DeckRuntime } from "./deck.js";
 import { serveIpc } from "./ipc.js";
 import { encodeFrame, FrameDecoder } from "./protocol.js";
 import { responseFrame, responseResult } from "./responses.js";
-import { validModelSettingsReply, validModelSettingsSnapshot } from "./model-settings-contracts.js";
+import { validModelSettingsSnapshot } from "./model-settings-contracts.js";
+import { parseRequest } from "./command-semantics.js";
+import { fixtureRequest, validFixtureReply } from "./hub-request.test.support.js";
 import { failurePolicy } from "./command-policy.js";
 
 async function fixture(initialModel = "alpha") {
@@ -117,7 +119,7 @@ test("public model settings are pinned, closed and committed through the existin
   const command = async (command: string, args = {}, hubId: string | undefined = f.runtime.hubId) => {
     const request = { version: 1, id: String(++seq), hubId, command, args }; input.write(encodeFrame(request));
     const result = (await frames.next()).value;
-    if (result.ok) responseResult(result, request.id, request);
+    if (result.ok) { const parsed = parseRequest(request); assert.ok(parsed); responseResult(result, request.id, parsed); }
     return result;
   };
   try {
@@ -142,8 +144,9 @@ test("shared model settings reply fixtures validate whole catalogs, scope and ex
     const base = structuredClone(fixtures[fixture.base]);
     Object.assign(base, fixture.set ?? {});
     Object.assign(base.result, fixture.result ?? {});
-    const request = { version: 1, id: "1", command: base.command, hubId: base.hubId, args: base.args };
-    assert.equal(validModelSettingsReply(request, base.result), fixture.valid, fixture.name);
+    assert.equal(validFixtureReply(base, base.result), fixture.valid, fixture.name);
+    const request = fixtureRequest(base);
+    if (!request) continue; // A malformed request never reaches a reply.
     const frame = responseFrame({ version: 1, id: "1", ok: true, result: base.result }, request);
     const encoded = JSON.parse(frame.subarray(4).toString()); assert.equal(encoded.ok, fixture.valid, fixture.name);
   }

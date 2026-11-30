@@ -5,8 +5,8 @@ import test from "node:test";
 import { serveIpc } from "./ipc.js";
 import { FrameDecoder, encodeFrame } from "./protocol.js";
 import type { DeckRuntime } from "./deck.js";
-import { validArgs } from "./command-semantics.js";
-import { validHistoryPage } from "./history-contracts.js";
+import { validArgs, validResult } from "./command-semantics.js";
+import { fixtureRequest, validFixtureReply } from "./hub-request.test.support.js";
 import { responseResult } from "./responses.js";
 
 const entry = (id: number) => ({ id, kind: "deck.input", data: { text: "Retained 🤖" } });
@@ -14,15 +14,15 @@ test("history semantic fixtures agree with Zig and preserve original records", a
   const fixtures = JSON.parse(await readFile(new URL("../../src/history.test.json", import.meta.url), "utf8")) as { name: string; args: unknown; page: unknown; valid: boolean }[];
   for (const { name, args, page, valid } of fixtures) {
     const before = JSON.stringify(page);
-    assert.equal(validHistoryPage(page, args), valid, name);
-    const reply = { version: 1, id: "read", ok: true, result: page };
-    if (valid) assert.equal(responseResult(reply, "read", { command: "history", args }), page);
-    else assert.throws(() => responseResult(reply, "read", { command: "history", args }), /Invalid history response; cursor unchanged/);
+    assert.equal(validFixtureReply({ command: "history", args }, page), valid, name);
+    const request = fixtureRequest({ command: "history", args }), reply = { version: 1, id: "read", ok: true, result: page };
+    if (request && valid) assert.equal(responseResult(reply, "read", request), page);
+    else if (request) assert.throws(() => responseResult(reply, "read", request), /^Error: Invalid history response; cursor unchanged$/);
     assert.equal(JSON.stringify(page), before);
   }
   for (const args of [null, {}, { chatId: "1", limit: "2" }, { chatId: "1", after: "1\n" }]) assert.equal(validArgs("history", args), false);
-  assert.equal(validHistoryPage({ items: new Array(2) }, { chatId: "1" }), false);
-  for (const text of ["\ud800", "\udfff"]) assert.equal(validHistoryPage({ items: [{ ...entry(1), data: { text } }] }, { chatId: "1" }), false);
+  assert.equal(validResult("history", { chatId: "1" }, { items: new Array(2) }, undefined), false);
+  for (const text of ["\ud800", "\udfff"]) assert.equal(validResult("history", { chatId: "1" }, { items: [{ ...entry(1), data: { text } }] }, undefined), false);
 });
 
 test("history IPC guards args before scan and serialized results before egress, with no replay or private diagnostic", async () => {

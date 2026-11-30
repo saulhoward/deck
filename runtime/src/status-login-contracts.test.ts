@@ -8,7 +8,7 @@ import { BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
 import { ChatDoc, DeckRuntime } from "./deck.js";
 import { IMPLEMENTATION, model, provider } from "./instructions.test.support.js";
 import { validArgs } from "./command-semantics.js";
-import { validStatusLoginReply } from "./status-login-contracts.js";
+import { fixtureRequest, validFixtureReply } from "./hub-request.test.support.js";
 import { projectLoginEvent, projectLoginPrompt } from "./login-view.js";
 import { loginJson } from "./login-client.js";
 import { responseFrame, responseResult } from "./responses.js";
@@ -19,13 +19,15 @@ const fixtures = JSON.parse(await readFile(new URL("../../src/status_login.test.
 
 test("status/login shared fixtures validate serialized egress and client ingress", () => {
   for (const fixture of fixtures) {
-    assert.equal(validStatusLoginReply(fixture, fixture.result), fixture.valid, fixture.name);
-    const frame = responseFrame({ version: 1, id: "test", ok: true, result: fixture.result }, fixture);
+    assert.equal(validFixtureReply(fixture, fixture.result), fixture.valid, fixture.name);
+    const request = fixtureRequest(fixture);
+    if (!request) continue; // A malformed request never reaches a reply.
+    const frame = responseFrame({ version: 1, id: "test", ok: true, result: fixture.result }, request);
     const reply = JSON.parse(frame.subarray(4).toString()); assert.equal(reply.ok, fixture.valid, fixture.name);
-    if (fixture.valid) assert.deepEqual(responseResult(reply, "test", fixture), fixture.result);
+    if (fixture.valid) assert.deepEqual(responseResult(reply, "test", request), fixture.result);
     else {
       assert.equal(reply.error.code, "invalid_response"); assert.doesNotMatch(JSON.stringify(reply), /PRIVATE/);
-      assert.throws(() => responseResult({ version: 1, id: "test", ok: true, result: fixture.result }, "test", fixture));
+      assert.throws(() => responseResult({ version: 1, id: "test", ok: true, result: fixture.result }, "test", request));
     }
   }
   for (const name of ["login_start", "login_reply", "login_cancel"] as const) {
@@ -34,7 +36,7 @@ test("status/login shared fixtures validate serialized egress and client ingress
   }
   assert.equal(validArgs("login_reply", { loginId: "l", promptId: "p", answer: "🌍".repeat(100000) }), true);
   assert.equal(validArgs("login_reply", { loginId: "l", promptId: "p", answer: "\ud800" }), false);
-  const request = { command: "login_reply", args: { loginId: "l", promptId: "p", answer: "a" } };
+  const request = { version: 1, id: "test", command: "login_reply", args: { loginId: "l", promptId: "p", answer: "a" } } as const;
   const changed = { accepted: true, toJSON: () => ({ accepted: true, access: "PRIVATE" }) };
   const frame = responseFrame({ version: 1, id: "test", ok: true, result: changed }, request);
   assert.equal(JSON.parse(frame.subarray(4).toString()).error.code, "invalid_response");
@@ -77,7 +79,7 @@ test("status/login IPC validates before dispatch, projects metadata without rewr
     for (const request of requests) {
       const reply = replies.find((value) => value.id === request.id);
       if (["main", "selected"].includes(request.id)) {
-        assert.ok(reply.ok); assert.ok(validStatusLoginReply(request, reply.result));
+        assert.ok(reply.ok); assert.ok(validFixtureReply(request, reply.result));
         assert.equal(reply.result.implementation, runtime.implementation);
         assert.deepEqual(reply.result.activity, await runtime.harness.inspect(context));
       } else assert.equal(reply.error.code, request.id === "after-start" ? "invalid_response" : "invalid");

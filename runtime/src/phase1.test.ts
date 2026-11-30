@@ -14,8 +14,7 @@ import { validBrief, validForm } from "./task-brief.js";
 import { validHosts } from "./host-inventory.js";
 import { validRequest, TuiSession } from "./tui-session.js";
 import { validArgs } from "./command-semantics.js";
-import { dispatchRaw } from "./hub-request.test.support.js";
-import { validMutationAck } from "./mutation-contracts.js";
+import { dispatchRaw, validFixtureReply } from "./hub-request.test.support.js";
 import { validNativeRequest, validNativeResult } from "./native-contracts.js";
 import { groupedTasks } from "./task-groups.js";
 import { DraftStore } from "./drafts.js";
@@ -38,7 +37,7 @@ const inputs = async (runtime: DeckRuntime, id: string) => (await runtime.histor
 test("Phase 1 shared semantic corpus and UTF-8 bounds", async () => {
   const cases = JSON.parse(await readFile(new URL("../../src/phase1.test.json", import.meta.url), "utf8"));
   const checks: Record<string, (v: unknown) => boolean> = { form: validForm, brief: validBrief, hosts: validHosts, request: validRequest, nativeRequest: validNativeRequest, nativeResult: v => validNativeResult("link_status", v) };
-  for (const c of cases) assert.equal(c.kind === "createAck" ? validMutationAck({ command: "create_task", args: c.args }, c.value) : checks[c.kind]!(c.value), c.valid, JSON.stringify(c));
+  for (const c of cases) assert.equal(c.kind === "createAck" ? validFixtureReply({ command: "create_task", args: c.args }, c.value) : checks[c.kind]!(c.value), c.valid, JSON.stringify(c));
   const args = { requestId: "brief", title: "Title", machineId: local, cwd: "/", problem: "" };
   assert.equal(validArgs("create_task", args), true);
   assert.equal(validArgs("create_task", { ...args, title: "😀".repeat(51) }), false);

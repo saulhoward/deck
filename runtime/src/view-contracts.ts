@@ -1,7 +1,6 @@
 // Read-view semantic guards. Generated schemas own shapes; these checks bind
 // samples to requests and preserve legacy UTF-16 caps and Pi result consistency.
 import * as wire from "./generated/contracts.js";
-import { validArgs } from "./command-semantics.js";
 
 export const PREVIEW_UNITS = 2048, TOOL_PREVIEW_UNITS = 512, TOOL_PREVIEW_LIMIT = 4;
 function scope(actual: string, expected?: string) { return wire.validPiId(actual) && (expected === undefined || actual === expected); }
@@ -62,12 +61,6 @@ export function validInstructions(value: unknown, chatId?: string, taskId?: stri
     && (value.sourceOmitted === undefined || value.source === null)
     && (value.import === null || validInstructionTask(value.import))
     && (taskId === undefined || (value.import !== null && value.import.taskId === taskId));
-}
-export function validViewReply(command: string, value: unknown, args: unknown): boolean {
-  const request = args ?? {};
-  if (command === "activity" || command === "progress") return validArgs(command, request) && (command === "activity" ? validActivity(value, request.chatId) : validProgress(value, request.chatId));
-  if (command === "instruction_status") return validArgs(command, request) && validInstructions(value, request.chatId, request.taskId);
-  return true;
 }
 export function validHistoryViews(page: wire.HistoryPage, args: wire.HistoryArgs): boolean {
   return (page.activity === undefined || (args.includeActivity === true && validActivity(page.activity, args.chatId)))
