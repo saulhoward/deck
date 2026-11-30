@@ -32,13 +32,15 @@ Wave 3 gives each repeated invariant one owner. `npm run check` and the `helpers
 - A per-file limit on `any` types in `runtime/src`, in place of a TypeScript linter that would add npm dependencies.
 - `.gitattributes` entries that mark generated files.
 
-### Wave 4: model the domain
+### Wave 4: model the domain (done on the `wave-4-domain` branch)
 
-- A schema command registry. It becomes the client-neutral API for later web and mobile clients.
-- A TUI view enum and one shared pager. This fixes the bug where `:tasks` and `:tools` overlap.
-- One union type for history paging.
-- Per-agent ordering in place of the hub's global serialization. Measure the cost of the current serialization first.
-- `src/tui.zig` and `runtime/src/deck.ts` split into smaller modules.
+Wave 4 moves repeated checks into tables and types.
+
+- A schema command registry. The `commands` table in `contracts/wire.schema.json` sets each command's arguments, result, access and failure policy. `runtime/src/ipc.ts` dispatches through a typed handler record, clients call through `call<K>`, and the Zig hub parses each request once at HTTP ingress. The registry is the client-neutral API for later web and mobile clients.
+- A TUI view enum, one shared pager and one command table. A late picker reply can no longer hide another view, which fixes the bug where `:tasks` and `:tools` overlap.
+- Part of the history-paging union. The five fields of a Ctrl-N gesture are now one optional struct. Older reads, newer reads, queued returns and draw barriers stay separate, because they are meant to coexist and do not reduce to one union.
+- `src/tui.zig` split into text, sidebar and dialog modules. `runtime/src/deck.ts` split into the runtime facade, Rex terminals, views and store open, and the Pi harness is private to `DeckRuntime`.
+- A measurement of the hub's serialization: [hub head-of-line measurement](HISTORY.md#hub-head-of-line-measurement-2026-11-30). Per-agent ordering moved to [Later](#later).
 
 ### Wave 5: measured performance
 
@@ -47,11 +49,15 @@ Measure each item before you change it.
 - The TUI pipe read loop.
 - Redundant JSON round trips.
 - Layout work on every frame.
-- Head-of-line blocking in the hub.
 - The startup fingerprint. Every new process hashes about 12,700 dependency files (about 80 MB). One option is a verified build-time manifest for immutable Nix payloads, with byte validation kept for mutable checkouts. Do not replace the code identity with version strings or an unvalidated cache.
 
 ## Later
 
+- **Per-agent ordering in the hub.** The hub relays one HTTP exchange at a time. The [2026-11-30 measurement](HISTORY.md#hub-head-of-line-measurement-2026-11-30) found that this costs nothing visible today. Polls take about 20 ms, limited by idle wake-up, and healthy Rex calls take about 17 ms. A slow Rex read does stall every poll, for up to the 4-second `rex_cli` budget. Revisit when Rex reads routinely cross the network to remote workers, when web or mobile clients arrive, or when a command waits on the model or the network inside the exchange. The fix is concurrent Zig hub connections with replies routed by ID.
+- **Coded TUI notices.** The TUI helper still builds display strings, such as `TuiChat.rexState` and the tools text in `tui-content.ts` and `tui-session.ts`. Send codes, and let the Zig TUI choose the words.
+- **A closed `CommandError.code`.** The code is any lowercase identifier. Close it to `KnownCommandErrorCode` in `contracts/wire.schema.json`.
+- **Change detection for polls.** Each TUI poll rereads `model_settings` and the latest history page. Start with the cheaper steps: read history with `after: liveHead`, and refresh `model_settings` every 2 seconds instead of on every poll.
+- **A faster "Rex title and program status" PTY test.** Under background QoS it runs in 20 to 22 seconds against its 25-second timeout. Find where the time goes before a slow CI runner fails it.
 - **Real-network startup acceptance (Phase 4a).** Automatic startup and Rex forwarding have isolated API-14 tests only. Run the normal remote flow over API-14 HTTPS on two machines. Cover same-host detection, wrong-account refusal, detach and reconnect, cancellation and lost ACKs. Include a live worker handoff between two different full Nix releases.
 - **Power-loss durability tests.** Receipt, config, restore-marker and backup publication already sync their directories. Add injected failures at each write, sync, rename and activation step, and a VM power-cut test. Make newly created state-root ancestors durable too.
 - **A separate readiness signal.** The writer exchange fails closed on one overall timeout. Cold startup and a command that arrives before readiness share that budget. Add a correlated starting, ready, draining or failed signal, with separate startup and request budgets.

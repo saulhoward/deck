@@ -4,6 +4,53 @@ This is the consolidated change and decision record. It replaces the progress re
 
 Test counts below are **recorded evidence for the named implementation stage**. Earlier counts do not describe a new run of the current tree. No count is a release guarantee or proof of deployment.
 
+## Hub head-of-line measurement (2026-11-30)
+
+**Recorded on 2026-11-30 at commit `c98ff9e`, on one Apple Silicon Mac.** The Zig hub relays one HTTP exchange at a time to the runtime. This run measured what that serialization costs TUI clients, to decide whether wave 4 needed per-agent ordering. It does not need it yet. Per-agent ordering moved to [Later](ROADMAP.md#later) with the triggers that would change the answer.
+
+### Method
+
+The scripts are in [`scripts/bench/hub-hol/`](../scripts/bench/hub-hol/README.md), and its README says how to rerun them. A scratch hub ran a ReleaseSafe build with the mock provider, its own state directory and a fake `rex` first on `PATH`. Setup created 7 tasks and about 90 history entries in each polled chat.
+
+- **Pollers.** N client processes (1, 3 or 6) each repeat the `tui-session.ts` poll: `model_settings`, then the latest 80 history entries with activity and progress, then a 500 ms gap. Each also sends `status` every 2 seconds.
+- **Slow client.** One more process runs beside the pollers. `rex` sends back-to-back `rex_open`, and the fake `rex` sleeps 0.5, 2 or 5 seconds before it fails. `big` reads back-to-back 40-entry history pages of about 790 KB. `none` runs no slow client.
+- **Matrix.** 5 rounds ran each of the 15 configurations once, in a rotated order, for 25 measured seconds after a 5-second warm-up. Every run kept its 1-minute load average at or below 4.
+- **Single commands.** `cmdtime.mjs` timed each command from one client against the idle hub. `gap.mjs` repeated three commands back to back and with a 500 ms idle gap. `realrex.sh` timed the hub's exact Rex CLI calls against an isolated real Rex server.
+
+### Results
+
+`analyze.mjs` printed this table. Each cell is the median of the 5 rounds, with the range in brackets. The [benchmark README](../scripts/bench/hub-hol/README.md) defines each column.
+
+```text
+config | runs | load max | poll p50 ms | poll p95 | poll p99 | hist p50 | model_settings p50 | slow cmd p50 | errors | busy % | overlapped % | req/s | cpu hub/runtime %
+none N=1 | 5/5 | 3.53 | 22.7 [22.2-23.0] | 26 [24-26] | 30 [27-69] | 16.4 [16.3-16.7] | 4.9 [4.4-5.1] | - | 0 | 4.2 [4.1-4.3] | 0 [0-0] | 4.3 [4.3-4.3] | 0.6 [0.5-0.6] / 2.4 [2.0-2.6]
+none N=3 | 5/5 | 2.97 | 19.7 [19.2-21.0] | 26 [24-28] | 31 [25-32] | 13.2 [11.7-13.9] | 4.6 [3.6-5.2] | - | 0 | 9.6 [6.6-10.7] | 27 [0-65] | 12.9 [12.7-13.0] | 1.4 [1.2-1.5] / 5.4 [4.3-5.6]
+none N=6 | 5/5 | 2.22 | 19.5 [19.0-20.0] | 26 [24-28] | 30 [28-35] | 11.4 [10.5-12.0] | 5.0 [4.8-5.4] | - | 0 | 14.5 [11.0-14.9] | 56 [53-67] | 25.9 [25.8-25.9] | 2.6 [2.1-2.6] / 8.5 [6.9-9.5]
+rex 0.5s N=1 | 5/5 | 3.68 | 677.8 [675.5-1209.9] | 1258 [1256-1260] | 1258 [1256-1260] | 593.4 [591.1-598.8] | 549.2 [72.8-573.6] | 584 [578-585] | 215 rex_open(expected)| 99.7 [99.1-100.2] | 99 [98-99] | 3.6 [3.5-3.7] | 0.8 [0.8-0.8] / 1.4 [1.4-1.7]
+rex 0.5s N=3 | 5/5 | 2.56 | 690.4 [685.1-1232.4] | 1272 [1265-1274] | 1274 [1267-1278] | 592.2 [589.8-595.7] | 562.0 [541.0-569.9] | 587 [586-588] | 215 rex_open(expected)| 100.7 [100.1-101.0] | 99 [99-99] | 6.9 [6.9-7.0] | 1.1 [1.0-1.2] / 2.3 [2.1-2.4]
+rex 0.5s N=6 | 5/5 | 2.54 | 1209.6 [698.3-1240.5] | 1281 [1272-1282] | 1284 [1277-1287] | 594.5 [589.3-599.1] | 561.6 [523.3-564.5] | 590 [589-591] | 210 rex_open(expected)| 98.9 [98.6-99.1] | 100 [100-100] | 11.9 [11.7-12.1] | 1.4 [1.3-1.4] / 3.0 [2.7-3.2]
+rex 2s N=1 | 5/5 | 2.90 | 5744.3 [3685.8-5752.9] | 5756 [5735-5760] | 5756 [5735-5760] | 2095.6 [2093.0-2103.0] | 2081.9 [2078.4-2085.4] | 2080 [2080-2087] | 60 rex_open(expected)| 99.5 [99.3-99.7] | 96 [96-96] | 1.0 [1.0-1.0] | 0.3 [0.3-0.4] / 0.3 [0.3-0.4]
+rex 2s N=3 | 5/5 | 2.90 | 5763.6 [5747.3-5778.4] | 5782 [5765-5789] | 5782 [5765-5789] | 2101.0 [2096.5-2104.4] | 2085.6 [2083.2-2089.8] | 2090 [2087-2093] | 60 rex_open(expected)| 99.9 [99.8-100.0] | 98 [98-98] | 1.9 [1.9-2.0] | 0.4 [0.4-0.4] / 0.6 [0.4-0.8]
+rex 2s N=6 | 5/5 | 2.55 | 5770.5 [5752.1-5777.7] | 5793 [5775-5825] | 5793 [5778-5826] | 2097.8 [2094.5-2109.7] | 2087.2 [2073.7-2096.3] | 2092 [2084-2094] | 60 rex_open(expected)| 100.1 [99.7-100.2] | 99 [99-99] | 3.3 [3.3-3.4] | 0.5 [0.5-0.5] / 0.7 [0.6-1.2]
+rex 5s N=1 | 5/5 | 2.55 | 11656.7 [7606.2-11682.4] | 11663 [11652-11682] | 11663 [11652-11682] | 4064.2 [19.1-4085.8] | 4052.6 [4048.0-4062.9] | 4056 [4052-4059] | 30 rex_open(expected)| 96.9 [96.8-96.9] | 92 [92-93] | 0.5 [0.5-0.6] | 0.3 [0.2-0.3] / 0.2 [0.2-0.2]
+rex 5s N=3 | 5/5 | 1.96 | 11670.2 [11658.7-11701.8] | 11683 [11670-11707] | 11683 [11670-11707] | 4079.3 [4065.7-4084.0] | 4057.8 [4047.1-4064.9] | 4060 [4054-4069] | 30 rex_open(expected)| 97.0 [96.9-97.2] | 96 [96-96] | 1.0 [1.0-1.0] | 0.3 [0.3-0.3] / 0.2 [0.2-0.3]
+rex 5s N=6 | 5/5 | 2.15 | 11686.9 [11683.5-11723.0] | 11732 [11720-11765] | 11732 [11720-11765] | 4076.9 [4068.1-4082.8] | 4066.1 [4062.1-4074.1] | 4069 [4065-4077] | 30 rex_open(expected)| 97.4 [97.2-97.4] | 98 [98-98] | 1.7 [1.7-1.8] | 0.3 [0.3-0.4] / 0.4 [0.3-0.6]
+big N=1 | 5/5 | 2.87 | 10.4 [10.0-10.6] | 22 [19-24] | 24 [20-32] | 4.4 [4.0-5.3] | 3.8 [2.4-4.4] | 9 [9-9] | 0 | 99.9 [99.9-99.9] | 6 [6-6] | 113.2 [110.9-113.7] | 15.9 [15.6-16.4] / 80.4 [78.6-87.7]
+big N=3 | 5/5 | 3.22 | 10.2 [9.7-10.4] | 21 [19-23] | 24 [22-26] | 3.9 [3.8-4.0] | 4.0 [3.0-4.5] | 10 [9-10] | 0 | 99.9 [99.9-100.0] | 18 [17-18] | 115.3 [113.8-115.9] | 16.3 [16.0-17.3] / 82.2 [81.9-85.7]
+big N=6 | 5/5 | 3.68 | 9.7 [9.5-10.7] | 20 [20-21] | 25 [24-25] | 3.5 [3.3-3.7] | 3.7 [3.4-4.5] | 10 [10-10] | 0 | 100.0 [100.0-100.0] | 32 [31-32] | 126.3 [123.2-127.0] | 16.7 [16.3-17.0] / 83.4 [80.5-87.2]
+```
+
+- Polls take about 20 ms at N=1, 3 and 6. Idle wake-up limits them, not queueing. A history request takes 3.1 ms back to back and 20.6 ms after a 500 ms idle gap.
+- At N=6 the hub uses 2.6% of a core and the runtime 8.5%.
+- A slow Rex read stalls every poll for its whole duration. The 4-second `rex_cli` process budget caps the stall, so a 5-second fake `rex` returns after about 4 seconds.
+- Healthy real Rex calls take about 17 ms each: `server status`, `session.view` and `session.list_blocks` all had a p50 of 16 to 17 ms.
+- Every other command takes 0.3 to 16 ms from one client. The adaptive history read of the 19 KB-entry chat is the 16 ms one.
+- Back-to-back large history pages keep the hub busy all the time. Polls then take about 10 ms, half the idle figure. Each page holds the hub for about 10 ms, and the hub never goes idle between requests.
+
+### Decision
+
+Keep the serialized exchange for now. On one machine, with a local Rex that answers in 17 ms, nobody waits behind another request long enough to notice. The fix, when a trigger in the roadmap fires, is concurrent Zig hub connections with replies routed by ID.
+
 ## Startup and recovery review
 
 **Recorded from 2026-11-15 to 2026-11-19, commits `7297b60` to `80be438`.** This evidence was kept in `docs/STARTUP-RECOVERY-REVIEW.md` until that file was deleted. Its open follow-ups moved to the [Roadmap](ROADMAP.md#later).
