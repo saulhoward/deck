@@ -13,8 +13,8 @@ test("schema-derived TypeScript validators consume the shared positive and negat
     for (const field of fixture.remove ?? []) delete record[field];
     if (fixture.repeat) record[fixture.repeat.field] = fixture.repeat.text.repeat(fixture.repeat.count);
     if (fixture.repeatItems !== undefined) { const field = fixture.repeatField ?? "items"; record[field] = Array.from({ length: fixture.repeatItems }, () => structuredClone((record[field] as unknown[])[0])); }
-    const valid = contracts[`valid${fixture.schema}` as keyof typeof contracts];
-    assert.equal(typeof valid, "function");
+    const valid: unknown = Reflect.get(contracts, `valid${fixture.schema}`);
+    assert.ok(typeof valid === "function", fixture.schema);
     assert.equal(valid(value), fixture.valid, fixture.name);
     if (fixture.valid) assert.equal(valid(JSON.parse(JSON.stringify(value))), true, `round trip: ${fixture.name}`);
   }

@@ -17,8 +17,6 @@ export type RequestEnvelope = { version: 1; id: TransportId; command: string; ar
 export const validRequestEnvelope = (x: unknown): x is RequestEnvelope => object(x) && (Object.hasOwn(x, "version") && v_bad1f32a(x.version)) && (Object.hasOwn(x, "id") && validTransportId(x.id)) && (Object.hasOwn(x, "command") && v_2bee117b(x.command)) && (!Object.hasOwn(x, "args") || v_279924df(x.args)) && (!Object.hasOwn(x, "hubId") || v_279924df(x.hubId));
 export type TransportId = string;
 export const validTransportId = (x: unknown): x is TransportId => string(x, 1, 200);
-export type HubCommand = "status" | "login_start" | "login_status" | "login_reply" | "login_cancel" | "rex_open" | "rex_adopt" | "rex_status" | "rex_inspect" | "rex_startup" | "activity" | "progress" | "list_chats" | "list_hosts" | "create_task" | "create_managed_child" | "open_managed_child" | "mcp_catalog" | "tool_profiles" | "set_tool_profiles" | "import_instructions" | "instruction_status" | "admit" | "history" | "stop" | "model_settings" | "set_model_settings" | "subagent_view" | "message_content";
-export const validHubCommand = (x: unknown): x is HubCommand => x === "status" || x === "login_start" || x === "login_status" || x === "login_reply" || x === "login_cancel" || x === "rex_open" || x === "rex_adopt" || x === "rex_status" || x === "rex_inspect" || x === "rex_startup" || x === "activity" || x === "progress" || x === "list_chats" || x === "list_hosts" || x === "create_task" || x === "create_managed_child" || x === "open_managed_child" || x === "mcp_catalog" || x === "tool_profiles" || x === "set_tool_profiles" || x === "import_instructions" || x === "instruction_status" || x === "admit" || x === "history" || x === "stop" || x === "model_settings" || x === "set_model_settings" || x === "subagent_view" || x === "message_content";
 export type KnownCommandErrorCode = "conflict" | "offline" | "not_found" | "invalid" | "auth_required" | "busy" | "settings_changed" | "invalid_response" | "too_large" | "runtime_failed";
 export const validKnownCommandErrorCode = (x: unknown): x is KnownCommandErrorCode => x === "conflict" || x === "offline" || x === "not_found" || x === "invalid" || x === "auth_required" || x === "busy" || x === "settings_changed" || x === "invalid_response" || x === "too_large" || x === "runtime_failed";
 export type FailureSource = "local" | "transport" | "remote";
@@ -209,6 +207,8 @@ export type LoginStartArgs = { requestId: LoginId };
 export const validLoginStartArgs = (x: unknown): x is LoginStartArgs => object(x) && (Object.hasOwn(x, "requestId") && validLoginId(x.requestId)) && Object.keys(x).every((key) => ["requestId"].includes(key));
 export type LoginStatusArgs = {  };
 export const validLoginStatusArgs = (x: unknown): x is LoginStatusArgs => object(x) && Object.keys(x).length === 0;
+export type EmptyArgs = {  };
+export const validEmptyArgs = (x: unknown): x is EmptyArgs => object(x) && Object.keys(x).length === 0;
 export type LoginCancelArgs = { loginId: LoginId };
 export const validLoginCancelArgs = (x: unknown): x is LoginCancelArgs => object(x) && (Object.hasOwn(x, "loginId") && validLoginId(x.loginId)) && Object.keys(x).every((key) => ["loginId"].includes(key));
 export type LoginReplyArgs = { loginId: LoginId; promptId: LoginId; answer: CommandString };
@@ -433,8 +433,6 @@ export type AgentName = string | string | string | string;
 export const validAgentName = (x: unknown): x is AgentName => v_8caf8b88(x) || v_c70bc16d(x) || v_7bd5a0d3(x) || v_8b220777(x);
 export type AgentNameQuery = string;
 export const validAgentNameQuery = (x: unknown): x is AgentNameQuery => string(x, 1, 64) && (new RegExp("^[a-zA-Z][a-zA-Z0-9-]{0,63}$(?![\\s\\S])").exec(x)?.[0] === x);
-export type SubagentViewOperation = "status" | "history" | "activity" | "progress" | "model_settings" | "message_content";
-export const validSubagentViewOperation = (x: unknown): x is SubagentViewOperation => x === "status" || x === "history" || x === "activity" || x === "progress" || x === "model_settings" || x === "message_content";
 export type SubagentViewArgs = { chatId: PiId; name?: AgentNameQuery; childId?: PiId; operation: SubagentViewOperation; options?: unknown };
 export const validSubagentViewArgs = (x: unknown): x is SubagentViewArgs => object(x) && (Object.hasOwn(x, "chatId") && validPiId(x.chatId)) && (!Object.hasOwn(x, "name") || validAgentNameQuery(x.name)) && (!Object.hasOwn(x, "childId") || validPiId(x.childId)) && (Object.hasOwn(x, "operation") && validSubagentViewOperation(x.operation)) && (!Object.hasOwn(x, "options") || v_279924df(x.options)) && Object.keys(x).every((key) => ["chatId","name","childId","operation","options"].includes(key));
 export type SubagentViewReply = { hubId: TransportId; parentChatId: PiId; childId: PiId; name?: AgentNameQuery; operation: SubagentViewOperation; result: unknown };
@@ -503,6 +501,10 @@ export type AgentHereRecord = { version: 1; mode: "here"; id: RexUuid; hubId: Re
 export const validAgentHereRecord = (x: unknown): x is AgentHereRecord => object(x) && (Object.hasOwn(x, "version") && v_bad1f32a(x.version)) && (Object.hasOwn(x, "mode") && v_7a666683(x.mode)) && (Object.hasOwn(x, "id") && validRexUuid(x.id)) && (Object.hasOwn(x, "hubId") && validRexUuid(x.hubId)) && (Object.hasOwn(x, "machineId") && validMachineIdentity(x.machineId)) && (Object.hasOwn(x, "cwd") && validNativePath(x.cwd)) && (Object.hasOwn(x, "client") && validNativePath(x.client)) && (Object.hasOwn(x, "draftRoot") && validNativePath(x.draftRoot)) && (Object.hasOwn(x, "port") && v_75849ccd(x.port)) && (!Object.hasOwn(x, "workerSocket") || v_7bf3ccd2(x.workerSocket)) && (Object.hasOwn(x, "pid") && v_e9620ceb(x.pid)) && Object.keys(x).every((key) => ["version","mode","id","hubId","machineId","cwd","client","draftRoot","port","workerSocket","pid"].includes(key));
 export type RexRuntimeReady = { kind: "ready"; hubId: RexUuid };
 export const validRexRuntimeReady = (x: unknown): x is RexRuntimeReady => object(x) && (Object.hasOwn(x, "kind") && v_d5f10d73(x.kind)) && (Object.hasOwn(x, "hubId") && validRexUuid(x.hubId)) && Object.keys(x).every((key) => ["kind","hubId"].includes(key));
+export type HubCommand = "status" | "login_start" | "login_status" | "login_reply" | "login_cancel" | "rex_open" | "rex_adopt" | "rex_status" | "rex_inspect" | "rex_startup" | "activity" | "progress" | "list_chats" | "list_hosts" | "create_task" | "create_managed_child" | "open_managed_child" | "mcp_catalog" | "tool_profiles" | "set_tool_profiles" | "import_instructions" | "instruction_status" | "admit" | "history" | "stop" | "model_settings" | "set_model_settings" | "subagent_view" | "message_content";
+export const validHubCommand = (x: unknown): x is HubCommand => x === "status" || x === "login_start" || x === "login_status" || x === "login_reply" || x === "login_cancel" || x === "rex_open" || x === "rex_adopt" || x === "rex_status" || x === "rex_inspect" || x === "rex_startup" || x === "activity" || x === "progress" || x === "list_chats" || x === "list_hosts" || x === "create_task" || x === "create_managed_child" || x === "open_managed_child" || x === "mcp_catalog" || x === "tool_profiles" || x === "set_tool_profiles" || x === "import_instructions" || x === "instruction_status" || x === "admit" || x === "history" || x === "stop" || x === "model_settings" || x === "set_model_settings" || x === "subagent_view" || x === "message_content";
+export type SubagentViewOperation = "status" | "activity" | "progress" | "history" | "model_settings" | "message_content";
+export const validSubagentViewOperation = (x: unknown): x is SubagentViewOperation => x === "status" || x === "activity" || x === "progress" || x === "history" || x === "model_settings" || x === "message_content";
 function v_012b036b(x: unknown): boolean { return x === "form" || x === "waiting" || x === "ready" || x === "blocked"; }
 function v_0207f6e4(x: unknown): boolean { return validTuiDraft(x) || v_dc21077a(x); }
 function v_03779a23(x: unknown): boolean { return object(x) && (Object.hasOwn(x, "status") && v_315768ed(x.status)) && Object.keys(x).every((key) => ["status"].includes(key)); }
@@ -696,3 +698,107 @@ function v_fbea81ed(x: unknown): boolean { return string(x, 0, 160); }
 function v_fc049895(x: unknown): boolean { return x === "supported" || x === "pending" || x === "deferred" || x === "prepared" || x === "committed" || x === "finished"; }
 function v_fc7d630f(x: unknown): boolean { return x === "cancelled"; }
 function v_fd840567(x: unknown): boolean { return object(x) && (Object.hasOwn(x, "id") && validLoginId(x.id)) && (Object.hasOwn(x, "label") && validLoginText(x.label)) && (!Object.hasOwn(x, "description") || validLoginText(x.description)) && Object.keys(x).every((key) => ["id","label","description"].includes(key)); }
+export interface CommandArgs {
+  status: StatusArgs;
+  login_start: LoginStartArgs;
+  login_status: LoginStatusArgs;
+  login_reply: LoginReplyArgs;
+  login_cancel: LoginCancelArgs;
+  rex_open: RexOpenArgs;
+  rex_adopt: RexAdoptArgs;
+  rex_status: RexReadArgs;
+  rex_inspect: RexReadArgs;
+  rex_startup: RexStartupArgs;
+  activity: LiveViewArgs;
+  progress: LiveViewArgs;
+  list_chats: ListChatsArgs;
+  list_hosts: EmptyArgs;
+  create_task: CreateTaskArgs;
+  create_managed_child: CreateManagedChildArgs;
+  open_managed_child: OpenManagedChildArgs;
+  mcp_catalog: EmptyArgs;
+  tool_profiles: StopArgs;
+  set_tool_profiles: McpGrantArgs;
+  import_instructions: InstructionImportArgs;
+  instruction_status: InstructionStatusArgs;
+  admit: AdmitArgs;
+  history: HistoryArgs;
+  stop: StopArgs;
+  model_settings: ModelSettingsArgs;
+  set_model_settings: SetModelSettingsArgs;
+  subagent_view: SubagentViewArgs;
+  message_content: MessageContentArgs;
+}
+export interface CommandResult {
+  status: StatusSnapshot;
+  login_start: LoginSnapshot;
+  login_status: LoginSnapshot;
+  login_reply: LoginReplyAck;
+  login_cancel: LoginCancelAck;
+  rex_open: RexOpenAck;
+  rex_adopt: RexAdoptAck;
+  rex_status: RexStatusSnapshot;
+  rex_inspect: RexInspectionSnapshot;
+  rex_startup: RexStartupAck;
+  activity: ActivitySnapshot;
+  progress: ProgressSnapshot;
+  list_chats: ChatListPage;
+  list_hosts: HostInventory;
+  create_task: CreateTaskAck;
+  create_managed_child: CreateManagedChildAck;
+  open_managed_child: OpenManagedChildAck;
+  mcp_catalog: McpCatalog;
+  tool_profiles: McpGrantSnapshot;
+  set_tool_profiles: McpGrantSnapshot;
+  import_instructions: InstructionImportAck;
+  instruction_status: InstructionSnapshot;
+  admit: AdmitAck;
+  history: HistoryPage;
+  stop: StopAck;
+  model_settings: ModelSettingsSnapshot;
+  set_model_settings: ModelSettingsAck;
+  subagent_view: SubagentViewReply;
+  message_content: MessageContentPage;
+}
+export type FailureClass = "read" | "read_paged" | "saved" | "terminal" | "login" | "login_answer" | "explicit";
+export type CommandInfo<K extends HubCommand> = {
+  readonly args: (x: unknown) => x is CommandArgs[K];
+  readonly result: (x: unknown) => x is CommandResult[K];
+  readonly failure: FailureClass;
+  readonly hub: "required" | "optional";
+  readonly task: "never" | "started" | "any";
+  readonly attachment: boolean;
+  readonly subagent: boolean;
+  readonly scope?: (args: CommandArgs[K]) => string | undefined;
+};
+export const commands: { readonly [K in HubCommand]: CommandInfo<K> } = {
+  status: { args: validStatusArgs, result: validStatusSnapshot, failure: "read", hub: "optional", task: "any", attachment: true, subagent: true, scope: (args) => args.chatId },
+  login_start: { args: validLoginStartArgs, result: validLoginSnapshot, failure: "login", hub: "optional", task: "never", attachment: false, subagent: false },
+  login_status: { args: validLoginStatusArgs, result: validLoginSnapshot, failure: "read", hub: "optional", task: "never", attachment: false, subagent: false },
+  login_reply: { args: validLoginReplyArgs, result: validLoginReplyAck, failure: "login_answer", hub: "optional", task: "never", attachment: false, subagent: false },
+  login_cancel: { args: validLoginCancelArgs, result: validLoginCancelAck, failure: "login", hub: "optional", task: "never", attachment: false, subagent: false },
+  rex_open: { args: validRexOpenArgs, result: validRexOpenAck, failure: "terminal", hub: "required", task: "never", attachment: false, subagent: false },
+  rex_adopt: { args: validRexAdoptArgs, result: validRexAdoptAck, failure: "terminal", hub: "required", task: "never", attachment: false, subagent: false },
+  rex_status: { args: validRexReadArgs, result: validRexStatusSnapshot, failure: "read", hub: "required", task: "started", attachment: true, subagent: false, scope: (args) => args.chatId },
+  rex_inspect: { args: validRexReadArgs, result: validRexInspectionSnapshot, failure: "read", hub: "required", task: "started", attachment: true, subagent: false, scope: (args) => args.chatId },
+  rex_startup: { args: validRexStartupArgs, result: validRexStartupAck, failure: "explicit", hub: "required", task: "any", attachment: false, subagent: false, scope: (args) => args.chatId },
+  activity: { args: validLiveViewArgs, result: validActivitySnapshot, failure: "read", hub: "optional", task: "started", attachment: true, subagent: true, scope: (args) => args.chatId },
+  progress: { args: validLiveViewArgs, result: validProgressSnapshot, failure: "read", hub: "optional", task: "started", attachment: true, subagent: true, scope: (args) => args.chatId },
+  list_chats: { args: validListChatsArgs, result: validChatListPage, failure: "read", hub: "optional", task: "never", attachment: false, subagent: false },
+  list_hosts: { args: validEmptyArgs, result: validHostInventory, failure: "read", hub: "optional", task: "never", attachment: false, subagent: false },
+  create_task: { args: validCreateTaskArgs, result: validCreateTaskAck, failure: "saved", hub: "optional", task: "never", attachment: false, subagent: false },
+  create_managed_child: { args: validCreateManagedChildArgs, result: validCreateManagedChildAck, failure: "saved", hub: "required", task: "started", attachment: true, subagent: false, scope: (args) => args.parentChatId },
+  open_managed_child: { args: validOpenManagedChildArgs, result: validOpenManagedChildAck, failure: "terminal", hub: "required", task: "started", attachment: true, subagent: false, scope: (args) => args.chatId },
+  mcp_catalog: { args: validEmptyArgs, result: validMcpCatalog, failure: "read", hub: "required", task: "never", attachment: false, subagent: false },
+  tool_profiles: { args: validStopArgs, result: validMcpGrantSnapshot, failure: "read", hub: "required", task: "never", attachment: false, subagent: false },
+  set_tool_profiles: { args: validMcpGrantArgs, result: validMcpGrantSnapshot, failure: "explicit", hub: "required", task: "never", attachment: false, subagent: false },
+  import_instructions: { args: validInstructionImportArgs, result: validInstructionImportAck, failure: "saved", hub: "optional", task: "started", attachment: true, subagent: false, scope: (args) => args.chatId },
+  instruction_status: { args: validInstructionStatusArgs, result: validInstructionSnapshot, failure: "read", hub: "optional", task: "started", attachment: true, subagent: false, scope: (args) => args.chatId },
+  admit: { args: validAdmitArgs, result: validAdmitAck, failure: "saved", hub: "optional", task: "started", attachment: true, subagent: false, scope: (args) => args.chatId },
+  history: { args: validHistoryArgs, result: validHistoryPage, failure: "read_paged", hub: "optional", task: "any", attachment: true, subagent: true, scope: (args) => args.chatId },
+  stop: { args: validStopArgs, result: validStopAck, failure: "explicit", hub: "optional", task: "started", attachment: true, subagent: false, scope: (args) => args.chatId },
+  model_settings: { args: validModelSettingsArgs, result: validModelSettingsSnapshot, failure: "read", hub: "required", task: "started", attachment: true, subagent: true, scope: (args) => args.chatId },
+  set_model_settings: { args: validSetModelSettingsArgs, result: validModelSettingsAck, failure: "explicit", hub: "required", task: "started", attachment: true, subagent: false, scope: (args) => args.chatId },
+  subagent_view: { args: validSubagentViewArgs, result: validSubagentViewReply, failure: "read_paged", hub: "required", task: "started", attachment: true, subagent: false, scope: (args) => args.chatId },
+  message_content: { args: validMessageContentArgs, result: validMessageContentPage, failure: "read", hub: "optional", task: "started", attachment: true, subagent: true, scope: (args) => args.chatId },
+};

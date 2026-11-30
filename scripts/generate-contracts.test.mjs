@@ -235,3 +235,56 @@ test("safe-integer strings stop at 2^53-1 identically in TS and Zig", async () =
     execFileSync("zig", ["test", "probe.zig"], { cwd: directory, stdio: "pipe", timeout: 60_000 });
   } finally { rmSync(directory, { recursive: true, force: true }); }
 });
+
+test("the command table generates the command and subagent-read enums and typed rows", async () => {
+  const names = Object.keys(schema.commands);
+  const output = compileSchema(schema);
+  assert.match(output.ts, new RegExp(`export type HubCommand = ${names.map((name) => `"${name}"`).join(" \\| ")};`));
+  assert.match(output.ts, new RegExp(`export type SubagentViewOperation = ${names.filter((name) => schema.commands[name].subagent).map((name) => `"${name}"`).join(" \\| ")};`));
+  const probe = {
+    $schema: schema.$schema, $id: "https://deck.invalid/command-table", $ref: "#/$defs/ReadArgs",
+    commands: {
+      read: { args: { $ref: "#/$defs/ReadArgs" }, result: { $ref: "#/$defs/Ack" }, failure: "read", hub: "optional", task: "any", attachment: true, subagent: true, scope: "chatId" },
+      spawn: { args: { $ref: "#/$defs/SpawnArgs" }, result: { $ref: "#/$defs/Ack" }, failure: "saved", hub: "required", task: "started", attachment: false, subagent: false, scope: "parentChatId" },
+      reset: { args: { $ref: "#/$defs/Empty" }, result: { $ref: "#/$defs/Ack" }, failure: "explicit", hub: "required", task: "never", attachment: false, subagent: false },
+    },
+    $defs: {
+      ReadArgs: { type: "object", properties: { chatId: { type: "string", maxLength: 8 } }, required: [], additionalProperties: false },
+      SpawnArgs: { type: "object", properties: { parentChatId: { type: "string", maxLength: 8 } }, required: ["parentChatId"], additionalProperties: false },
+      Empty: { type: "object", properties: {}, required: [], additionalProperties: false },
+      Ack: { type: "object", properties: { ok: { const: true } }, required: ["ok"], additionalProperties: false },
+    },
+  };
+  const compiled = compileSchema(probe);
+  const javascript = ts.transpileModule(compiled.ts, { compilerOptions: { module: ts.ModuleKind.ESNext } }).outputText;
+  const generated = await import(`data:text/javascript;base64,${Buffer.from(javascript).toString("base64")}`);
+  assert.deepEqual(Object.keys(generated.commands), ["read", "spawn", "reset"]);
+  assert.equal(generated.validHubCommand("spawn"), true); assert.equal(generated.validHubCommand("future"), false);
+  assert.equal(generated.validSubagentViewOperation("read"), true); assert.equal(generated.validSubagentViewOperation("spawn"), false);
+  assert.equal(generated.commands.spawn.args({ parentChatId: "1" }), true); assert.equal(generated.commands.spawn.args({ chatId: "1" }), false);
+  assert.equal(generated.commands.reset.result({ ok: true }), true);
+  assert.deepEqual([generated.commands.read.scope({ chatId: "4" }), generated.commands.spawn.scope({ parentChatId: "5" }), generated.commands.reset.scope], ["4", "5", undefined]);
+  assert.deepEqual(Object.fromEntries(Object.entries(generated.commands.spawn).filter(([, value]) => typeof value !== "function")), { failure: "saved", hub: "required", task: "started", attachment: false, subagent: false });
+  const mutations = [
+    (s) => { s.$defs.HubCommand = { enum: ["read"] }; },
+    (s) => { s.$defs.SubagentViewOperation = { enum: ["read"] }; },
+    (s) => { s.commands.read.priority = 1; },
+    (s) => { s.commands.read.failure = "retry"; },
+    (s) => { s.commands.read.hub = "maybe"; },
+    (s) => { s.commands.read.task = "sometimes"; },
+    (s) => { s.commands.read.attachment = "yes"; },
+    (s) => { delete s.commands.read.subagent; },
+    (s) => { s.commands.read.args = { $ref: "#/$defs/Missing" }; },
+    (s) => { s.commands.read.result = { type: "object", properties: {}, required: [], additionalProperties: false }; },
+    (s) => { s.commands.read.args = { $ref: "#/$defs/Ack" }; s.commands.read.scope = "ok"; },
+    (s) => { s.commands.spawn.scope = "chatId"; },
+    (s) => { delete s.commands.read.scope; },
+    (s) => { s.commands.reset.scope = "chatId"; },
+    (s) => { s.commands.Reset = s.commands.reset; delete s.commands.reset; },
+    (s) => { for (const row of Object.values(s.commands)) row.subagent = false; },
+  ];
+  for (const mutation of mutations) {
+    const copy = structuredClone(probe); mutation(copy);
+    assert.throws(() => compileSchema(copy), /^Error: Contract schema:/, mutation.toString());
+  }
+});

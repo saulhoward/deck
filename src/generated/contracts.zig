@@ -95,16 +95,6 @@ pub fn parseTransportId(allocator: std.mem.Allocator, encoded: []const u8) !std.
     if (!validTransportId(raw.value)) return error.InvalidContract;
     return std.json.parseFromSlice(TransportId, allocator, encoded, .{ .ignore_unknown_fields = true });
 }
-pub const HubCommand = enum { status, login_start, login_status, login_reply, login_cancel, rex_open, rex_adopt, rex_status, rex_inspect, rex_startup, activity, progress, list_chats, list_hosts, create_task, create_managed_child, open_managed_child, mcp_catalog, tool_profiles, set_tool_profiles, import_instructions, instruction_status, admit, history, stop, model_settings, set_model_settings, subagent_view, message_content };
-pub fn validHubCommand(x: std.json.Value) bool {
-    return x == .string and (std.mem.eql(u8, x.string, "status") or std.mem.eql(u8, x.string, "login_start") or std.mem.eql(u8, x.string, "login_status") or std.mem.eql(u8, x.string, "login_reply") or std.mem.eql(u8, x.string, "login_cancel") or std.mem.eql(u8, x.string, "rex_open") or std.mem.eql(u8, x.string, "rex_adopt") or std.mem.eql(u8, x.string, "rex_status") or std.mem.eql(u8, x.string, "rex_inspect") or std.mem.eql(u8, x.string, "rex_startup") or std.mem.eql(u8, x.string, "activity") or std.mem.eql(u8, x.string, "progress") or std.mem.eql(u8, x.string, "list_chats") or std.mem.eql(u8, x.string, "list_hosts") or std.mem.eql(u8, x.string, "create_task") or std.mem.eql(u8, x.string, "create_managed_child") or std.mem.eql(u8, x.string, "open_managed_child") or std.mem.eql(u8, x.string, "mcp_catalog") or std.mem.eql(u8, x.string, "tool_profiles") or std.mem.eql(u8, x.string, "set_tool_profiles") or std.mem.eql(u8, x.string, "import_instructions") or std.mem.eql(u8, x.string, "instruction_status") or std.mem.eql(u8, x.string, "admit") or std.mem.eql(u8, x.string, "history") or std.mem.eql(u8, x.string, "stop") or std.mem.eql(u8, x.string, "model_settings") or std.mem.eql(u8, x.string, "set_model_settings") or std.mem.eql(u8, x.string, "subagent_view") or std.mem.eql(u8, x.string, "message_content"));
-}
-pub fn parseHubCommand(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(HubCommand) {
-    const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
-    defer raw.deinit();
-    if (!validHubCommand(raw.value)) return error.InvalidContract;
-    return std.json.parseFromSlice(HubCommand, allocator, encoded, .{ .ignore_unknown_fields = true });
-}
 pub const KnownCommandErrorCode = enum { conflict, offline, not_found, invalid, auth_required, busy, settings_changed, invalid_response, too_large, runtime_failed };
 pub fn validKnownCommandErrorCode(x: std.json.Value) bool {
     return x == .string and (std.mem.eql(u8, x.string, "conflict") or std.mem.eql(u8, x.string, "offline") or std.mem.eql(u8, x.string, "not_found") or std.mem.eql(u8, x.string, "invalid") or std.mem.eql(u8, x.string, "auth_required") or std.mem.eql(u8, x.string, "busy") or std.mem.eql(u8, x.string, "settings_changed") or std.mem.eql(u8, x.string, "invalid_response") or std.mem.eql(u8, x.string, "too_large") or std.mem.eql(u8, x.string, "runtime_failed"));
@@ -3456,6 +3446,19 @@ pub fn parseLoginStatusArgs(allocator: std.mem.Allocator, encoded: []const u8) !
     defer raw.deinit();
     if (!validLoginStatusArgs(raw.value)) return error.InvalidContract;
     return std.json.parseFromSlice(LoginStatusArgs, allocator, encoded, .{ .ignore_unknown_fields = true });
+}
+pub const EmptyArgs = struct {};
+pub fn validEmptyArgs(x: std.json.Value) bool {
+    if (x != .object) return false;
+
+    if (x.object.count() != 0) return false;
+    return true;
+}
+pub fn parseEmptyArgs(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(EmptyArgs) {
+    const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
+    defer raw.deinit();
+    if (!validEmptyArgs(raw.value)) return error.InvalidContract;
+    return std.json.parseFromSlice(EmptyArgs, allocator, encoded, .{ .ignore_unknown_fields = true });
 }
 pub const LoginCancelArgs = struct {
     loginId: LoginId,
@@ -7452,16 +7455,6 @@ pub fn parseAgentNameQuery(allocator: std.mem.Allocator, encoded: []const u8) !s
     if (!validAgentNameQuery(raw.value)) return error.InvalidContract;
     return std.json.parseFromSlice(AgentNameQuery, allocator, encoded, .{ .ignore_unknown_fields = true });
 }
-pub const SubagentViewOperation = enum { status, history, activity, progress, model_settings, message_content };
-pub fn validSubagentViewOperation(x: std.json.Value) bool {
-    return x == .string and (std.mem.eql(u8, x.string, "status") or std.mem.eql(u8, x.string, "history") or std.mem.eql(u8, x.string, "activity") or std.mem.eql(u8, x.string, "progress") or std.mem.eql(u8, x.string, "model_settings") or std.mem.eql(u8, x.string, "message_content"));
-}
-pub fn parseSubagentViewOperation(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(SubagentViewOperation) {
-    const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
-    defer raw.deinit();
-    if (!validSubagentViewOperation(raw.value)) return error.InvalidContract;
-    return std.json.parseFromSlice(SubagentViewOperation, allocator, encoded, .{ .ignore_unknown_fields = true });
-}
 pub const SubagentViewArgs = struct {
     chatId: PiId,
     name: ?AgentNameQuery = null,
@@ -9212,6 +9205,26 @@ pub fn parseRexRuntimeReady(allocator: std.mem.Allocator, encoded: []const u8) !
     defer raw.deinit();
     if (!validRexRuntimeReady(raw.value)) return error.InvalidContract;
     return std.json.parseFromSlice(RexRuntimeReady, allocator, encoded, .{ .ignore_unknown_fields = true });
+}
+pub const HubCommand = enum { status, login_start, login_status, login_reply, login_cancel, rex_open, rex_adopt, rex_status, rex_inspect, rex_startup, activity, progress, list_chats, list_hosts, create_task, create_managed_child, open_managed_child, mcp_catalog, tool_profiles, set_tool_profiles, import_instructions, instruction_status, admit, history, stop, model_settings, set_model_settings, subagent_view, message_content };
+pub fn validHubCommand(x: std.json.Value) bool {
+    return x == .string and (std.mem.eql(u8, x.string, "status") or std.mem.eql(u8, x.string, "login_start") or std.mem.eql(u8, x.string, "login_status") or std.mem.eql(u8, x.string, "login_reply") or std.mem.eql(u8, x.string, "login_cancel") or std.mem.eql(u8, x.string, "rex_open") or std.mem.eql(u8, x.string, "rex_adopt") or std.mem.eql(u8, x.string, "rex_status") or std.mem.eql(u8, x.string, "rex_inspect") or std.mem.eql(u8, x.string, "rex_startup") or std.mem.eql(u8, x.string, "activity") or std.mem.eql(u8, x.string, "progress") or std.mem.eql(u8, x.string, "list_chats") or std.mem.eql(u8, x.string, "list_hosts") or std.mem.eql(u8, x.string, "create_task") or std.mem.eql(u8, x.string, "create_managed_child") or std.mem.eql(u8, x.string, "open_managed_child") or std.mem.eql(u8, x.string, "mcp_catalog") or std.mem.eql(u8, x.string, "tool_profiles") or std.mem.eql(u8, x.string, "set_tool_profiles") or std.mem.eql(u8, x.string, "import_instructions") or std.mem.eql(u8, x.string, "instruction_status") or std.mem.eql(u8, x.string, "admit") or std.mem.eql(u8, x.string, "history") or std.mem.eql(u8, x.string, "stop") or std.mem.eql(u8, x.string, "model_settings") or std.mem.eql(u8, x.string, "set_model_settings") or std.mem.eql(u8, x.string, "subagent_view") or std.mem.eql(u8, x.string, "message_content"));
+}
+pub fn parseHubCommand(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(HubCommand) {
+    const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
+    defer raw.deinit();
+    if (!validHubCommand(raw.value)) return error.InvalidContract;
+    return std.json.parseFromSlice(HubCommand, allocator, encoded, .{ .ignore_unknown_fields = true });
+}
+pub const SubagentViewOperation = enum { status, activity, progress, history, model_settings, message_content };
+pub fn validSubagentViewOperation(x: std.json.Value) bool {
+    return x == .string and (std.mem.eql(u8, x.string, "status") or std.mem.eql(u8, x.string, "activity") or std.mem.eql(u8, x.string, "progress") or std.mem.eql(u8, x.string, "history") or std.mem.eql(u8, x.string, "model_settings") or std.mem.eql(u8, x.string, "message_content"));
+}
+pub fn parseSubagentViewOperation(allocator: std.mem.Allocator, encoded: []const u8) !std.json.Parsed(SubagentViewOperation) {
+    const raw = try std.json.parseFromSlice(std.json.Value, allocator, encoded, .{});
+    defer raw.deinit();
+    if (!validSubagentViewOperation(raw.value)) return error.InvalidContract;
+    return std.json.parseFromSlice(SubagentViewOperation, allocator, encoded, .{ .ignore_unknown_fields = true });
 }
 fn v_012b036b(x: std.json.Value) bool {
     return x == .string and (std.mem.eql(u8, x.string, "form") or std.mem.eql(u8, x.string, "waiting") or std.mem.eql(u8, x.string, "ready") or std.mem.eql(u8, x.string, "blocked"));

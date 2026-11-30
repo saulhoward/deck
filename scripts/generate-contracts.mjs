@@ -56,11 +56,25 @@ export function patternTokens(pattern) {
   insist(tokens.length > 0, "empty pattern"); return tokens;
 }
 
+// The hub command table. Every row names its argument and result definitions and
+// the policy columns that the runtime derives authorization and failure guidance
+// from. The command and subagent-read enums are generated from it, never authored.
+const commandColumns = {
+  failure: ["read", "read_paged", "saved", "terminal", "login", "login_answer", "explicit"],
+  hub: ["required", "optional"],
+  task: ["never", "started", "any"],
+  scope: ["chatId", "parentChatId"],
+};
+
 export function compileSchema(schema) {
-  keys(schema, ["$schema", "$id", "$ref", "$defs"]);
+  keys(schema, ["$schema", "$id", "$ref", "$defs", "commands"]);
   insist(schema.$schema === dialect && typeof schema.$id === "string", "unsupported dialect/identity");
   insist(schema.$defs && Object.keys(schema.$defs).length > 0, "missing definitions");
-  const definitions = schema.$defs;
+  for (const name of ["HubCommand", "SubagentViewOperation"]) insist(!Object.hasOwn(schema.$defs, name), `${name} is generated from commands`);
+  const table = schema.commands ?? {};
+  const commandNames = Object.keys(table);
+  insist(commandNames.every((name) => /^[a-z][a-z_]*$/.test(name)), "invalid command name");
+  const definitions = commandNames.length ? { ...schema.$defs, HubCommand: { enum: commandNames }, SubagentViewOperation: { enum: commandNames.filter((name) => table[name].subagent === true) } } : schema.$defs;
   for (const name of Object.keys(definitions)) insist(identifier.test(name), "invalid definition name");
   const target = (ref) => {
     insist(typeof ref === "string" && ref.startsWith("#/$defs/"), "only local definition references supported");
@@ -124,6 +138,17 @@ export function compileSchema(schema) {
   const resolve = (node) => node.$ref ? resolve(definitions[target(node.$ref)]) : node;
   const nullable = (node) => { const value = resolve(node); return value.type === "null" || value.anyOf?.some(child => resolve(child).type === "null") === true; };
   for (const node of Object.values(definitions)) visit(node);
+  for (const [name, row] of Object.entries(table)) {
+    keys(row, ["args", "result", ...Object.keys(commandColumns), "attachment", "subagent"]);
+    for (const key of ["args", "result"]) { keys(row[key], ["$ref"]); target(row[key].$ref); }
+    for (const [key, values] of Object.entries(commandColumns)) insist(key === "scope" && row.scope === undefined || values.includes(row[key]), `command ${name} has invalid ${key}`);
+    insist(typeof row.attachment === "boolean" && typeof row.subagent === "boolean", `command ${name} needs boolean attachment and subagent`);
+    const args = resolve(row.args);
+    insist(args.type === "object", `command ${name} arguments must be an object`);
+    // Task and attachment callers reach one chat; the scope field names it.
+    insist((row.scope !== undefined) === (row.task !== "never" || row.attachment), `command ${name} needs a scope exactly when a task or attachment may call it`);
+    insist(row.scope === undefined || Object.hasOwn(args.properties, row.scope), `command ${name} scope is not an argument`);
+  }
   // Definitions validate through their public validX and references call it
   // directly. Every other node is named by a hash of its generated bodies, so
   // identical nodes share one validator and schema edits rename nothing else.
@@ -218,8 +243,31 @@ ${Object.entries(node.properties).map(([key, child]) => {
     if (node.type === "object") return `if (x != .object) return false;\n    ${Object.entries(node.properties).map(([key, child]) => `if (x.object.get(${quote(key)})) |value| {\n        if (!${fn(child)}(value)) return false;\n    }${node.required.includes(key) ? " else return false;" : ""}`).join("\n    ")}\n    ${node.additionalProperties ? "" : Object.keys(node.properties).length === 0 ? "if (x.object.count() != 0) return false;\n    " : `for (x.object.keys()) |key| {\n        if (!(${Object.keys(node.properties).map((key) => `std.mem.eql(u8, key, ${quote(key)})`).join(" or ")})) return false;\n    }\n    `}return true;`;
     return "_ = x;\n    return true;";
   };
+  const ref = (row, key) => target(row[key].$ref);
+  const literals = (values) => values.map(quote).join(" | ");
+  const tableTs = commandNames.length === 0 ? "" : `export interface CommandArgs {
+${commandNames.map((name) => `  ${name}: ${ref(table[name], "args")};`).join("\n")}
+}
+export interface CommandResult {
+${commandNames.map((name) => `  ${name}: ${ref(table[name], "result")};`).join("\n")}
+}
+export type FailureClass = ${literals(commandColumns.failure)};
+export type CommandInfo<K extends HubCommand> = {
+  readonly args: (x: unknown) => x is CommandArgs[K];
+  readonly result: (x: unknown) => x is CommandResult[K];
+  readonly failure: FailureClass;
+  readonly hub: ${literals(commandColumns.hub)};
+  readonly task: ${literals(commandColumns.task)};
+  readonly attachment: boolean;
+  readonly subagent: boolean;
+  readonly scope?: (args: CommandArgs[K]) => string | undefined;
+};
+export const commands: { readonly [K in HubCommand]: CommandInfo<K> } = {
+${commandNames.map((name) => { const row = table[name]; return `  ${name}: { args: valid${ref(row, "args")}, result: valid${ref(row, "result")}, failure: ${quote(row.failure)}, hub: ${quote(row.hub)}, task: ${quote(row.task)}, attachment: ${row.attachment}, subagent: ${row.subagent}${row.scope === undefined ? "" : `, scope: (args) => args.${row.scope}`} },`; }).join("\n")}
+};
+`;
   const header = "// Generated by scripts/generate-contracts.mjs from contracts/wire.schema.json. DO NOT EDIT.\n";
-  const ts = header + `function object(x: unknown): x is Record<string, unknown> { return x !== null && typeof x === "object" && !Array.isArray(x); }\nfunction string(x: unknown, min: number, max: number): x is string {\n  if (typeof x !== "string" || !x.isWellFormed()) return false;\n  if (min === 0 && max === Infinity) return true;\n  let length = 0;\n  for (const _ of x) { if (++length > max) return false; }\n  return length >= min;\n}\nfunction array(x: unknown, min: number, max: number, item: (x: unknown) => boolean): boolean {\n  if (!Array.isArray(x) || x.length < min || x.length > max) return false;\n  for (let i = 0; i < x.length; i++) if (!Object.hasOwn(x, i) || !item(x[i])) return false;\n  return true;\n}\nfunction safeInteger(x: string): boolean { return /^[0-9]+$/.test(x) && Number.isSafeInteger(Number(x)); }\n` + Object.entries(definitions).map(([name, node]) => `export type ${name} = ${tsType(node)};\nexport const valid${name} = (x: unknown): x is ${name} => ${tsChecks(node)};\n`).join("") + [...helpers].sort(([a], [b]) => a < b ? -1 : 1).map(([name, body]) => `function ${name}(x: unknown): boolean { return ${body.ts}; }\n`).join("");
+  const ts = header + `function object(x: unknown): x is Record<string, unknown> { return x !== null && typeof x === "object" && !Array.isArray(x); }\nfunction string(x: unknown, min: number, max: number): x is string {\n  if (typeof x !== "string" || !x.isWellFormed()) return false;\n  if (min === 0 && max === Infinity) return true;\n  let length = 0;\n  for (const _ of x) { if (++length > max) return false; }\n  return length >= min;\n}\nfunction array(x: unknown, min: number, max: number, item: (x: unknown) => boolean): boolean {\n  if (!Array.isArray(x) || x.length < min || x.length > max) return false;\n  for (let i = 0; i < x.length; i++) if (!Object.hasOwn(x, i) || !item(x[i])) return false;\n  return true;\n}\nfunction safeInteger(x: string): boolean { return /^[0-9]+$/.test(x) && Number.isSafeInteger(Number(x)); }\n` + Object.entries(definitions).map(([name, node]) => `export type ${name} = ${tsType(node)};\nexport const valid${name} = (x: unknown): x is ${name} => ${tsChecks(node)};\n`).join("") + [...helpers].sort(([a], [b]) => a < b ? -1 : 1).map(([name, body]) => `function ${name}(x: unknown): boolean { return ${body.ts}; }\n`).join("") + tableTs;
   // Validate the entire tree before typed decode. The decoder must ignore
   // extensions globally: a closed root may contain an extensible nested object.
   // The generated guards, not this decoding option, enforce unknown-field policy.
