@@ -1,14 +1,13 @@
-import { closeSync, fstatSync, lstatSync } from "node:fs";
-import { join } from "node:path";
+import { closeSync } from "node:fs";
 import { upgrade, UpgradeError } from "./worker-upgrade.js";
+import { verifyWriterLock } from "./writer-lock.js";
 import { CompatibilityError } from "./compatibility.js";
 const [mode, state, from, output, descriptor, client, implementation] = process.argv.slice(2);
 let lock: number | undefined;
 try {
   if (!state || from === undefined || output === undefined || !descriptor || !/^[0-9]+$/.test(descriptor) || Number(descriptor) < 3 || !client || !implementation || !["prepare", "approve", "apply"].includes(mode ?? "")) throw new UpgradeError();
   lock = Number(descriptor);
-  const inherited = fstatSync(lock), expected = lstatSync(join(state, "writer.lock"));
-  if (!inherited.isFile() || !expected.isFile() || inherited.dev !== expected.dev || inherited.ino !== expected.ino) throw new UpgradeError();
+  if (!verifyWriterLock(state, lock)) throw new UpgradeError();
   await upgrade({ mode: mode as "prepare" | "approve" | "apply", state, from, output, client, implementation });
   process.stdout.write(mode === "prepare" ? "Worker upgrade plan prepared; pins unchanged. Keep services stopped; approve this private plan on the hub.\n" : mode === "approve" ? "Hub registration committed. Keep services stopped until worker apply succeeds; retry this same plan if acknowledgement was lost.\n" : "Worker transition committed; identity, session and receipts retained. Restart the hub and worker with their approved packages. No work was replayed.\n");
 } catch (error) {

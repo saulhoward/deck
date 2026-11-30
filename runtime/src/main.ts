@@ -1,5 +1,4 @@
 // Private child entry point. Only Zig opens/owns the inherited writer lock.
-import { fstatSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { CompatibilityError, fingerprintImplementation } from "./compatibility.js";
 import { startupProviders } from "./providers.js";
@@ -10,12 +9,13 @@ import { parseRexRoutes, RexRoutedFiles } from "./rex-routes.js";
 import { loadCatalog } from "./mcp-tools.js";
 import { serveIpc } from "./ipc.js";
 import { serveWorkerHandoffs } from "./worker-handoff.js";
+import { verifyWriterLock } from "./writer-lock.js";
 
 async function main() {
   const [path, machineId, cwd, descriptor, mode, modelId, readFd, writeFd, controlFd, nativeExecutable, mcpCatalogPath, automaticJson] = process.argv.slice(2);
   const lockFd = Number(descriptor);
   if (!nativeExecutable || !path || !machineId || !cwd || !Number.isSafeInteger(lockFd) || lockFd < 3 || (mode !== "--mock" && mode !== "--chatgpt" && mode !== "--api-key" && mode !== "--auto")) throw new Error("Runtime must be launched by deck serve");
-  if (!fstatSync(lockFd).isFile()) throw new Error("Missing inherited writer lock");
+  if (!verifyWriterLock(dirname(path), lockFd)) throw new Error("Missing inherited writer lock");
   // Upstream's callback bind override must not expose a public listener.
   process.env.PI_OAUTH_CALLBACK_HOST = "127.0.0.1";
   const provider = await startupProviders(mode, join(dirname(path), "auth.json"), machineId, modelId || undefined);

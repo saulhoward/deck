@@ -1,11 +1,11 @@
 // Auth-only native entry logic. No Harness, generation, model call or op lookup.
-import { fstatSync } from "node:fs";
 import { join } from "node:path";
 import { FileCredentials } from "./credentials.js";
 import { oauthLogin } from "./providers.js";
 import { loginClient } from "./login-client.js";
 import { hubCommand } from "./hub-client.js";
 import { validStatusSnapshot } from "./generated/contracts.js";
+import { verifyWriterLock } from "./writer-lock.js";
 
 const defaults = { command: hubCommand, client: loginClient, makeLogin: oauthLogin };
 export async function runLogin(args: string[], dependencies: typeof defaults = defaults) {
@@ -20,8 +20,7 @@ export async function runLogin(args: string[], dependencies: typeof defaults = d
     await dependencies.client(async (name, args = {}) => await dependencies.command(port, name, args, status.hubId) as Record<string, unknown>);
     return;
   }
-  const fd = Number(descriptor);
-  if (!Number.isSafeInteger(fd) || fd < 3 || !fstatSync(fd).isFile()) throw new Error("Offline login requires native writer lock");
+  if (!verifyWriterLock(directory, Number(descriptor))) throw new Error("Offline login requires native writer lock");
   const login = dependencies.makeLogin(new FileCredentials(join(directory, "auth.json")), machineId);
   try {
     process.stderr.write("deck: offline ChatGPT OAuth login; no agent work is started\n");

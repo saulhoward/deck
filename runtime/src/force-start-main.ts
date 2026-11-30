@@ -1,4 +1,4 @@
-import { fstatSync, lstatSync } from "node:fs";
+import { lstatSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
 import { SqliteStorage } from "@earendil-works/pi-durable/storage/sqlite";
@@ -6,6 +6,7 @@ import { openNodeSqliteDatabase } from "@earendil-works/pi-durable/storage/sqlit
 import { CompatibilityError } from "./compatibility.js";
 import { DeckError } from "./deck-error.js";
 import { discardUnfinished } from "./force-start.js";
+import { verifyWriterLock } from "./writer-lock.js";
 
 // The parent keeps exclusive ownership through this helper, registry publication
 // and launch. No credential lookup, runtime callbacks, model, network or native pipes.
@@ -17,8 +18,7 @@ async function main() {
   // Pi's SQLite files use the process umask; like backup/upgrade, rely on the
   // private enclosing directory rather than chmod'ing the operator's database.
   if (!dir.isDirectory() || dir.uid !== process.getuid!() || (dir.mode & 0o077)) throw new DeckError("invalid", "Force-start requires a private, owner-only state directory; nothing discarded");
-  const held = fstatSync(fd, { bigint: true }), named = lstatSync(join(root, "writer.lock"), { bigint: true });
-  if (!named.isFile() || named.nlink !== 1n || named.dev !== held.dev || named.ino !== held.ino) throw new Error("Invalid writer lock");
+  if (!verifyWriterLock(root, fd)) throw new Error("Invalid writer lock");
   const path = join(root, "session.sqlite");
   const mainFile = lstatSync(path, { throwIfNoEntry: false });
   for (const suffix of ["", "-wal", "-shm", "-journal"]) {
