@@ -1,8 +1,10 @@
 // Fail when code re-implements an invariant that already has one owner.
 // Each rule names the owner. Its allowlist holds the exact files that may
 // still match, each with the reason, and an entry that stops matching fails
-// too, so the list only shrinks. Files .gitattributes marks generated are
-// skipped. Run from the repository root: node scripts/check-shared-helpers.mjs
+// too, so the list only shrinks. It also holds each runtime/src file's count
+// of `any` types to scripts/any-allowlist.json. Files .gitattributes marks
+// generated are skipped. Run from the repository root:
+// node scripts/check-shared-helpers.mjs
 import { readdirSync, readFileSync } from "node:fs";
 import { basename, join } from "node:path";
 
@@ -120,6 +122,30 @@ export function checkRules(files) {
   return errors;
 }
 
+// `any` as a type: `: any`, `as any`, `<any>`, `Promise<any>`, `Record<K, any>`
+// and `any[]`, outside strings and comments.
+const anyType = /:\s*any\b|\bas\s+any\b|<\s*any\s*[>,]|,\s*any\s*>|\bany\[\]/g;
+export function countAny(text) {
+  const code = text.replace(/"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|`(?:[^`\\]|\\.)*`|\/\*[\s\S]*?\*\/|\/\/.*/g, "");
+  return code.match(anyType)?.length ?? 0;
+}
+
+// limits: the checked-in per-file counts. A count above its limit, or any
+// count in a file without one, fails. A count below its limit is a note.
+export function checkAny(files, limits) {
+  const errors = [], notes = [];
+  const counts = new Map(files.filter(({ path }) => isRuntime(path) && !isTest(path)).map(({ path, text }) => [path, countAny(text)]));
+  for (const [path, count] of counts) {
+    const limit = limits[path] ?? 0;
+    if (count > limit) errors.push(`${path}: [any] ${count} uses of any as a type, above the limit of ${limit} in scripts/any-allowlist.json. Use a generated type, or unknown and a guard.`);
+  }
+  for (const [path, limit] of Object.entries(limits)) {
+    const count = counts.get(path) ?? 0;
+    if (count < limit) notes.push(`${path}: [any] ${count} uses of any as a type, below the limit of ${limit}. Lower it in scripts/any-allowlist.json.`);
+  }
+  return { errors, notes };
+}
+
 function generated() {
   return new Set(readFileSync(".gitattributes", "utf8").split("\n")
     .map(line => line.trim().split(/\s+/)).filter(([path, ...attributes]) => path && attributes.includes("linguist-generated=true"))
@@ -136,8 +162,11 @@ export function readTree(roots) {
 }
 
 if (import.meta.main) {
-  const errors = checkRules(readTree(["src", "runtime/src", "scripts"]));
+  const files = readTree(["src", "runtime/src", "scripts"]);
+  const any = checkAny(files, JSON.parse(readFileSync("scripts/any-allowlist.json", "utf8")));
+  const errors = [...checkRules(files), ...any.errors];
+  for (const note of any.notes) console.log(note);
   for (const error of errors) console.error(error);
   if (errors.length) process.exit(1);
-  console.log(`shared helpers: ${rules.length} rules pass`);
+  console.log(`shared helpers: ${rules.length} rules and the any limits pass`);
 }

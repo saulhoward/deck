@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { checkRules, rules } from "./check-shared-helpers.mjs";
+import { checkAny, checkRules, countAny, rules } from "./check-shared-helpers.mjs";
 
 const errorsFor = (path, text) => checkRules([{ path, text }]).filter(error => error.startsWith(`${path}:`));
 
@@ -45,4 +45,28 @@ test("rules without tests skip test files and Zig test blocks only", () => {
 test("tests may run /bin/sh and tools from PATH", () => {
   assert.deepEqual(errorsFor("runtime/src/new.test.ts", "spawn(\"/bin/sh\", [\"-c\", \"ps -o pid=\"]); writeFile(fake, \"#!/bin/sh\\nexit 0\");"), []);
   assert.deepEqual(errorsFor("scripts/new-pty-test.py", "#!/usr/bin/env python3"), []);
+});
+
+test("countAny counts any as a type, outside strings and comments", () => {
+  const text = [
+    "const a: any = 1; const b = c as any; const d = <any>e;",
+    "type F = Promise<any> | Record<string, any> | any[];",
+    "// first: any failed refresh",
+    "const g = \"note: any value\"; /* h as any */",
+    "const anything: unknown = company;",
+  ].join("\n");
+  assert.equal(countAny(text), 6);
+});
+
+test("the any limits fail an increase or a new file and note a decrease", () => {
+  const files = [
+    { path: "runtime/src/kept.ts", text: "let a: any;" },
+    { path: "runtime/src/grew.ts", text: "let a: any; let b: any;" },
+    { path: "runtime/src/new.ts", text: "let a = b as any;" },
+    { path: "runtime/src/new.test.ts", text: "let a = b as any;" },
+  ];
+  const { errors, notes } = checkAny(files, { "runtime/src/kept.ts": 1, "runtime/src/grew.ts": 1, "runtime/src/shrank.ts": 2 });
+  assert.deepEqual(errors.map(error => error.split(" ")[0]), ["runtime/src/grew.ts:", "runtime/src/new.ts:"]);
+  assert.deepEqual(notes.map(note => note.split(" ")[0]), ["runtime/src/shrank.ts:"]);
+  assert.match(notes[0], /0 uses of any as a type, below the limit of 2\. Lower it in scripts\/any-allowlist\.json/);
 });
