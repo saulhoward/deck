@@ -4,6 +4,85 @@ This is the consolidated change and decision record. It replaces the progress re
 
 Test counts below are **recorded evidence for the named implementation stage**. Earlier counts do not describe a new run of the current tree. No count is a release guarantee or proof of deployment.
 
+## TUI polling record (2026-11-30)
+
+**Recorded on 2026-11-30 at commit `c3925a2`, on one Apple Silicon Mac with 2 performance and 4 efficiency cores.** An idle TUI polled about 1.27 times a second. Each poll reread the latest 80 history entries, 196 KB in this chat, and `model_settings`. The helper then sent the TUI a 73 KB snapshot, which it serialized twice, and the TUI parsed it twice and drew it. Three commits changed that:
+
+1. `4a9259d`: a live poll reads only the entries after the newest one the helper holds, merges them into its raw latest page, and renders that page as before. A reply with `next` means more arrived than one page holds, so the helper rereads the whole page, as it does after a selection and on `:latest`.
+2. `eaaeced`: when a poll's snapshot equals the previous reply's and that reply also answered a poll, the helper sends `{ok: true, unchanged: true}`. The TUI keeps its snapshot, records a fresh observation, and skips the parse and the redraw.
+3. `c3925a2`: polls reread `model_settings` every 2 seconds, like `status`, and at once while settings are uncertain. `:model` reads them at once.
+
+### History is append-only
+
+A delta read is exact only if no entry changes or disappears after it is written, and if no entry can appear with a lower ID than one already read. Pi 1.4.0 guarantees both. Paths are under `node_modules/@earendil-works/pi-durable/dist/`.
+
+- `EntryRecord` is an "immutable transcript event" (`types.d.ts:389`). A transaction can append an entry (`Tx.appendEntry`, line 855) and has no call that updates or deletes one.
+- The SQLite store writes each entry with a plain `INSERT` (`storage/sqlite/storage.js:584`). It deletes only document revisions.
+- Entry IDs come from one counter (`mintId`, `storage.js:127`), called inside the commit that writes the entry (`session/transaction.js:160`). Commits run one at a time on the session's mutation line (`session/session.js:165` and `:685`), so a later commit always gets higher IDs, and a reader sees a commit whole.
+- Compaction, reset and handoff append new entries. A context edit is an override carried by a later entry (`types.d.ts:402`). The TUI's projection, `projectEntry` in `runtime/src/tui-content.ts:122`, reads only the entry itself.
+- The admitted-input echo lives in helper memory (`tui-session.ts:105`), not in history. A retained `deck.input` with the same request ID still retires it.
+- `deck.test.ts` pages 125 entries forward and backward across a reopen and a fork without a gap.
+
+One case breaks the assumption: a hub restored from an older backup while a TUI stays attached. `:latest` rereads the whole page.
+
+### Method
+
+The scripts are in [`scripts/bench/tui-cpu/`](../scripts/bench/tui-cpu/README.md). A scratch hub ran the ReleaseSafe build of `b1d889f` with its runtime and the mock provider, with 7 tasks and 196 KB in the main chat's latest page. Each TUI build ran the helper from its own prefix. `matrix.sh` interleaved the builds over 5 rounds, each run 60 measured seconds after 8 seconds of warm-up. The 1-minute load average stayed below 2 in every idle run and below 4 in every busy run kept, and no run had a proxy error or an early exit. The proxy counted requests and reply bytes per command.
+
+### Results
+
+Each cell is the median of 5 runs, with the range in brackets. CPU is percent of one core, from `ps`. Instructions are millions retired per second, which do not depend on the core that ran the work.
+
+One idle TUI, each commit in turn:
+
+| Measure | `b1d889f` | `4a9259d` deltas | `eaaeced` unchanged | `c3925a2` settings |
+| --- | --- | --- | --- | --- |
+| Hub reply bytes/s | 250,290 [246,948-250,293] | 1,954 [1,910-1,954] | 2,079 [2,079-2,080] | 1,640 [1,639-1,640] |
+| `history` requests/s | 1.27 | 1.27 | 1.37 | 1.37 |
+| `model_settings` requests/s | 1.27 | 1.27 | 1.37 | 0.45 |
+| `status` requests/s | 0.43 | 0.43 | 0.45 | 0.45 |
+| Poll period, ms | 789 | 790 | 732 | 732 |
+| TUI CPU % (instructions) | 0.78 [0.77-0.80] (15.6) | 0.78 (15.5) | 0.15 (0.9) | 0.15 [0.13-0.15] (0.9) |
+| Helper CPU % (instructions) | 2.05 [2.03-2.10] (52.5) | 2.08 (40.8) | 1.87 (28.6) | 1.67 [1.63-1.68] (25.8) |
+| Hub CPU % (instructions) | 0.43 [0.42-0.43] (11.9) | 0.20 (1.4) | 0.23 (1.5) | 0.18 [0.18-0.20] (1.3) |
+| Runtime CPU % (instructions) | 1.10 [1.03-1.13] (28.1) | 0.43 (4.2) | 0.47 (4.9) | 0.43 [0.42-0.45] (4.6) |
+| Helper, hub and runtime, CPU % | 3.60 [3.50-3.62] | 2.73 [2.70-2.82] | 2.57 [2.55-2.58] | 2.28 [2.23-2.33] |
+
+Three idle TUIs on one hub, totals:
+
+| Measure | `b1d889f` | `c3925a2` |
+| --- | --- | --- |
+| Hub reply bytes/s | 750,760 [747,549-750,819] | 4,919 [4,918-4,919] |
+| Requests/s: `history`, `model_settings`, `status` | 3.80, 3.80, 1.30 | 4.10, 1.35, 1.35 |
+| TUIs CPU % (instructions) | 2.15 [1.98-2.22] (46.8) | 0.42 [0.40-0.43] (2.7) |
+| Helpers CPU % (instructions) | 5.77 [5.45-5.83] (157.3) | 4.73 [4.60-4.83] (78.1) |
+| Hub CPU % (instructions) | 1.05 [0.93-1.08] (35.0) | 0.38 [0.37-0.40] (2.9) |
+| Runtime CPU % (instructions) | 2.53 [2.30-2.73] (81.1) | 1.03 [0.93-1.05] (13.1) |
+| Helper, hub and runtime per TUI, CPU % | 3.12 [2.89-3.22] | 2.05 [1.97-2.08] |
+
+One busy TUI, with the proxy marking every activity sample busy so the TUI animates. Each side kept 5 of 6 runs, after one run per side crossed the load limit of 4. The animation still reached the terminal: 12.10 frames/s [12.00-12.30] before and 12.18 [12.15-12.27] after, with a median frame gap of 66.8 ms in both. The TUI went from 3.27% [3.05-3.47] to 2.93% [2.05-3.00] of a core, or 70.8 to 62.0 million instructions per second. The helper went from 52.6 to 26.4 million, the hub from 11.9 to 1.3 and the runtime from 28.4 to 5.3.
+
+- Idle polling now sends 1.6 KB/s per TUI, from 250 KB/s. A `history` reply with no new entries is about 500 bytes, almost all activity and progress samples. A `status` reply is about 1.6 KB every 2.2 seconds.
+- The hub, runtime and TUI now do 89%, 84% and 94% less work. The helper does 51% less, but its CPU time fell only 19%, because it now runs almost wholly on efficiency cores: its performance-core share fell from 12% to 1%.
+- The unchanged reply shortened the poll period from 790 to 732 ms. The TUI now handles a reply in the tick that it arrives, so polls and requests rose 8%.
+- The target was helper, hub and runtime well under 1% per idle TUI. They take 2.28%, and the helper takes 1.67% of that. One `node --cpu-prof` run of the idle helper at `c3925a2` put about two fifths of its busy time in sending, reading and checking HTTP requests, each on a new connection because the hub closes every one, and about an eighth in projecting the 80 held entries again on every poll. Hub and runtime together take 0.47% per TUI with three TUIs.
+
+### JSON round trips
+
+The helper serialized each reply twice, once to frame it and once inside `validReply` to bound its size, and parsed it once to check what it sent. The TUI parsed each reply twice, once into a JSON value to check it and once into the typed snapshot. Wave 5 left both, because an idle poll no longer runs either:
+
+- One `node --cpu-prof` run of the idle helper at `c3925a2` put 0.3% of its busy time in `encodeFrame` and none in `validReply`.
+- One `sample` run of the idle TUI put 1% of its busy samples in `tui_bridge.receive` at `c3925a2`, against 16.7% at `4a9259d`, when every poll still carried a full snapshot.
+- A changed snapshot still costs the helper about 0.48 ms warm on a 73 KB snapshot: 0.16 ms to frame, 0.06 ms to parse and 0.26 ms in `validReply`. That is about a third of the helper's warm work for a poll that changes, or about 0.07% of a core at 1.37 polls a second. Revisit it if a busy chat's helper matters.
+
+### Wave 5 summary
+
+- **The startup fingerprint** (`3ba2653`). An installed package starts in 189 ms [168-371] instead of 671 ms [633-1537], 9 runs per side: [startup implementation record](#startup-implementation-record-2026-11-30).
+- **The TUI pipe read loop** (`29d5224`). Reading replies through the shared frame reader bought nothing measurable. An idle reply is now about 60 bytes, so the read loop no longer matters at idle.
+- **Layout work on every frame** (`b1d889f`). The TUI lays out each history message once and reuses its rows. A busy TUI went from 16.9% [5.7-17.3] to 3.3% [1.7-3.4] of a core, or 564 to 70 million instructions per second, and an idle one from 2.1% [0.6-2.2] to 0.6% [0.4-0.8], or 66 to 16 million, over 6 or 7 runs per side.
+- **Polling** (this record). An idle TUI's hub traffic fell from 250 KB/s to 1.6 KB/s. The TUI fell from 0.78% to 0.15% of a core, and the helper, hub and runtime together from 3.60% to 2.28%.
+- **What is left.** The helper's HTTP requests, each on a new connection, and its projection of the held page on every poll. A prototype that kept each entry's projection and size, which never change, cut the idle helper from 26.6 [25.5-28.0] to 20.4 [17.6-23.4] million instructions per second, or 1.60% to 1.35% of a core, over 5 interleaved runs per side with the load average up to 7. That alone does not reach the target. Keeping connections open would need a hub that serves several connections at once, which [per-agent ordering](ROADMAP.md#later) also needs. The runtime's per-poll activity scans are the next cost on the hub side.
+
 ## Startup implementation record (2026-11-30)
 
 **Recorded on 2026-11-30 at commit `3ba2653`, on one Apple Silicon Mac with 8 GiB of memory.** Before it opened the store, each runtime start hashed its whole implementation for the [implementation gate](reference/storage.md#implementation-gate). That was about 13,300 files and 152 MB, with the 67 MB Node binary. Only the runtime did this, once per start. An installed package now reads the digest that its Nix build recorded and checked, and a checkout still hashes.
