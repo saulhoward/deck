@@ -304,7 +304,7 @@ fn run(native: Native, allocator: std.mem.Allocator, options: Options) !void {
             }
             Native.closeStreams(io, &child);
         }
-        return hub.serve(io, allocator, &child, options.port);
+        return hub.serve(io, allocator, &child, &.{.{ .to = child.stdin.?.handle, .from = child.stdout.?.handle }}, options.port);
     }
     const term = try child.wait(io);
     switch (term) {

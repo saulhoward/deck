@@ -92,7 +92,8 @@ pub const Stop = struct {
 };
 /// A null deadline waits indefinitely; `stop` is still checked every 100 ms.
 pub const Until = struct { deadline: ?i64 = null, stop: ?Stop = null };
-fn ready(io: std.Io, fd: fd_t, event: i16, until: Until) !void {
+/// Waits until `fd` reports `event`, the deadline passes or `stop` is set.
+pub fn ready(io: std.Io, fd: fd_t, event: i16, until: Until) !void {
     while (true) {
         if (until.stop) |stop| if (stop.stopped(stop.context)) return error.Cancelled;
         var wait: i64 = 100;

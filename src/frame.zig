@@ -86,6 +86,14 @@ pub const Reader = struct {
             self.buffer.items.len += n;
         }
     }
+    /// Blocks for one whole frame until `until`. A passed deadline keeps the
+    /// partial frame, so a later call with a new deadline resumes it.
+    pub fn readUntil(self: *Reader, io: std.Io, a: std.mem.Allocator, fd: fd_t, until: remote_io.Until) ![]const u8 {
+        while (true) {
+            if (try self.read(io, a, fd)) |body| return body;
+            try remote_io.ready(io, fd, std.posix.POLL.IN, until);
+        }
+    }
 };
 
 /// Nonblocking remote writer: at most 20 queued 1 MiB frames, each abandoned
