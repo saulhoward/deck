@@ -1205,7 +1205,7 @@ test("real PTY: working subagent names and active tools flicker grey-green witho
   try {
     const output = await pty(f.port, f.local.env, [
       { wait: "mock/echo" }, { resize: [40, 140] }, { wait: "DS001" }, { wait: "hub_search/search" },
-      { keys: "keep exact prompt" }, { sleep: 2.6 }, { capture: "active" },
+      { keys: "keep exact prompt" }, { wait_output: { text: "DS001", count: 8 } }, { capture: "active" },
       { keys: "\x1b" }, { keys: ":q!\r" },
     ], screens);
     for (const label of ["DS001", "worker · bash", "hub_search/search"]) {

@@ -189,6 +189,15 @@ try:
             while target not in visible() and time.monotonic() < end:
                 pump(.02)
             assert target in visible(), "Missing %r: %s" % (target, rendered())
+        elif "wait_output" in step:
+            # Count raw redraws, for animations that recolour text without
+            # changing what the screen shows.
+            target = step["wait_output"]["text"].encode()
+            count = step["wait_output"]["count"]
+            end = time.monotonic() + 6
+            while output.count(target) < count and time.monotonic() < end:
+                pump(.02)
+            assert output.count(target) >= count, "Saw %r %d of %d times" % (target, output.count(target), count)
         elif "wait_absent" in step or "wait_match" in step or "wait_change" in step:
             # For transitions that add no new text: text that disappears, a
             # pattern such as a selection border, or any change from a capture.

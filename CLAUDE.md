@@ -70,7 +70,7 @@ Never hand-edit `src/generated/contracts.zig` or `runtime/src/generated/contract
 
 `scripts/tui-pty-test.py` drives the real TUI in a PTY.
 
-- Every capture that asserts a change waits for that state first, with `wait`, `wait_absent`, `wait_match` or `wait_change`. A fixed sleep or a single read is a flaky test.
+- Every capture that asserts a change waits for that state first, with `wait`, `wait_absent`, `wait_match` or `wait_change`, or `wait_output` to count raw redraws of an animation. A fixed sleep or a single read is a flaky test.
 - The driver drains output while it writes and during checkpoints. It waits until the client has read its keys (FIONREAD on macOS), and it closes the master before it reaps a killed client.
 - To reproduce macOS CI timing, run the suite under `taskpolicy -c background`.
 - `scripts/test-runtime.mjs` puts any test file that uses the PTY driver in the terminal shard. It kills a suite after `DECK_TEST_WATCHDOG_SECONDS` (default 1200) and prints the process tree. It refuses to run without `DECK_TEST_BINARY` unless `DECK_ALLOW_SKIPS=1`.
