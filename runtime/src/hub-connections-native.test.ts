@@ -3,6 +3,7 @@ import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { chmod, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { Agent, request as httpRequest } from "node:http";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import test from "node:test";
@@ -116,4 +117,24 @@ test("a malformed reply on one command pipe fails every waiting command and stop
   assert.equal(new Set(pipes).size, 4, `Requests shared a pipe: ${pipes}`);
   const [code] = await closed;
   assert.notEqual(code, 0); assert.match(errors(), /runtime unavailable/);
+});
+
+test("one kept-alive connection carries a client's requests until a refusal closes it", { skip: !binary, timeout: 20_000 }, async (t) => {
+  const { send, port } = await startHub(t);
+  await ready(send);
+  const agent = new Agent({ keepAlive: true, maxSockets: 1 });
+  t.after(() => agent.destroy());
+  const post = (body: string) => new Promise<{ status: number; reused: boolean; connection: string | undefined }>((done, reject) => {
+    const request = httpRequest({ host: "127.0.0.1", port, path: "/v1/command", method: "POST", agent, headers: { "content-type": "application/json", "content-length": Buffer.byteLength(body) } }, (response) => {
+      response.resume();
+      response.on("end", () => done({ status: response.statusCode!, reused: request.reusedSocket, connection: response.headers.connection }));
+    });
+    request.on("error", reject); request.end(body);
+  });
+  const status = JSON.stringify({ version: 1, id: "reuse", command: "status", args: {} });
+  const replies = [];
+  for (let i = 0; i < 3; i++) replies.push(await post(status));
+  assert.deepEqual(replies.map((reply) => [reply.status, reply.reused, reply.connection]), [[200, false, undefined], [200, true, undefined], [200, true, undefined]]);
+  assert.deepEqual(await post("not json"), { status: 400, reused: true, connection: "close" });
+  assert.deepEqual(await post(status), { status: 200, reused: false, connection: undefined });
 });

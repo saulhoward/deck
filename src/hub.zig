@@ -31,6 +31,10 @@ pub const Limits = struct {
     /// From the first request byte to the complete reply, including a cold
     /// start. Expiry stops the hub.
     fence: i64 = 60_000,
+    /// A kept-alive connection closes after this long with no next request.
+    /// It is longer than a client's own idle close, so the client closes
+    /// first and never sends into a socket the hub is closing.
+    idle: i64 = 30_000,
 };
 
 /// Why the hub stopped. The first failure wins.
@@ -236,11 +240,20 @@ fn connection(hub: *Hub, stream: std.Io.net.Stream) !void {
     var reader = stream.reader(hub.io, &read_buffer);
     var writer = stream.writer(hub.io, &write_buffer);
     var server = std.http.Server.init(&reader.interface, &writer.interface);
-    var request = try server.receiveHead();
-    try answer(hub, &request);
+    // One request at a time, never pipelined. Between requests the idle
+    // limit applies instead of the socket timeouts.
+    while (true) {
+        var request = try server.receiveHead();
+        if (!try answer(hub, &request)) return;
+        if (reader.interface.bufferedLen() != 0) continue;
+        var polls = [_]std.posix.pollfd{.{ .fd = stream.socket.handle, .events = std.posix.POLL.IN, .revents = 0 }};
+        if (try std.posix.poll(&polls, @intCast(hub.limits.idle)) == 0) return;
+    }
 }
 
-fn answer(hub: *Hub, request: *std.http.Server.Request) !void {
+/// Answers one request and says whether the connection stays open: only
+/// after a 200 to a client that asked to keep it.
+fn answer(hub: *Hub, request: *std.http.Server.Request) !bool {
     const allocator = hub.allocator;
     var host_buffer: [32]u8 = undefined;
     const expected_host = try std.fmt.bufPrint(&host_buffer, "127.0.0.1:{d}", .{hub.port});
@@ -248,21 +261,21 @@ fn answer(hub: *Hub, request: *std.http.Server.Request) !void {
     var headers = request.iterateHeaders();
     while (headers.next()) |header| {
         if (std.ascii.eqlIgnoreCase(header.name, "origin")) {
-            return request.respond("Browser requests are not supported", .{ .status = .forbidden, .keep_alive = false });
+            return refuse(request, .forbidden, "Browser requests are not supported");
         }
         if (std.ascii.eqlIgnoreCase(header.name, "host")) {
             if (host_ok or !std.mem.eql(u8, header.value, expected_host)) {
-                return request.respond("Invalid Host", .{ .status = .forbidden, .keep_alive = false });
+                return refuse(request, .forbidden, "Invalid Host");
             }
             host_ok = true;
         }
     }
-    if (!host_ok) return request.respond("Host required", .{ .status = .forbidden, .keep_alive = false });
+    if (!host_ok) return refuse(request, .forbidden, "Host required");
     if (request.head.method != .POST or !std.mem.eql(u8, request.head.target, "/v1/command")) {
-        return request.respond("Use POST /v1/command", .{ .status = .not_found, .keep_alive = false });
+        return refuse(request, .not_found, "Use POST /v1/command");
     }
     if (request.head.content_length == null or request.head.content_length.? > max_frame) {
-        return request.respond("Content-Length required, maximum 1 MiB", .{ .status = .payload_too_large, .keep_alive = false });
+        return refuse(request, .payload_too_large, "Content-Length required, maximum 1 MiB");
     }
     var body_buffer: [8192]u8 = undefined;
     const body_reader = try request.readerExpectContinue(&body_buffer);
@@ -270,11 +283,11 @@ fn answer(hub: *Hub, request: *std.http.Server.Request) !void {
     defer allocator.free(body);
     // Validate public requests here, before forwarding to the private child's fatal parser.
     const parsed = std.json.parseFromSlice(std.json.Value, allocator, body, .{}) catch {
-        return request.respond("Invalid JSON", .{ .status = .bad_request, .keep_alive = false });
+        return refuse(request, .bad_request, "Invalid JSON");
     };
     defer parsed.deinit();
     if (!contracts.validRequestEnvelope(parsed.value)) {
-        return request.respond("Invalid command envelope", .{ .status = .bad_request, .keep_alive = false });
+        return refuse(request, .bad_request, "Invalid command envelope");
     }
     // One parse of the args against the command table and the command's own
     // rules. A refusal keeps the request id, so the client sees a correlated
@@ -303,7 +316,7 @@ fn answer(hub: *Hub, request: *std.http.Server.Request) !void {
         // pipe and drop the late reply, so the next exchange starts in step.
         error.FrameTimeout => drain: {
             late = true;
-            request.respond("Runtime reply deadline passed; request outcome unconfirmed", .{ .status = .gateway_timeout, .keep_alive = false }) catch {};
+            _ = refuse(request, .gateway_timeout, "Runtime reply deadline passed; request outcome unconfirmed") catch {};
             break :drain reply.readUntil(hub.io, allocator, pipe.from, hub.until(start + hub.limits.fence)) catch |drain_err| return hub.fenceAfter(drain_err);
         },
         else => return hub.fenceAfter(err),
@@ -320,13 +333,23 @@ fn answer(hub: *Hub, request: *std.http.Server.Request) !void {
     };
     if (!valid) return hub.fence(.invalid);
     hub.pool.release(hub.io, index);
-    if (!late) try request.respond(response, .{ .keep_alive = false, .extra_headers = json_headers });
+    if (late) return false;
+    return respondJson(request, response);
 }
 
-fn respondError(request: *std.http.Server.Request, allocator: std.mem.Allocator, id: []const u8, code: []const u8, message: []const u8) !void {
+/// Every response other than 200 closes the connection.
+fn refuse(request: *std.http.Server.Request, status: std.http.Status, message: []const u8) !bool {
+    try request.respond(message, .{ .status = status, .keep_alive = false });
+    return false;
+}
+fn respondJson(request: *std.http.Server.Request, bytes: []const u8) !bool {
+    try request.respond(bytes, .{ .extra_headers = json_headers });
+    return request.head.keep_alive;
+}
+fn respondError(request: *std.http.Server.Request, allocator: std.mem.Allocator, id: []const u8, code: []const u8, message: []const u8) !bool {
     const bytes = try std.json.Stringify.valueAlloc(allocator, .{ .version = 1, .id = id, .ok = false, .@"error" = .{ .code = code, .message = message } }, .{});
     defer allocator.free(bytes);
-    try request.respond(bytes, .{ .keep_alive = false, .extra_headers = json_headers });
+    return respondJson(request, bytes);
 }
 
 pub fn serve(io: std.Io, allocator: std.mem.Allocator, child: *std.process.Child, pipes: []const Pipe, port: u16) !void {
@@ -665,11 +688,11 @@ test "a request that finds every pipe busy gets a correlated busy error and is n
     const began = pipe_io.now(std.testing.io);
     const second = try hub.post(testRequest("b"));
     defer second.close(std.testing.io);
-    const busy = try readToClose(second);
+    const busy = try readResponse(second);
     defer std.testing.allocator.free(busy);
     try std.testing.expect(pipe_io.now(std.testing.io) - began >= 100);
     try expectResponse(busy, "HTTP/1.1 200", "{\"version\":1,\"id\":\"b\",\"ok\":false,\"error\":{\"code\":\"busy\",\"message\":\"Hub busy; command not sent\"}}");
-    const answered = try readToClose(first);
+    const answered = try readResponse(first);
     defer std.testing.allocator.free(answered);
     try expectResponse(answered, "HTTP/1.1 200", testReply("a"));
     runtime.kill();
@@ -718,7 +741,7 @@ test "a client that disconnects mid-exchange still has its reply drained, so the
     gone.close(std.testing.io);
     const next = try hub.post(testRequest("b"));
     defer next.close(std.testing.io);
-    const response = try readToClose(next);
+    const response = try readResponse(next);
     defer std.testing.allocator.free(response);
     try expectResponse(response, "HTTP/1.1 200", testReply("b"));
     try std.testing.expectEqual(Failure.none, hub.hub.failure.load(.acquire));
@@ -749,7 +772,7 @@ test "a reply after the reply deadline gets HTTP 504, then drains, and the pipe 
     try std.testing.expectEqual(@as(usize, 1), hub.pipesInUse());
     const next = try hub.post(testRequest("b"));
     defer next.close(std.testing.io);
-    const response = try readToClose(next);
+    const response = try readResponse(next);
     defer std.testing.allocator.free(response);
     try expectResponse(response, "HTTP/1.1 200", testReply("b"));
     try std.testing.expectEqual(Failure.none, hub.hub.failure.load(.acquire));
@@ -800,4 +823,74 @@ test "a request write the runtime never reads stops the hub at the fence budget 
     try std.testing.expectEqual(@as(usize, 0), response.len);
     try std.testing.expectError(error.RuntimeTimeout, hub.finish());
     try std.testing.expect(pipe_io.now(std.testing.io) - began >= 300);
+}
+
+test "a kept-alive connection carries requests in turn until the client or a refusal closes it" {
+    var runtime = try FakeRuntime.start(&.{
+        .{ .request = testRequest("a"), .reply = framed(testReply("a")) },
+        .{ .request = testRequest("b"), .reply = framed(testReply("b")) },
+        .{ .request = testRequest("c"), .reply = framed(testReply("c")) },
+        .{ .request = testRequest("d"), .reply = framed(testReply("d")) },
+    });
+    defer runtime.deinit();
+    const pipes = [_]Pipe{runtime.pipe()};
+    var hub: TestHub = undefined;
+    try hub.start(&pipes, .{}, &runtime.child);
+    defer hub.deinit();
+    const a = std.testing.allocator;
+    // Two forwarded replies and a correlated refusal on one socket, then
+    // `Connection: close` ends it after the next reply.
+    const kept = try hub.connect();
+    defer kept.close(std.testing.io);
+    for ([_][]const u8{ testRequest("a"), testRequest("b"), "{\"version\":1,\"id\":\"x\",\"command\":\"status\",\"args\":42}" }, [_][]const u8{ testReply("a"), testReply("b"), "{\"version\":1,\"id\":\"x\",\"ok\":false,\"error\":{\"code\":\"invalid\",\"message\":\"Invalid command arguments or hub identity\"}}" }) |body, expected| {
+        try hub.send(kept, "1.1", "", body);
+        const response = try readResponse(kept);
+        defer a.free(response);
+        try expectResponse(response, "HTTP/1.1 200", expected);
+        try std.testing.expect(std.ascii.findIgnoreCase(response, "connection:") == null and std.ascii.findIgnoreCase(response, "keep-alive:") == null);
+    }
+    try hub.send(kept, "1.1", "Connection: close\r\n", testRequest("c"));
+    const closing = try readToClose(kept);
+    defer a.free(closing);
+    try expectResponse(closing, "HTTP/1.1 200", testReply("c"));
+    try std.testing.expect(std.mem.indexOf(u8, closing, "connection: close\r\n") != null);
+    // HTTP/1.0 closes by default.
+    const old = try hub.connect();
+    defer old.close(std.testing.io);
+    try hub.send(old, "1.0", "", testRequest("d"));
+    const answered = try readToClose(old);
+    defer a.free(answered);
+    try expectResponse(answered, "HTTP/1.1 200", testReply("d"));
+    // Any response other than 200 closes, and never reaches the runtime.
+    const refused = try hub.connect();
+    defer refused.close(std.testing.io);
+    try hub.send(refused, "1.1", "", "not json");
+    const invalid = try readToClose(refused);
+    defer a.free(invalid);
+    try expectResponse(invalid, "HTTP/1.1 400", "Invalid JSON");
+    try std.testing.expectEqual(Failure.none, hub.hub.failure.load(.acquire));
+    runtime.kill();
+    try std.testing.expectError(error.RuntimeFailed, hub.finish());
+}
+
+test "an idle kept-alive connection closes after the idle limit" {
+    var runtime = try FakeRuntime.start(&.{.{ .request = testRequest("a"), .reply = framed(testReply("a")) }});
+    defer runtime.deinit();
+    const pipes = [_]Pipe{runtime.pipe()};
+    var hub: TestHub = undefined;
+    try hub.start(&pipes, .{ .idle = 100 }, &runtime.child);
+    defer hub.deinit();
+    const client = try hub.post(testRequest("a"));
+    defer client.close(std.testing.io);
+    const response = try readResponse(client);
+    defer std.testing.allocator.free(response);
+    try expectResponse(response, "HTTP/1.1 200", testReply("a"));
+    const answered = pipe_io.now(std.testing.io);
+    const rest = try readToClose(client);
+    defer std.testing.allocator.free(rest);
+    try std.testing.expectEqual(@as(usize, 0), rest.len);
+    const idle = pipe_io.now(std.testing.io) - answered;
+    try std.testing.expect(idle >= 90 and idle < 2000);
+    runtime.kill();
+    try std.testing.expectError(error.RuntimeFailed, hub.finish());
 }

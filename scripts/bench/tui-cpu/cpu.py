@@ -129,7 +129,7 @@ res = {"binary": deck, "runtime_root": env["DECK_RUNTIME_ROOT"], "mode": mode, "
        "tty_bytes_per_s": (sum(obytes) - sum(ob0)) / elapsed / n, "frames_per_s": (sum(frames) - sum(fr0)) / elapsed / n,
        "frame_gap_ms_p50": gaps[len(gaps) // 2] * 1000 if gaps else None,
        "exited_early": len(dead) - dead0,
-       "http": {"req_per_s": (s1["conns"] - s0["conns"]) / elapsed, "down_Bps": (s1["down"] - s0["down"]) / elapsed,
+       "http": {"req_per_s": (s1["requests"] - s0["requests"]) / elapsed, "connections": s1["conns"] - s0["conns"], "down_Bps": (s1["down"] - s0["down"]) / elapsed,
                 "by_command_per_s": {k: (v - s0["byCommand"].get(k, 0)) / elapsed for k, v in s1["byCommand"].items()},
                 "down_Bps_by_command": {k: (v - s0.get("downByCommand", {}).get(k, 0)) / elapsed for k, v in s1.get("downByCommand", {}).items()},
                 "poll_period_ms": elapsed * n / history * 1000 if history else None,

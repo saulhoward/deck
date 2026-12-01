@@ -68,6 +68,7 @@ Each run writes `$TUI_CPU_DIR/data/matrix/r<round>-<name>-<mode>.json`. `$TUI_CP
 | `tty B/s` | Terminal bytes per second |
 | `poll period ms` | Measured seconds divided by the client's `history` reads |
 | `req/s` | Requests per second through the proxy |
+| `connections` | TCP connections the proxy accepted during the measured seconds. A client that keeps its connection open counts 0 or 1. |
 | `http down B/s` | Reply bytes per second through the proxy, then requests and reply bytes per second for each command |
 
 Compare a CPU percentage only with runs interleaved on the same machine. `Minstr/s` is steadier across load and core placement.
