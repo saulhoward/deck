@@ -122,6 +122,7 @@ export class TuiSession {
   private localWorkspace = false;
   private gitSampleAt = 0;
   private inventorySampleAt = 0;
+  private settingsSampleAt = 0;
   private userImport: string | undefined;
   constructor(private readonly command: Call, private readonly selected?: string, private readonly expectedHub?: string, private readonly draftRoot?: string, private readonly port = 52800) {}
   async registerStartup(allocationId: string, blockId: string | undefined, expectedBinding?: { machineId: string; cwd: string }) {
@@ -170,7 +171,7 @@ export class TuiSession {
     this.pageLimits = { latest: 80, older: 80, newer: 80 };
     this.binding = status.binding && { machineId: status.binding.machineId, cwd: status.binding.cwd };
     this.localWorkspace = !inspectParent && status.binding?.cwd === process.cwd() && (this.mode === "task" || status.machineId === status.binding?.machineId);
-    this.gitSampleAt = 0;
+    this.gitSampleAt = 0; this.settingsSampleAt = 0;
     this.supportsRex = !inspectParent && status.rexOpen === 1;
     this.observeManagedCapabilities(status);
     this.supportsHosts = status.hostInventory === 1;
@@ -231,6 +232,7 @@ export class TuiSession {
     this.state!.modelSettings = settings;
     this.state!.model = displayText(`${settings.selection.provider}/${settings.selection.modelId}`, 160);
     this.settingsUncertain = false;
+    this.settingsSampleAt = Date.now();
   }
   private readHistory(limit: number, before?: string, after?: string) {
     return this.readView("history", { chatId: this.chatId!, limit, ...(before ? { before } : {}), ...(after ? { after } : {}), includeActivity: true, includeAgentStatus: true, includeSubagents: true, ...(!this.inspectParentChatId && this.state?.kind !== "subagent" ? { includeChildren: true } : {}), includeProgress: true });
@@ -612,7 +614,9 @@ export class TuiSession {
       case "poll": {
         await this.observeUserImport();
         await this.refreshInventory();
-        await this.refreshSettings();
+        // Settings change only by an explicit choice, here or in another client.
+        // Polls observe them every 2 s, and at once while they are uncertain.
+        if (this.settingsUncertain || Date.now() - this.settingsSampleAt >= 2000) await this.refreshSettings();
         if (request.action === "latest" || (!request.hold && !state.historical)) {
           if (request.action === "latest") this.latest = undefined; // An explicit :latest rereads the whole page.
           const page = await this.latestPage(), rendered = this.renderHistory(page, request.action);

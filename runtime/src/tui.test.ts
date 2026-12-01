@@ -276,6 +276,19 @@ test("the helper answers a poll whose snapshot did not change with a small uncha
   } finally { child.stdin.end(); await closed; await f.close(); }
 });
 
+test("live polls reread model settings every 2 s, and :model reads them at once", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: 100_000 });
+  const f = await fixture();
+  const reads = () => f.requests.filter(r => r.command === "model_settings").length;
+  try {
+    await f.action("poll"); assert.equal(reads(), 1);
+    t.mock.timers.tick(1999); await f.action("poll"); await f.action("poll", undefined, true); assert.equal(reads(), 1);
+    t.mock.timers.tick(1); await f.action("poll"); assert.equal(reads(), 2);
+    await f.action("models"); assert.equal(reads(), 3);
+    await f.action("latest"); assert.equal(reads(), 3);
+  } finally { await f.close(); }
+});
+
 test("TUI closed requests and display projection reject controls without changing source bytes", () => {
   assert.equal(validRequest({ version: 1, id: "1", action: "poll", text: "not allowed" }), false);
   assert.equal(validRequest({ version: 1, id: "1", action: "send", text: "x", hold: true }), false);
