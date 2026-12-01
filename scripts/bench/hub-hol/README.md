@@ -1,6 +1,6 @@
 # Hub head-of-line benchmark
 
-These scripts measure how long TUI-style polls wait behind other commands on one hub. The Zig hub relays one HTTP exchange at a time to the runtime, so a slow command delays every request queued behind it. [History](../../../docs/HISTORY.md#hub-head-of-line-measurement-2026-11-30) records the 2026-11-30 results and the decision they support.
+These scripts measure how long TUI-style polls wait behind other commands on one hub. Until `6bacf57` the Zig hub relayed one HTTP exchange at a time to the runtime, so a slow command delayed every request queued behind it. [History](../../../docs/HISTORY.md#hub-head-of-line-measurement-2026-11-30) records that measurement, and the [concurrent hub record](../../../docs/HISTORY.md#concurrent-hub-record-2026-11-30) compares it with the hub that runs eight exchanges at once.
 
 The scripts start a scratch hub with its own state directory, port and a fake `rex`. They never contact the operator's hub or Rex.
 
@@ -60,6 +60,18 @@ Run these commands from the repository root, inside `nix develop`.
 	To run a smaller matrix, set `HOL_CONFIGS="1:none 3:none 1:rex:0.5 3:rex:0.5" HOL_ROUNDS=1`.
 
 Each run writes `$HOL_DIR/data/load-<tag>.json` and its raw client records to `$HOL_DIR/data/raw-<tag>/`. `$HOL_DIR/data/matrix.log` has the load average after each run.
+
+## Compare two hubs
+
+`compare.sh` runs the same configurations against two or more scratch hubs, one per build, and alternates which hub goes first. Start each hub with its own `HOL_DIR`, `HOL_PORT`, `HOL_BIN` and `HOL_RUNTIME`, fill each with `setup.mjs`, then name them in `HOL_SIDES`:
+
+```sh
+HOL_SIDES="base=$BASE_DIR=52971 new=$NEW_DIR=52975" scripts/bench/hub-hol/compare.sh
+HOL_DIR=$BASE_DIR node scripts/bench/hub-hol/analyze.mjs
+HOL_DIR=$NEW_DIR node scripts/bench/hub-hol/analyze.mjs
+```
+
+Its default configurations are the `none` and `rex` ones. Before each run it waits up to 2 minutes for the 1-minute load average to drop below `HOL_MAX_LOAD`, default 4.
 
 ## Read the summary
 

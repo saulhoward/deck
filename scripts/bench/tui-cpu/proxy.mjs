@@ -10,7 +10,9 @@ import net from "node:net";
 import http from "node:http";
 import { writeFileSync } from "node:fs";
 const [listen, target, mode, statsPath] = [Number(process.argv[2]), Number(process.argv[3]), process.argv[4] ?? "raw", process.argv[5]];
-const stats = { conns: 0, requests: 0, up: 0, down: 0, byCommand: {}, downByCommand: {}, rewritten: 0, errors: 0 };
+const stats = { conns: 0, requests: 0, up: 0, down: 0, byCommand: {}, downByCommand: {}, rewritten: 0, errors: 0, busy: 0 };
+// A hub with no free runtime pipe answers a correlated busy error.
+const busyReply = (bytes) => { if (bytes.includes('"code":"busy"')) stats.busy++; };
 const counted = (command) => { stats.requests++; stats.byCommand[command] = (stats.byCommand[command] ?? 0) + 1; };
 const count = (command, bytes) => { stats.downByCommand[command] = (stats.downByCommand[command] ?? 0) + bytes; };
 const dump = () => { if (statsPath) writeFileSync(statsPath, JSON.stringify({ t: Date.now(), ...stats })); };
@@ -39,7 +41,7 @@ if (mode === "raw") {
         pend = pend.subarray(end);
       }
     });
-    u.on("data", (d) => { stats.down += d.length; count(command, d.length); c.write(d); });
+    u.on("data", (d) => { stats.down += d.length; count(command, d.length); busyReply(d); c.write(d); });
     c.on("end", () => u.end()); u.on("end", () => c.end());
     c.on("error", () => { stats.errors++; u.destroy(); }); u.on("error", () => { stats.errors++; c.destroy(); });
   }).listen(listen, "127.0.0.1");
@@ -49,7 +51,7 @@ if (mode === "raw") {
     const body = Buffer.concat(chunks); stats.up += body.length;
     const command = JSON.parse(body).command; counted(command);
     const r = await fetch(`http://127.0.0.1:${target}${req.url}`, { method: "POST", headers: { "content-type": "application/json" }, body });
-    let out = Buffer.from(await r.arrayBuffer());
+    let out = Buffer.from(await r.arrayBuffer()); busyReply(out);
     if (r.ok && (command === "history" || command === "activity")) {
       const v = JSON.parse(out);
       const act = command === "history" ? v.result?.activity : v.result;

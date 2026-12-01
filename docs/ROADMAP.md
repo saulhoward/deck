@@ -40,7 +40,7 @@ Wave 4 moves repeated checks into tables and types.
 - A TUI view enum, one shared pager and one command table. A late picker reply can no longer hide another view, which fixes the bug where `:tasks` and `:tools` overlap.
 - Part of the history-paging union. The five fields of a Ctrl-N gesture are now one optional struct. Older reads, newer reads, queued returns and draw barriers stay separate, because they are meant to coexist and do not reduce to one union.
 - `src/tui.zig` split into text, sidebar and dialog modules. `runtime/src/deck.ts` split into the runtime facade, Rex terminals, views and store open, and the Pi harness is private to `DeckRuntime`.
-- A measurement of the hub's serialization: [hub head-of-line measurement](HISTORY.md#hub-head-of-line-measurement-2026-11-30). Per-agent ordering moved to [Later](#later).
+- A measurement of the hub's serialization: [hub head-of-line measurement](HISTORY.md#hub-head-of-line-measurement-2026-11-30). Per-agent ordering moved to Later, and the [concurrent hub](#concurrent-hub-done-on-the-concurrent-hub-branch) then replaced the serialization.
 
 ### Wave 5: measured performance (done on the `wave-5-perf` branch)
 
@@ -51,10 +51,16 @@ Wave 5 measured each item before it changed it. The [TUI polling record](HISTORY
 - The startup fingerprint (done). Only the runtime hashed its implementation, once per start: about 13,300 files and 152 MB, or about 72% of a warm `deck serve`. An installed package now reads a digest that its Nix build recorded and checked, and a checkout still hashes every byte: [startup implementation record](HISTORY.md#startup-implementation-record-2026-11-30).
 - Polling and redundant JSON round trips (done). A poll reads only the history entries after the newest one it holds, an unchanged snapshot crosses the helper pipe as a small `unchanged` reply, and `model_settings` follows the 2-second `status` cadence. An idle TUI's hub traffic fell from 250 KB/s to 1.6 KB/s. The helper still encodes a changed snapshot twice and the TUI still parses it twice. An idle TUI no longer does either, so they stay.
 
+### Concurrent hub (done on the `concurrent-hub` branch)
+
+The [concurrent hub record](HISTORY.md#concurrent-hub-record-2026-11-30) has the numbers.
+
+- Concurrent connections (done). The hub serves each connection on its own thread over a pool of eight runtime pipes, one exchange per pipe, with every fence of the serialized hub kept. Beside back-to-back 2-second Rex reads, a TUI poll takes 18 ms at the median instead of 5.8 seconds. The hub needed no per-agent ordering: each connection stays sequential, and the runtime already serializes admission and configuration changes.
+- Kept-alive connections (done). An idle TUI's helper keeps one connection instead of opening 136 a minute, and does 14% less work.
+
 ## Later
 
-- **Per-agent ordering in the hub.** The hub relays one HTTP exchange at a time. The [2026-11-30 measurement](HISTORY.md#hub-head-of-line-measurement-2026-11-30) found that this costs nothing visible today. Polls take about 20 ms, limited by idle wake-up, and healthy Rex calls take about 17 ms. A slow Rex read does stall every poll, for up to the 4-second `rex_cli` budget. Revisit when Rex reads routinely cross the network to remote workers, when web or mobile clients arrive, or when a command waits on the model or the network inside the exchange. The fix is concurrent Zig hub connections with replies routed by ID.
-- **Idle TUI helper CPU.** An idle TUI's helper, hub and runtime take 2.28% of a core, against a target well under 1%: [TUI polling record](HISTORY.md#tui-polling-record-2026-11-30). The helper takes 1.67% of it, mostly in HTTP requests that each open a new connection, and in projecting its held history page again on every poll. A prototype that kept each entry's projection cut the helper's instructions by 23%. Open connections need the concurrent hub connections that per-agent ordering needs.
+- **Idle TUI helper CPU.** An idle TUI's helper, hub and runtime take 2.03% of a core, against a target well under 1%: [concurrent hub record](HISTORY.md#concurrent-hub-record-2026-11-30). The helper takes 1.42% of it. Its busy time now goes mostly to fetch's own work for each request and to projecting its held history page again on every poll. A prototype that kept each entry's projection cut the helper's instructions by 23%: [TUI polling record](HISTORY.md#tui-polling-record-2026-11-30).
 - **Coded TUI notices.** The TUI helper still builds display strings, such as `TuiChat.rexState` and the tools text in `tui-content.ts` and `tui-session.ts`. Send codes, and let the Zig TUI choose the words.
 - **A closed `CommandError.code`.** The code is any lowercase identifier. Close it to `KnownCommandErrorCode` in `contracts/wire.schema.json`.
 - **A faster "Rex title and program status" PTY test.** Under background QoS it runs in 20 to 22 seconds against its 25-second timeout. Find where the time goes before a slow CI runner fails it.

@@ -4,6 +4,79 @@ This is the consolidated change and decision record. It replaces the progress re
 
 Test counts below are **recorded evidence for the named implementation stage**. Earlier counts do not describe a new run of the current tree. No count is a release guarantee or proof of deployment.
 
+## Concurrent hub record (2026-11-30)
+
+**Recorded on 2026-11-30 at commit `6bacf57`, on one Apple Silicon Mac with 2 performance and 4 efficiency cores, shared with other work.** The Zig hub relayed one HTTP exchange at a time over one runtime pipe and closed each connection after its response. A slow Rex read stalled every other client for its whole duration, and an idle TUI's helper opened a new TCP connection for every request. Four commits changed that:
+
+1. `adb7bef`: the main thread accepts up to 64 connections, reaps the runtime, joins finished connection threads and alone closes sockets. Each connection has its own thread, which takes a runtime pipe from a pool, lowest index first and first come first served.
+2. `ef33802`: `deck serve` gives the runtime seven more command pipe pairs after stdin and stdout, and the runtime serves all eight with `serveIpc`.
+3. `02fc1e3`: a reply still missing 15 seconds after its request write started gets HTTP 504. The thread drains the late reply before it reuses the pipe.
+4. `6bacf57`: a connection stays open after a 200, and closes after 30 idle seconds or any other status.
+
+### No replay, fail closed
+
+- A request that waits 5 seconds for a free pipe gets a correlated `busy`, "Hub busy; command not sent". A pipe goes back to the pool only after a complete, valid reply.
+- A malformed, miscorrelated or oversized frame, EOF or a write error on any pipe, a runtime exit, or no reply 60 seconds after the request write stops the hub, as before. Every exchange in flight sees the stop within about 100 ms and closes its client without a response, so the client reports the outcome as unconfirmed. Tests cover four waiters behind a malformed reply, three Rex opens under a killed runtime, and a fixture runtime that serves all eight pipes.
+- Each connection stays sequential. Order across connections is undefined. The runtime already serializes every admission and configuration change on `serial`, Pi commits run one at a time, and the remaining races meet compare-and-swap checks or receipts.
+- Undici does not resend a POST that a closed socket lost, so the hub never evicts an idle connection, and its 30-second idle close is longer than undici's 4 seconds. At 64 connections the listener waits until one closes.
+- `hub-client` aborts a request after 10 seconds, before the hub's 15-second 504. With that client, a reply later than 10 seconds ends as "Hub connection lost or cancelled; request outcome unconfirmed", and the hub drains it as it does for any disconnected client. The 504 reaches clients without a shorter deadline of their own.
+
+### Method
+
+The scripts are in [`scripts/bench/hub-hol/`](../scripts/bench/hub-hol/README.md) and [`scripts/bench/tui-cpu/`](../scripts/bench/tui-cpu/README.md). Each benchmark's `compare.sh` drove two scratch hubs, one per build, with the mock provider and its own state, port and fake `rex`. The base build was `9402ae5` and the new one `6bacf57`, both ReleaseSafe, each with its own runtime. The two sides took turns going first. Before each run the scripts waited for the 1-minute load average to drop below 4, and the analysis dropped runs that rose above it. Load spikes from system daemons cost some runs, so two more rounds of one idle TUI followed.
+
+- **Head of line.** 12 configurations: no slow client, or back-to-back `rex_open` with the fake `rex` sleeping 0.5, 2 or 5 seconds, each beside 1, 3 or 6 pollers. 5 rounds per side, each run 15 measured seconds after a 5-second warm-up.
+- **Idle TUI CPU.** One idle TUI per side for 7 rounds of 60 seconds after 8 seconds of warm-up, then six idle TUIs per side for 3 rounds of 40 seconds. The raw proxy now counts requests and connections separately and rewrites Host on every request.
+
+### Results
+
+Each cell is the median of the kept runs, with the range in brackets. A poll is `model_settings`, then the latest 80 history entries with activity and progress, and `status` every 2 seconds. The slow command is the `rex_open` itself, which fails by design after the fake `rex` returns. The `rex_cli` budget ends a 5-second `rex` call at about 4 seconds.
+
+| Slow client, pollers | Runs, base and new | Poll p50 ms, base | Poll p50 ms, new | Poll p99 ms, base | Poll p99 ms, new | Slow command p50 ms, base and new |
+| --- | --- | --- | --- | --- | --- | --- |
+| none, 1 | 5, 5 | 19.7 [18.9-20.6] | 18.0 [15.4-18.4] | 28 [23-35] | 27 [22-29] | - |
+| none, 3 | 5, 5 | 19.8 [18.6-20.6] | 20.0 [14.0-23.4] | 33 [25-46] | 29 [26-47] | - |
+| none, 6 | 5, 5 | 19.5 [16.7-19.8] | 18.4 [18.0-21.2] | 29 [28-36] | 27 [26-38] | - |
+| Rex 0.5 s, 1 | 5, 4 | 1187 [683-1251] | 17.6 [17.4-18.0] | 1269 [1266-1275] | 21 [21-21] | 587, 584 |
+| Rex 0.5 s, 3 | 5, 4 | 696 [691-700] | 19.7 [16.9-24.7] | 1285 [1277-1294] | 25 [23-48] | 590, 584 |
+| Rex 0.5 s, 6 | 5, 4 | 1237 [701-1263] | 19.0 [13.4-20.6] | 1303 [1287-1314] | 36 [25-38] | 592, 581 |
+| Rex 2 s, 1 | 5, 5 | 5736 [3674-5767] | 17.6 [13.3-18.1] | 5767 [5715-5772] | 25 [22-28] | 2088, 2084 |
+| Rex 2 s, 3 | 5, 5 | 5765 [5734-5779] | 17.7 [17.6-23.8] | 5786 [5758-5792] | 29 [24-36] | 2090, 2082 |
+| Rex 2 s, 6 | 5, 5 | 5771 [5744-5796] | 18.6 [18.0-20.0] | 5822 [5813-5837] | 31 [27-33] | 2096, 2081 |
+| Rex 5 s, 1 | 5, 5 | 7621 [7597-11672] | 18.1 [17.7-18.4] | 7621 [7597-11672] | 23 [20-27] | 4059, 4057 |
+| Rex 5 s, 3 | 5, 4 | 7623 [7597-11672] | 20.8 [18.1-25.2] | 7626 [7606-11672] | 26 [26-34] | 4062, 4061 |
+| Rex 5 s, 6 | 5, 5 | 7685 [7673-11759] | 20.1 [17.7-30.5] | 11732 [7691-11762] | 31 [27-43] | 4071, 4057 |
+
+- Beside a slow Rex read, polls now take what they take with no slow client, about 18 to 21 ms at the median. The slow command's own time did not change.
+- No request in either build failed with `busy`. The only errors were the fake `rex` failures, one per `rex_open`.
+- With no slow client, the two builds match within the run spread, at the same request rate. The hub used 0.6 to 2.6% of a core in both.
+
+One idle TUI, 5 of 7 base runs and 7 of 7 new runs kept. CPU is percent of one core, from `ps`. Instructions are millions retired per second.
+
+| Measure | `9402ae5` | `6bacf57` |
+| --- | --- | --- |
+| New connections in the measured minute | 136 | 0 |
+| Requests/s | 2.27 | 2.27 |
+| Helper CPU % (instructions) | 1.65 [1.60-1.72] (26.4) | 1.42 [1.13-1.43] (22.7) |
+| Hub CPU % (instructions) | 0.17 [0.17-0.18] (1.3) | 0.17 [0.15-0.18] (1.2) |
+| Runtime CPU % (instructions) | 0.47 [0.40-0.52] (5.1) | 0.48 [0.40-0.57] (5.1) |
+| Helper, hub and runtime, CPU % (instructions) | 2.30 [2.22-2.38] (32.8) | 2.03 [1.68-2.13] (28.9) |
+
+Six idle TUIs on one hub, 3 runs per side, totals:
+
+| Measure | `9402ae5` | `6bacf57` |
+| --- | --- | --- |
+| New connections in 40 measured seconds | 546 | 0 |
+| Requests/s | 13.65 | 13.65 |
+| `busy` replies | 0 | 0 |
+| Helpers CPU % (instructions) | 8.72 [8.37-9.15] (163.0) | 7.75 [7.72-7.80] (145.6) |
+| Hub CPU % (instructions) | 0.62 [0.60-0.65] (5.3) | 0.65 [0.62-0.67] (5.1) |
+| Runtime CPU % (instructions) | 1.72 [1.70-1.82] (27.6) | 1.85 [1.77-1.97] (27.4) |
+
+- An idle TUI's helper now keeps one connection for the whole run and does 14% less work, 22.7 against 26.4 million instructions per second. The helper, hub and runtime together fell from 2.30% to 2.03% of a core, still short of the target of well under 1%.
+- Why not more: one `node --cpu-prof` run of each idle helper, not used for the numbers above, put 103 ms of the base helper's 797 ms of busy time in Node socket and stream code, against 34 ms of 681 ms after. What remains is fetch's own work for each request in undici, such as request objects, abort signals and `structuredClone`, plus garbage collection and the projection of the held entries on every poll.
+- The hub and runtime retire the same instructions in both builds. Their CPU percentages differ only with which cores ran them.
+
 ## TUI polling record (2026-11-30)
 
 **Recorded on 2026-11-30 at commit `c3925a2`, on one Apple Silicon Mac with 2 performance and 4 efficiency cores.** An idle TUI polled about 1.27 times a second. Each poll reread the latest 80 history entries, 196 KB in this chat, and `model_settings`. The helper then sent the TUI a 73 KB snapshot, which it serialized twice, and the TUI parsed it twice and drew it. Three commits changed that:

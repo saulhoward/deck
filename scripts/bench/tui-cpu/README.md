@@ -52,6 +52,16 @@ Run these commands from the repository root, inside `nix develop`.
 
 Each run writes `$TUI_CPU_DIR/data/matrix/r<round>-<name>-<mode>.json`. `$TUI_CPU_DIR/data/matrix.log` has the load average after each run.
 
+## Compare two hubs
+
+The matrix runs every TUI against one hub. To compare hub builds, start one scratch hub and its proxies per build with `start.sh`, each with its own `TUI_CPU_DIR`, `TUI_CPU_PORT`, `TUI_CPU_HUB_BIN` and `TUI_CPU_RUNTIME`. `compare.sh` then runs each build's TUI against its own hub and alternates which build goes first:
+
+```sh
+TUI_CPU_SIDES="base=$BASE/bin/deck=$BASE_DIR=52981 new=$NEW/bin/deck=$NEW_DIR=52991" TUI_CPU_MODES=idle scripts/bench/tui-cpu/compare.sh
+TUI_CPU_DIR=$BASE_DIR python3 scripts/bench/tui-cpu/analyze.py
+TUI_CPU_DIR=$NEW_DIR python3 scripts/bench/tui-cpu/analyze.py
+```
+
 ## Read the summary
 
 `analyze.py` prints one block for each binary and mode. Each cell is the median across rounds, with the range in brackets. It keeps only runs below `TUI_CPU_MAX_LOAD`, with no proxy errors and no client that exited early.
@@ -69,6 +79,7 @@ Each run writes `$TUI_CPU_DIR/data/matrix/r<round>-<name>-<mode>.json`. `$TUI_CP
 | `poll period ms` | Measured seconds divided by the client's `history` reads |
 | `req/s` | Requests per second through the proxy |
 | `connections` | TCP connections the proxy accepted during the measured seconds. A client that keeps its connection open counts 0 or 1. |
+| `busy replies` | Replies, summed over the kept runs, in which the hub found no free runtime pipe and sent nothing |
 | `http down B/s` | Reply bytes per second through the proxy, then requests and reply bytes per second for each command |
 
 Compare a CPU percentage only with runs interleaved on the same machine. `Minstr/s` is steadier across load and core placement.

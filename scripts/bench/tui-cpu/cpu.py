@@ -133,7 +133,7 @@ res = {"binary": deck, "runtime_root": env["DECK_RUNTIME_ROOT"], "mode": mode, "
                 "by_command_per_s": {k: (v - s0["byCommand"].get(k, 0)) / elapsed for k, v in s1["byCommand"].items()},
                 "down_Bps_by_command": {k: (v - s0.get("downByCommand", {}).get(k, 0)) / elapsed for k, v in s1.get("downByCommand", {}).items()},
                 "poll_period_ms": elapsed * n / history * 1000 if history else None,
-                "rewritten": s1["rewritten"] - s0["rewritten"], "errors": s1["errors"] - s0["errors"]}}
+                "rewritten": s1["rewritten"] - s0["rewritten"], "errors": s1["errors"] - s0["errors"], "busy": s1["busy"] - s0["busy"]}}
 # Leave cleanly: quit each TUI while draining, then escalate to SIGTERM and SIGKILL.
 for fd in masters:
     try: os.write(fd, b"\x1b")

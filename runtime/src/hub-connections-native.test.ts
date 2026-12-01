@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { spawn, spawnSync, type ChildProcess } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { chmod, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
@@ -21,7 +21,7 @@ async function until(check: () => Promise<boolean>, failure: () => string): Prom
 // A scratch hub with a fake `rex` first on PATH. Each Rex call leaves a file
 // in `calls`, sleeps, then fails, so a rex_open spends that long in Rex.
 async function startHub(t: { after: (fn: () => Promise<void>) => void }, options: { rexSeconds?: number; runtime?: (root: string) => Promise<string> } = {}) {
-  const root = await mkdtemp(join(tmpdir(), "deck-pipes-"));
+  const root = await mkdtemp(join(tmpdir(), "deck-connections-"));
   assert.equal(spawnSync(binary!, ["init", "--directory", root]).status, 0);
   const bin = join(root, "bin"), calls = join(root, "calls");
   await mkdir(bin); await mkdir(calls);

@@ -23,7 +23,7 @@ The reference files describe implemented behavior unless a section is marked **t
 | --- | --- |
 | `src/main.zig`, `src/state.zig` | CLI, private state, writer lock, supervision, and administrative launch |
 | `src/native.zig`, `src/runtime_paths.zig` | Explicit I/O/environment, process helpers, and runtime paths |
-| `src/hub.zig` | Loopback HTTP, private command bridge, and reply validation |
+| `src/hub.zig` | Loopback HTTP connections, the pool of private command pipes, and reply validation |
 | `src/remote*.zig`, `runtime/src/remote-contracts.ts` | Rex-enrolled worker links: loopback transport, registration pins and connection-generation fencing |
 | `src/worker.zig`, `src/shell.zig` | Native effects, receipts, capacity, and cancellation |
 | `src/mcp_*.zig`, `runtime/src/mcp-*.ts` | Native stdio supervision/profiles/receipts; strict schemas, central Pi tool adapters and hub-only grants |
