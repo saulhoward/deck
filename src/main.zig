@@ -227,6 +227,16 @@ fn run(native: Native, allocator: std.mem.Allocator, options: Options) !void {
         Native.close(results[1]);
         Native.close(controls[0]);
     };
+    // The hub's command pipes after stdin and stdout, as [request, reply]
+    // pairs. The runtime reads request[0] and writes reply[1].
+    var commands: [hub.command_pipes - 1][2][2]std.posix.fd_t = @splat(@splat(@splat(-1)));
+    defer for (&commands) |*pair| for (pair) |*fds| for (fds) |fd| if (fd >= 0) Native.close(fd);
+    var command_fds: std.ArrayList(u8) = .empty;
+    defer command_fds.deinit(allocator);
+    if (!options.stdio) for (&commands) |*pair| {
+        for (pair) |*fds| fds.* = try Native.pipe();
+        try command_fds.print(allocator, "{s}{d},{d}", .{ if (command_fds.items.len == 0) "" else ",", pair[0][0], pair[1][1] });
+    };
     const control_fd = try std.fmt.allocPrint(allocator, "{d}", .{controls[1]});
     defer allocator.free(control_fd);
     const request_fd = try std.fmt.allocPrint(allocator, "{d}", .{requests[1]});
@@ -257,9 +267,10 @@ fn run(native: Native, allocator: std.mem.Allocator, options: Options) !void {
     defer inherited.deinit(allocator);
     try inherited.appendSlice(allocator, &.{ held, .{ .handle = requests[1], .flags = .{ .nonblocking = false } }, .{ .handle = results[0], .flags = .{ .nonblocking = false } }, .{ .handle = controls[1], .flags = .{ .nonblocking = false } } });
     if (automatic) |manager| try inherited.appendSlice(allocator, manager.inherit.items);
-    const child_argv = [_][]const u8{ node_path, runtime, database, config.value.machine_id, cwd, descriptor, if (options.mock) "--mock" else "--auto", options.model, result_fd, request_fd, control_fd, native_executable, options.mcp_catalog orelse "", automatic_routes orelse "" };
+    for (&commands) |*pair| if (pair[0][0] >= 0) try inherited.appendSlice(allocator, &.{ .{ .handle = pair[0][0], .flags = .{ .nonblocking = false } }, .{ .handle = pair[1][1], .flags = .{ .nonblocking = false } } });
+    const child_argv = [_][]const u8{ node_path, runtime, database, config.value.machine_id, cwd, descriptor, if (options.mock) "--mock" else "--auto", options.model, result_fd, request_fd, control_fd, native_executable, options.mcp_catalog orelse "", automatic_routes orelse "", command_fds.items };
     var child = try std.process.spawn(io, .{
-        .argv = child_argv[0 .. child_argv.len - (if (automatic != null) @as(usize, 0) else if (options.mcp_catalog != null) @as(usize, 1) else @as(usize, 2))],
+        .argv = child_argv[0 .. child_argv.len - (if (!options.stdio) @as(usize, 0) else if (automatic != null) @as(usize, 1) else if (options.mcp_catalog != null) @as(usize, 2) else @as(usize, 3))],
         .stdin = if (options.stdio) .inherit else .pipe,
         .stdout = if (options.stdio) .inherit else .pipe,
         .inherit_files = inherited.items,
@@ -268,6 +279,10 @@ fn run(native: Native, allocator: std.mem.Allocator, options: Options) !void {
     Native.close(results[0]);
     Native.close(controls[1]);
     child_ends_open = false;
+    for (&commands) |*pair| for ([_]*std.posix.fd_t{ &pair[0][0], &pair[1][1] }) |fd| if (fd.* >= 0) {
+        Native.close(fd.*);
+        fd.* = -1;
+    };
     const thread = std.Thread.spawn(.{}, worker.serveMcp, .{ native, requests[0], results[1], controls[0], journal, config.value.machine_id, if (mcp) |*p| p else null }) catch |err| {
         child.kill(io);
         return err;
@@ -283,8 +298,14 @@ fn run(native: Native, allocator: std.mem.Allocator, options: Options) !void {
     }
     if (!options.stdio) {
         defer {
+            // The runtime stops after EOF on its last command pipe, so close
+            // every write end together.
             if (child.stdin) |file| file.close(io);
             child.stdin = null;
+            for (&commands) |*pair| {
+                Native.close(pair[0][1]);
+                pair[0][1] = -1;
+            }
             // EOF normally drains the writer. A stalled writer may never read
             // it: reap only our own child and keep the writer lock through the
             // native thread join. Do not respawn or retry the lost request.
@@ -304,7 +325,10 @@ fn run(native: Native, allocator: std.mem.Allocator, options: Options) !void {
             }
             Native.closeStreams(io, &child);
         }
-        return hub.serve(io, allocator, &child, &.{.{ .to = child.stdin.?.handle, .from = child.stdout.?.handle }}, options.port);
+        var pipes: [hub.command_pipes]hub.Pipe = undefined;
+        pipes[0] = .{ .to = child.stdin.?.handle, .from = child.stdout.?.handle };
+        for (pipes[1..], commands) |*pipe, pair| pipe.* = .{ .to = pair[0][1], .from = pair[1][0] };
+        return hub.serve(io, allocator, &child, &pipes, options.port);
     }
     const term = try child.wait(io);
     switch (term) {

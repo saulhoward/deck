@@ -16,6 +16,9 @@ const max_connections = 64;
 
 /// One private command pipe pair to the runtime. It carries one exchange at a time.
 pub const Pipe = struct { to: fd_t, from: fd_t };
+/// Exchanges in flight at once: the runtime's stdin and stdout, then seven
+/// more inherited pairs.
+pub const command_pipes = 8;
 
 /// Exchange timings in milliseconds. Tests shorten them.
 pub const Limits = struct {
