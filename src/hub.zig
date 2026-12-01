@@ -24,6 +24,10 @@ pub const command_pipes = 8;
 pub const Limits = struct {
     /// A request waits this long for a free pipe, then gets `busy`, not sent.
     pool_wait: i64 = 5000,
+    /// Past this, counted from the first request byte, the client gets HTTP
+    /// 504, outcome unconfirmed. The thread still drains the late reply
+    /// before it returns the pipe.
+    reply: i64 = 15_000,
     /// From the first request byte to the complete reply, including a cold
     /// start. Expiry stops the hub.
     fence: i64 = 60_000,
@@ -114,6 +118,19 @@ const Hub = struct {
         return error.Fenced;
     }
 
+    /// Any pipe error leaves the pipe out of step, so it stops the hub.
+    fn fenceAfter(hub: *Hub, err: anyerror) error{Fenced} {
+        return hub.fence(switch (err) {
+            error.FrameTimeout => .timeout,
+            error.InvalidFrame => .invalid,
+            else => .failed,
+        });
+    }
+
+    fn until(hub: *Hub, deadline: i64) pipe_io.Until {
+        return .{ .deadline = deadline, .stop = .flag(&hub.stop) };
+    }
+
     /// The main thread: accept, reap the runtime, and join finished
     /// connections. Only this thread closes sockets, so a descriptor number is
     /// never reused while a connection thread still holds it.
@@ -181,40 +198,6 @@ fn runtimeExited(child: *std.process.Child) !bool {
     if (result.pid == 0) return false;
     child.id = null;
     return true;
-}
-
-// The pipe stays with this thread from the first request byte to the last
-// reply byte. One absolute budget covers both, even if a writer stops
-// mid-frame. Any error leaves the pipe out of step, so the caller fences.
-fn exchange(hub: *Hub, pipe: Pipe, payload: []const u8, reply: *frame.Reader) ![]const u8 {
-    const until: pipe_io.Until = .{ .deadline = pipe_io.now(hub.io) + hub.limits.fence, .stop = .flag(&hub.stop) };
-    try frame.write(hub.io, pipe.to, payload, max_frame, until);
-    return reply.readUntil(hub.io, hub.allocator, pipe.from, until);
-}
-
-test "private exchange budget includes partial replies and blocked request writes" {
-    const io = std.testing.io;
-    const a = std.testing.allocator;
-    var child = try std.process.spawn(io, .{ .argv = &.{ "sh", "-c", "printf '\\000\\000\\000\\005x'; kill -STOP $$" }, .stdin = .pipe, .stdout = .pipe });
-    defer {
-        if (child.id) |pid| {
-            std.posix.kill(pid, .KILL) catch {};
-            _ = child.wait(io) catch {};
-        }
-        Native.closeStreams(io, &child);
-    }
-    try pipe_io.nonblock(child.stdin.?.handle, true);
-    try pipe_io.nonblock(child.stdout.?.handle, true);
-    const pipes = [_]Pipe{.{ .to = child.stdin.?.handle, .from = child.stdout.?.handle }};
-    var hub: Hub = .{ .io = io, .allocator = a, .port = 0, .limits = .{ .fence = 100 }, .pool = .init(&pipes) };
-    var reply: frame.Reader = .{ .max = max_frame };
-    defer reply.deinit(a);
-    try std.testing.expectError(error.FrameTimeout, exchange(&hub, pipes[0], "request", &reply));
-    reply.reset();
-    const large = try a.alloc(u8, max_frame);
-    defer a.free(large);
-    @memset(large, ' ');
-    try std.testing.expectError(error.FrameTimeout, exchange(&hub, pipes[0], large, &reply));
 }
 
 test {
@@ -306,13 +289,25 @@ fn answer(hub: *Hub, request: *std.http.Server.Request) !void {
         if (hub.stop.load(.acquire)) return error.Stopped;
         return respondError(request, allocator, hub_request.id, "busy", "Hub busy; command not sent");
     };
+    // The pipe stays with this thread from the first request byte to the
+    // last reply byte. One fence budget covers both, even if the runtime
+    // stops mid-frame.
+    const pipe = hub.pool.pipes[index];
+    const start = pipe_io.now(hub.io);
+    frame.write(hub.io, pipe.to, body, max_frame, hub.until(start + hub.limits.fence)) catch |err| return hub.fenceAfter(err);
     var reply: frame.Reader = .{ .max = max_frame };
     defer reply.deinit(allocator);
-    const response = exchange(hub, hub.pool.pipes[index], body, &reply) catch |err| return hub.fence(switch (err) {
-        error.FrameTimeout => .timeout,
-        error.InvalidFrame => .invalid,
-        else => .failed, // Never reuse a partially exchanged pipe.
-    });
+    var late = false;
+    const response = reply.readUntil(hub.io, allocator, pipe.from, hub.until(start + hub.limits.reply)) catch |err| switch (err) {
+        // Tell the client now that the outcome is unconfirmed, but keep the
+        // pipe and drop the late reply, so the next exchange starts in step.
+        error.FrameTimeout => drain: {
+            late = true;
+            request.respond("Runtime reply deadline passed; request outcome unconfirmed", .{ .status = .gateway_timeout, .keep_alive = false }) catch {};
+            break :drain reply.readUntil(hub.io, allocator, pipe.from, hub.until(start + hub.limits.fence)) catch |drain_err| return hub.fenceAfter(drain_err);
+        },
+        else => return hub.fenceAfter(err),
+    };
     // A malformed private reply, or one for another request, means the pipe
     // is out of step: stop the hub. Dispatch may already have executed; never
     // retry or report no effect. A well-formed result goes to the client byte
@@ -325,7 +320,7 @@ fn answer(hub: *Hub, request: *std.http.Server.Request) !void {
     };
     if (!valid) return hub.fence(.invalid);
     hub.pool.release(hub.io, index);
-    try request.respond(response, .{ .keep_alive = false, .extra_headers = json_headers });
+    if (!late) try request.respond(response, .{ .keep_alive = false, .extra_headers = json_headers });
 }
 
 fn respondError(request: *std.http.Server.Request, allocator: std.mem.Allocator, id: []const u8, code: []const u8, message: []const u8) !void {
@@ -466,12 +461,13 @@ fn testHttpFixtures(fixture_bytes: []const u8, names: []const []const u8) !void 
 }
 
 /// A fake runtime on one pipe. For each step `sh` reads one request frame of a
-/// known size, sleeps, then writes the step's reply frame, if any.
+/// known size, sleeps, then writes the step's reply bytes, `printf %b` escapes
+/// allowed.
 const FakeRuntime = struct {
     child: std.process.Child,
     pid: std.posix.pid_t,
 
-    const Step = struct { request: []const u8, delay: []const u8 = "0", reply: ?[]const u8 = null };
+    const Step = struct { request: []const u8, delay: []const u8 = "0", reply: []const u8 = "" };
 
     fn start(steps: []const Step) !FakeRuntime {
         const a = std.testing.allocator;
@@ -484,9 +480,7 @@ const FakeRuntime = struct {
         for (steps) |step| {
             try argv.append(a, try std.fmt.allocPrint(a, "{d}", .{step.request.len + 4}));
             try argv.append(a, try a.dupe(u8, step.delay));
-            const body = step.reply orelse "";
-            const head = frame.header(body.len);
-            try argv.append(a, if (step.reply == null) try a.dupe(u8, "") else try std.fmt.allocPrint(a, "\\0{o:0>3}\\0{o:0>3}\\0{o:0>3}\\0{o:0>3}{s}", .{ head[0], head[1], head[2], head[3], body }));
+            try argv.append(a, try a.dupe(u8, step.reply));
         }
         const child = try std.process.spawn(std.testing.io, .{ .argv = argv.items, .stdin = .pipe, .stdout = .pipe });
         return .{ .child = child, .pid = child.id.? };
@@ -513,6 +507,7 @@ const TestHub = struct {
     listener: std.Io.net.Server,
     thread: std.Thread,
     result: anyerror!void = {},
+    joined: bool = false,
 
     fn start(self: *TestHub, pipes: []const Pipe, limits: Limits, runtime: *std.process.Child) !void {
         const io = std.testing.io;
@@ -525,6 +520,7 @@ const TestHub = struct {
         errdefer self.listener.deinit(io);
         self.hub = .{ .io = io, .allocator = std.testing.allocator, .port = self.listener.socket.address.getPort(), .limits = limits, .pool = .init(pipes) };
         self.result = {};
+        self.joined = false;
         self.thread = try std.Thread.spawn(.{}, run, .{ self, runtime });
     }
     fn run(self: *TestHub, runtime: *std.process.Child) void {
@@ -533,8 +529,16 @@ const TestHub = struct {
     /// Joins the main loop after the caller made it stop.
     fn finish(self: *TestHub) anyerror!void {
         self.thread.join();
+        self.joined = true;
         self.listener.deinit(std.testing.io);
         return self.result;
+    }
+    /// Stops the main loop if a failed check left it running. Defer it after
+    /// the runtime's deinit, so it runs first.
+    fn deinit(self: *TestHub) void {
+        if (self.joined) return;
+        self.hub.stop.store(true, .release);
+        self.finish() catch {};
     }
     fn connect(self: *TestHub) !std.Io.net.Stream {
         const client = try self.listener.socket.address.connect(std.testing.io, .{ .mode = .stream });
@@ -574,6 +578,28 @@ fn testRequest(comptime id: []const u8) []const u8 {
 }
 fn testReply(comptime id: []const u8) []const u8 {
     return "{\"version\":1,\"id\":\"" ++ id ++ "\",\"ok\":false,\"error\":{\"code\":\"not_found\",\"message\":\"fixture\"}}";
+}
+/// `body` as one frame, in `printf %b` escapes.
+fn framed(comptime body: []const u8) []const u8 {
+    const head = comptime frame.header(body.len);
+    return std.fmt.comptimePrint("\\0{o:0>3}\\0{o:0>3}\\0{o:0>3}\\0{o:0>3}", .{ head[0], head[1], head[2], head[3] }) ++ body;
+}
+/// One response, read by its Content-Length.
+fn readResponse(client: std.Io.net.Stream) ![]u8 {
+    const a = std.testing.allocator;
+    var buffer: [4096]u8 = undefined;
+    var reader = client.reader(std.testing.io, &buffer);
+    var response: std.ArrayList(u8) = .empty;
+    errdefer response.deinit(a);
+    var length: usize = 0;
+    while (true) {
+        const line = try reader.interface.takeDelimiterInclusive('\n');
+        try response.appendSlice(a, line);
+        if (std.mem.eql(u8, line, "\r\n")) break;
+        if (std.ascii.startsWithIgnoreCase(line, "content-length:")) length = try std.fmt.parseInt(usize, std.mem.trim(u8, line[15..], " \r\n"), 10);
+    }
+    try response.appendSlice(a, try reader.interface.take(length));
+    return response.toOwnedSlice(a);
 }
 /// The rest of the stream after the server closes it.
 fn readToClose(client: std.Io.net.Stream) ![]u8 {
@@ -627,11 +653,12 @@ test "pool hands a freed pipe to the longest waiter and times out the rest" {
 }
 
 test "a request that finds every pipe busy gets a correlated busy error and is never sent" {
-    var runtime = try FakeRuntime.start(&.{.{ .request = testRequest("a"), .delay = "0.5", .reply = testReply("a") }});
+    var runtime = try FakeRuntime.start(&.{.{ .request = testRequest("a"), .delay = "0.5", .reply = framed(testReply("a")) }});
     defer runtime.deinit();
     const pipes = [_]Pipe{runtime.pipe()};
     var hub: TestHub = undefined;
     try hub.start(&pipes, .{ .pool_wait = 100 }, &runtime.child);
+    defer hub.deinit();
     const first = try hub.post(testRequest("a"));
     defer first.close(std.testing.io);
     try hub.awaitInUse(1);
@@ -653,7 +680,7 @@ test "a request that finds every pipe busy gets a correlated busy error and is n
 test "a malformed reply on one pipe stops the hub and fails every waiting request without a response" {
     const request = testRequest("a");
     var runtimes = [_]FakeRuntime{
-        try FakeRuntime.start(&.{.{ .request = request, .delay = "0.3", .reply = "not json" }}),
+        try FakeRuntime.start(&.{.{ .request = request, .delay = "0.3", .reply = framed("not json") }}),
         try FakeRuntime.start(&.{.{ .request = request }}),
         try FakeRuntime.start(&.{.{ .request = request }}),
     };
@@ -661,6 +688,7 @@ test "a malformed reply on one pipe stops the hub and fails every waiting reques
     const pipes = [_]Pipe{ runtimes[0].pipe(), runtimes[1].pipe(), runtimes[2].pipe() };
     var hub: TestHub = undefined;
     try hub.start(&pipes, .{}, &runtimes[0].child);
+    defer hub.deinit();
     // Four requests of one size: three take a pipe and one waits for a pipe.
     var clients: [4]std.Io.net.Stream = undefined;
     for (&clients, [_][]const u8{ testRequest("a"), testRequest("b"), testRequest("c"), testRequest("d") }) |*client, body| client.* = try hub.post(body);
@@ -677,13 +705,14 @@ test "a malformed reply on one pipe stops the hub and fails every waiting reques
 
 test "a client that disconnects mid-exchange still has its reply drained, so the pipe stays in step" {
     var runtime = try FakeRuntime.start(&.{
-        .{ .request = testRequest("a"), .delay = "0.3", .reply = testReply("a") },
-        .{ .request = testRequest("b"), .reply = testReply("b") },
+        .{ .request = testRequest("a"), .delay = "0.3", .reply = framed(testReply("a")) },
+        .{ .request = testRequest("b"), .reply = framed(testReply("b")) },
     });
     defer runtime.deinit();
     const pipes = [_]Pipe{runtime.pipe()};
     var hub: TestHub = undefined;
     try hub.start(&pipes, .{}, &runtime.child);
+    defer hub.deinit();
     const gone = try hub.post(testRequest("a"));
     try hub.awaitInUse(1);
     gone.close(std.testing.io);
@@ -695,4 +724,80 @@ test "a client that disconnects mid-exchange still has its reply drained, so the
     try std.testing.expectEqual(Failure.none, hub.hub.failure.load(.acquire));
     runtime.kill();
     try std.testing.expectError(error.RuntimeFailed, hub.finish());
+}
+
+test "a reply after the reply deadline gets HTTP 504, then drains, and the pipe carries the next exchange" {
+    var runtime = try FakeRuntime.start(&.{
+        .{ .request = testRequest("a"), .delay = "0.4", .reply = framed(testReply("a")) },
+        .{ .request = testRequest("b"), .reply = framed(testReply("b")) },
+    });
+    defer runtime.deinit();
+    const pipes = [_]Pipe{runtime.pipe()};
+    var hub: TestHub = undefined;
+    try hub.start(&pipes, .{ .reply = 100 }, &runtime.child);
+    defer hub.deinit();
+    const began = pipe_io.now(std.testing.io);
+    const late = try hub.post(testRequest("a"));
+    defer late.close(std.testing.io);
+    const timeout = try readResponse(late);
+    defer std.testing.allocator.free(timeout);
+    const waited = pipe_io.now(std.testing.io) - began;
+    try std.testing.expect(waited >= 100 and waited < 400);
+    try std.testing.expect(std.mem.startsWith(u8, timeout, "HTTP/1.1 504"));
+    try std.testing.expect(std.mem.indexOf(u8, timeout, "connection: close\r\n") != null);
+    // The thread still holds the pipe until the late reply arrives and is dropped.
+    try std.testing.expectEqual(@as(usize, 1), hub.pipesInUse());
+    const next = try hub.post(testRequest("b"));
+    defer next.close(std.testing.io);
+    const response = try readToClose(next);
+    defer std.testing.allocator.free(response);
+    try expectResponse(response, "HTTP/1.1 200", testReply("b"));
+    try std.testing.expectEqual(Failure.none, hub.hub.failure.load(.acquire));
+    runtime.kill();
+    try std.testing.expectError(error.RuntimeFailed, hub.finish());
+}
+
+test "a reply still incomplete at the fence budget stops the hub after its 504" {
+    var runtime = try FakeRuntime.start(&.{.{ .request = testRequest("a"), .reply = "\\000\\000\\000\\005x" }});
+    defer runtime.deinit();
+    const pipes = [_]Pipe{runtime.pipe()};
+    var hub: TestHub = undefined;
+    try hub.start(&pipes, .{ .reply = 50, .fence = 300 }, &runtime.child);
+    defer hub.deinit();
+    const began = pipe_io.now(std.testing.io);
+    const late = try hub.post(testRequest("a"));
+    defer late.close(std.testing.io);
+    try hub.awaitInUse(1);
+    const waiting = try hub.post(testRequest("b"));
+    defer waiting.close(std.testing.io);
+    const timeout = try readToClose(late);
+    defer std.testing.allocator.free(timeout);
+    try std.testing.expect(std.mem.startsWith(u8, timeout, "HTTP/1.1 504"));
+    const dropped = try readToClose(waiting);
+    defer std.testing.allocator.free(dropped);
+    try std.testing.expectEqual(@as(usize, 0), dropped.len);
+    try std.testing.expectError(error.RuntimeTimeout, hub.finish());
+    try std.testing.expect(pipe_io.now(std.testing.io) - began >= 300);
+}
+
+test "a request write the runtime never reads stops the hub at the fence budget without a response" {
+    var runtime = try FakeRuntime.start(&.{});
+    defer runtime.deinit();
+    const pipes = [_]Pipe{runtime.pipe()};
+    var hub: TestHub = undefined;
+    try hub.start(&pipes, .{ .reply = 50, .fence = 300 }, &runtime.child);
+    defer hub.deinit();
+    // Trailing JSON whitespace makes a valid request larger than any pipe buffer.
+    const body = try std.testing.allocator.alloc(u8, 900 * 1024);
+    defer std.testing.allocator.free(body);
+    @memset(body, ' ');
+    @memcpy(body[0..testRequest("a").len], testRequest("a"));
+    const began = pipe_io.now(std.testing.io);
+    const client = try hub.post(body);
+    defer client.close(std.testing.io);
+    const response = try readToClose(client);
+    defer std.testing.allocator.free(response);
+    try std.testing.expectEqual(@as(usize, 0), response.len);
+    try std.testing.expectError(error.RuntimeTimeout, hub.finish());
+    try std.testing.expect(pipe_io.now(std.testing.io) - began >= 300);
 }
